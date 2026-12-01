@@ -87,9 +87,9 @@ def query(conn):
     with conn.cursor() as cur:
         cur.execute("TRUNCATE decision_log, decision_log_head")
 
-    def _query(sql: str):
+    def _query(sql: str, params: tuple = ()):
         with conn.cursor() as cur:
-            cur.execute(sql)
+            cur.execute(sql, params or None)
             return cur.fetchall()
     return _query
 
@@ -157,7 +157,7 @@ class TestTheExportReadsWhatPostgresActuallyHolds:
         assert doc["row_count"] == 0 and doc["anchor"] is None
 
     def test_a_quote_in_the_scope_id_does_not_break_out_of_the_query(self, conn, query):
-        """The scope is interpolated (the callable takes SQL, not params) — so it is escaped."""
+        """The scope is bound as a parameter, never interpolated into SQL."""
         write_chain(conn, 2)
         doc = build(query, scope="ep-'; DROP TABLE decision_log; --")
         assert doc["row_count"] == 0

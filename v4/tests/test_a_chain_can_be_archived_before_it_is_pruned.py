@@ -46,9 +46,11 @@ def chain(n: int, scope: str = SCOPE, start: int = 0, prev: str = "") -> list[di
     return rows
 
 
-def fake_query(rows: list[dict], anchor: dict | None):
-    """A `query(sql) -> rows` that answers by which table the SQL names."""
-    def query(sql: str):
+def fake_query(rows: list[dict], anchor: dict | None, seen: list[tuple[str, tuple]] | None = None):
+    """A `query(sql, params) -> rows` that answers by which table the SQL names."""
+    def query(sql: str, params: tuple = ()):
+        if seen is not None:
+            seen.append((sql, params))
         if "_head" in sql or "chain_head" in sql:
             return [anchor] if anchor else []
         return [dict(r) for r in rows]
@@ -239,3 +241,22 @@ class TestNothingHereDeletesAnything:
         with pytest.raises(ValueError, match="unknown chain"):
             chain_export.build_export(
                 fake_query([], None), chain="request_log", scope_id="x", taken_at="t")
+
+    def test_scope_id_and_through_seq_are_bound_parameters_not_interpolated(self):
+        seen: list[tuple[str, tuple]] = []
+        evil = "ep-1'; DROP TABLE decision_log; --"
+        chain_export.build_export(
+            fake_query([], None, seen), chain="decision_log", scope_id=evil,
+            taken_at="t", through_seq=42)
+        assert len(seen) == 2
+        row_sql, row_params = seen[0]
+        anchor_sql, anchor_params = seen[1]
+        assert evil not in row_sql and "42" not in row_sql
+        assert "%s" in row_sql and row_params == (evil, 42)
+        assert evil not in anchor_sql and "%s" in anchor_sql and anchor_params == (evil,)
+
+    def test_no_manual_sql_string_escaping_remains_in_chain_export(self):
+        from pathlib import Path
+        src = Path(chain_export.__file__).read_text(encoding="utf-8")
+        assert not hasattr(chain_export, "_sql_str")
+        assert ".replace(\"'\", \"''\")" not in src

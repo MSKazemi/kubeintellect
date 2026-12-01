@@ -21,7 +21,7 @@ from collections.abc import Callable
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 _CONFIG_DIR = Path.home() / ".kubeintellect"
 _CONFIG_FILE = _CONFIG_DIR / ".env"
@@ -1506,7 +1506,7 @@ def cmd_db_init(_args: argparse.Namespace) -> None:
 # ── backup manifest / verify-restore (enterprise A12) ─────────────────────────
 
 def _backup_query(dsn: str):
-    """A sync ``query(sql) -> rows`` over psycopg, for `app.db.backup`.
+    """A sync ``query(sql, params=()) -> rows`` over psycopg, for `app.db.backup` and `chain_export`.
 
     `autocommit` is load-bearing, not a default. `backup.verify` is built to report **every**
     problem rather than the first — it catches per-check exceptions and carries on — and that
@@ -1521,9 +1521,9 @@ def _backup_query(dsn: str):
     conn = psycopg.connect(dsn)
     conn.autocommit = True
 
-    def query(sql: str):
+    def query(sql: str, params: tuple[Any, ...] = ()):
         with conn.cursor() as cur:
-            cur.execute(sql)
+            cur.execute(sql, params or None)
             return cur.fetchall()
     return conn, query
 
@@ -1692,12 +1692,12 @@ def cmd_chain_truncate(args: argparse.Namespace) -> None:
         # One transaction: the truncation record and the DELETE land together or not at all.
         with conn.transaction():
             with conn.cursor() as cur:
-                def query(sql: str):
-                    cur.execute(sql)
+                def query(sql: str, params: tuple[Any, ...] = ()):
+                    cur.execute(sql, params or None)
                     return cur.fetchall()
 
-                def execute(sql: str) -> None:
-                    cur.execute(sql)
+                def execute(sql: str, params: tuple[Any, ...] = ()) -> None:
+                    cur.execute(sql, params or None)
 
                 outcome = truncate_chain(query, execute, doc=doc, note=args.note or "")
     except TruncationRefused as exc:

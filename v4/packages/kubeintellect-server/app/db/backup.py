@@ -58,6 +58,15 @@ CHAINS: tuple[tuple[str, str, str], ...] = (
     ("effect_log", "effect_log_head", "session_id"),
 )
 
+# Prebuilt static SELECT statements keyed by allow-listed table/chain names so manifest input
+# can never be interpolated into SQL.
+_COUNTED_TABLE_SELECTS: dict[str, str] = {
+    table: f"SELECT count(*) FROM {table}" for table in COUNTED_TABLES
+}
+_KNOWN_CHAINS: dict[str, tuple[str, str, str]] = {
+    chain: (chain, anchor, key) for chain, anchor, key in CHAINS
+}
+
 
 def _scalar(query: QueryFn, sql: str) -> int:
     rows = query(sql)
@@ -70,6 +79,9 @@ def _scalar(query: QueryFn, sql: str) -> int:
 
 def _chain_sql(chain: str, anchor: str, key: str) -> tuple[str, str]:
     """``(anchor row count, count of anchors the chain does not reach)``."""
+    spec = _KNOWN_CHAINS.get(chain)
+    if spec != (chain, anchor, key):
+        raise ValueError(f"unknown chain spec {(chain, anchor, key)!r}")
     return (
         f"SELECT count(*) FROM {anchor}",
         f"SELECT count(*) FROM {anchor} h LEFT JOIN "
@@ -82,7 +94,7 @@ def build_manifest(query: QueryFn, *, taken_at: str, note: str = "") -> dict[str
     """Measure a live database. Run this against the source, beside the `pg_dump`."""
     from app.db.schema_version import SCHEMA_VERSION, schema_fingerprint
 
-    counts = {t: _scalar(query, f"SELECT count(*) FROM {t}") for t in COUNTED_TABLES}
+    counts = {t: _scalar(query, _COUNTED_TABLE_SELECTS[t]) for t in COUNTED_TABLES}
     chains = {}
     for chain, anchor, key in CHAINS:
         anchor_sql, broken_sql = _chain_sql(chain, anchor, key)
@@ -135,10 +147,24 @@ def verify(query: QueryFn, manifest: dict[str, Any]) -> dict[str, Any]:
             "bump somewhere between taking this backup and restoring it"
         )
 
-    for table, expected in (manifest.get("row_counts") or {}).items():
+    raw_counts = manifest.get("row_counts")
+    if raw_counts is not None and not isinstance(raw_counts, dict):
         checked += 1
+        problems.append("row_counts: malformed manifest entry — expected a mapping")
+        row_count_items: list[tuple[Any, Any]] = []
+    else:
+        row_count_items = list((raw_counts or {}).items())
+
+    for table, expected in row_count_items:
+        checked += 1
+        sql = _COUNTED_TABLE_SELECTS.get(table) if isinstance(table, str) else None
+        if sql is None:
+            problems.append(
+                f"{table}: unknown table — not in allow-list ({', '.join(COUNTED_TABLES)})"
+            )
+            continue
         try:
-            actual = _scalar(query, f"SELECT count(*) FROM {table}")
+            actual = _scalar(query, sql)
         except Exception as exc:
             problems.append(f"{table}: cannot be read ({exc}) — the restore did not create it")
             continue
@@ -149,8 +175,22 @@ def verify(query: QueryFn, manifest: dict[str, Any]) -> dict[str, Any]:
                 f"({abs(actual - expected)} {direction})"
             )
 
+    raw_chains = manifest.get("chains")
+    if raw_chains is not None and not isinstance(raw_chains, dict):
+        checked += 1
+        problems.append("chains: malformed manifest entry — expected a mapping")
+        chains_map: dict[str, Any] = {}
+    else:
+        chains_map = raw_chains or {}
+        for chain_name in chains_map:
+            if chain_name not in _KNOWN_CHAINS:
+                checked += 1
+                problems.append(
+                    f"{chain_name}: unknown chain — not in allow-list ({', '.join(_KNOWN_CHAINS)})"
+                )
+
     for chain, anchor, key in CHAINS:
-        recorded = (manifest.get("chains") or {}).get(chain)
+        recorded = chains_map.get(chain)
         if recorded is None:
             continue
         anchor_sql, broken_sql = _chain_sql(chain, anchor, key)

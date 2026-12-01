@@ -168,14 +168,50 @@ class TestTheGuardsThemselvesThroughTheRealTool:
         assert ran and "[Protected]" not in out
 
 
-class TestTheKnownGapIsStated:
-    """`-v` (klog verbosity) takes a value and is *not* in the table. That is fail-closed."""
+# Global flags that take a value and say nothing about what is being asked (klog logging). The
+# value is a separate token, so the walk must consume it: `-v` was missing from the table and
+# was documented here as a fail-closed gap, on the reasoning that its value (`6`) reads as an
+# unknown verb, and an unknown verb counts as a write. That held for the role check. It did not
+# hold for the always-confirm gate, which keys on the verb by name: measured 2026-12-01 on an
+# auto-approve session, `kubectl -v 6 delete namespace shop`, `-v 6 set image …`, `-v 6 drain …`
+# and `--vmodule x=1 delete namespace shop` all ran with no prompt. Real kubectl (v1.37.1)
+# accepts every one of them. The values below are ones kubectl accepts.
+_INERT_WITH_VALUE = ["-v 6", "--v 6", "--vmodule x=1"]
 
-    def test_dash_v_reads_its_value_as_the_verb_and_therefore_gates(self):
-        args = shlex.split("kubectl -v 6 get pods")
-        verb = kt._extract_verb(args)
-        assert verb == "6"
-        assert kt._is_write_verb(verb, args) is True, "an unknown verb must count as a write"
 
-    def test_the_equals_form_is_parsed_correctly(self):
-        assert kt._extract_verb(shlex.split("kubectl -v=6 get pods")) == "get"
+class TestAValueTakingLoggingFlagChangesNoGate:
+
+    @pytest.mark.parametrize("flag", ["-v", "--v", "--vmodule"])
+    def test_it_is_in_the_value_table(self, flag):
+        assert flag in kt._VALUE_FLAGS
+
+    @pytest.mark.parametrize("command", _COMMANDS)
+    @pytest.mark.parametrize("flag", _INERT_WITH_VALUE)
+    def test_the_decisions_are_identical_with_the_flag_in_front(self, command, flag):
+        assert _decisions(_prefixed(command, flag)) == _decisions(command)
+
+    @pytest.mark.parametrize("flag", _INERT_WITH_VALUE)
+    def test_the_equals_form_is_parsed_correctly_too(self, flag):
+        name, value = flag.split(" ")
+        assert kt._extract_verb(shlex.split(f"kubectl {name}={value} get pods")) == "get"
+
+
+class TestTheAlwaysConfirmGateFiresThroughALoggingFlag(TestTheGuardsThemselvesThroughTheRealTool):
+
+    @pytest.mark.parametrize("command", [
+        "kubectl -v 6 delete namespace shop",
+        "kubectl --vmodule x=1 delete namespace shop",
+        "kubectl -v 6 set image deploy/api api=nginx -n prod",
+        "kubectl -v 6 drain node-1",
+    ])
+    def test_the_always_confirm_gate_still_fires_through_the_bypass(self, command):
+        out, ran = self._run(command)
+        assert out == "<HITL>" and not ran, f"{command!r} ran unprompted"
+
+    def test_the_secret_block_still_fires(self):
+        out, ran = self._run("kubectl -v 6 get secrets -n prod")
+        assert "[Protected]" in out and not ran
+
+    def test_an_ordinary_read_is_not_over_blocked(self):
+        out, ran = self._run("kubectl -v 6 get pods -n prod")
+        assert ran and "[Protected]" not in out

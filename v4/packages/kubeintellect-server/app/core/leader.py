@@ -141,6 +141,13 @@ class LeaderElection:
             with contextlib.suppress(Exception):
                 await conn.close()
 
+    async def _release_lock(self) -> None:
+        """Unlock the advisory lock and close the dedicated connection."""
+        if self._conn is not None:
+            with contextlib.suppress(Exception):
+                await self._conn.execute("SELECT pg_advisory_unlock($1)", self._key)
+        await self._close_conn()
+
     async def _still_held(self) -> bool:
         """Cheap liveness check on the session that owns the lock.
 
@@ -158,8 +165,43 @@ class LeaderElection:
             await self._close_conn()
             return False
 
+    async def _acquire_and_start(self, *, log_standby: bool = False) -> bool:
+        """Try to acquire the advisory lock and start singleton workers.
+
+        Claims leadership only after ``on_acquire`` succeeds. If ``on_acquire`` raises,
+        ``_is_leader`` stays ``False`` and the lock is released so ``/healthz`` never reports
+        ``is_leader: true`` with dead workers and the loop (or a peer) can retry cleanly.
+        """
+        if not await self._try_acquire():
+            if log_standby:
+                logger.info(
+                    f"leader_election: {self._identity} is STANDBY — another replica holds the "
+                    f"lock. The API serves normally; singleton workers stay idle here."
+                )
+            return False
+
+        if self._on_acquire is not None:
+            try:
+                await self._on_acquire()
+            except asyncio.CancelledError:
+                self._is_leader = False
+                await self._release_lock()
+                raise
+            except Exception as exc:
+                # The callback starting workers must not kill the election loop; a process that
+                # believes it leads but runs nothing is the worst state.
+                self._is_leader = False
+                logger.error(f"leader_election: on_acquire failed: {exc}")
+                await self._release_lock()
+                return False
+
+        self._is_leader = True
+        logger.info(f"leader_election: {self._identity} ACQUIRED leadership (key={self._key})")
+        return True
+
     async def _run(self) -> None:
         while True:
+            await asyncio.sleep(self._poll)
             try:
                 if self._is_leader:
                     if not await self._still_held():
@@ -171,22 +213,12 @@ class LeaderElection:
                         if self._on_lose is not None:
                             with contextlib.suppress(Exception):
                                 await self._on_lose()
-                elif await self._try_acquire():
-                    self._is_leader = True
-                    logger.info(f"leader_election: {self._identity} ACQUIRED leadership (key={self._key})")
-                    if self._on_acquire is not None:
-                        try:
-                            await self._on_acquire()
-                        except Exception as exc:
-                            # The callback starting workers must not kill the election loop; a
-                            # process that believes it leads but runs nothing is the worst state.
-                            logger.error(f"leader_election: on_acquire failed: {exc}")
-                await asyncio.sleep(self._poll)
+                else:
+                    await self._acquire_and_start()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # the loop itself must never die
                 logger.error(f"leader_election: loop error {exc}")
-                await asyncio.sleep(self._poll)
 
     async def start(self) -> None:
         """Attempt acquisition once synchronously, then keep trying in the background.
@@ -194,19 +226,7 @@ class LeaderElection:
         The first attempt is awaited so the common case — one replica, uncontended lock — is
         already leading by the time startup finishes, instead of idling for a poll interval.
         """
-        if await self._try_acquire():
-            self._is_leader = True
-            logger.info(f"leader_election: {self._identity} ACQUIRED leadership (key={self._key})")
-            if self._on_acquire is not None:
-                try:
-                    await self._on_acquire()
-                except Exception as exc:
-                    logger.error(f"leader_election: on_acquire failed: {exc}")
-        else:
-            logger.info(
-                f"leader_election: {self._identity} is STANDBY — another replica holds the lock. "
-                f"The API serves normally; singleton workers stay idle here."
-            )
+        await self._acquire_and_start(log_standby=True)
         self._task = asyncio.create_task(self._run())
 
     async def stop(self) -> None:
@@ -217,8 +237,9 @@ class LeaderElection:
             self._task = None
         # Explicit unlock so a graceful shutdown hands over immediately instead of waiting for the
         # backend to notice a closed socket.
-        if self._is_leader and self._conn is not None:
-            with contextlib.suppress(Exception):
-                await self._conn.execute("SELECT pg_advisory_unlock($1)", self._key)
-        self._is_leader = False
-        await self._close_conn()
+        if self._is_leader:
+            self._is_leader = False
+            await self._release_lock()
+        else:
+            self._is_leader = False
+            await self._close_conn()

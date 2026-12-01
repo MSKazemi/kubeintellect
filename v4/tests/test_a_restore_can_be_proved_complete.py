@@ -214,6 +214,42 @@ class TestItRefusesToGuess:
         result = verify(_healthy(missing=("decision_log_head",)), _manifest())
         assert any("chain check could not run" in p for p in result["problems"])
 
+    def test_an_unknown_table_in_row_counts_is_refused_without_querying(self):
+        db = _healthy()
+        m = _manifest(db)
+        m["row_counts"]["episodes; DROP TABLE episodes; --"] = 1
+        db.seen.clear()
+        result = verify(db, m)
+        assert result["ok"] is False
+        assert not any("DROP TABLE" in sql for sql in db.seen)
+        assert any("unknown table" in p for p in result["problems"])
+
+    def test_an_unknown_table_does_not_hide_other_problems(self):
+        db = _healthy(counts={"episodes": 2})
+        m = _manifest()
+        m["row_counts"]["not_in_allowlist"] = 0
+        result = verify(db, m)
+        assert result["ok"] is False
+        assert any("not_in_allowlist" in p and "unknown table" in p for p in result["problems"])
+        assert any("episodes: 2 rows" in p for p in result["problems"])
+
+    def test_an_unknown_chain_in_manifest_is_refused_without_querying(self):
+        db = _healthy()
+        m = _manifest(db)
+        m["chains"]["evil_chain; DROP TABLE decision_log; --"] = {"anchors": 0}
+        db.seen.clear()
+        result = verify(db, m)
+        assert result["ok"] is False
+        assert not any("evil_chain" in sql for sql in db.seen)
+        assert any("unknown chain" in p for p in result["problems"])
+
+    def test_malformed_row_counts_section_is_reported_not_crashed(self):
+        m = _manifest()
+        m["row_counts"] = ["episodes"]
+        result = verify(_healthy(), m)
+        assert result["ok"] is False
+        assert any("row_counts" in p for p in result["problems"])
+
     def test_nothing_here_writes_to_the_database(self):
         src = inspect.getsource(backup)
         for verb in ("INSERT ", "UPDATE ", "DELETE ", "DROP ", "TRUNCATE "):
