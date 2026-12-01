@@ -11,6 +11,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Security — no SQL is built from text in the backup and chain-archive paths
+
+- **`kubeintellect backup verify-restore` no longer puts manifest keys into SQL** (#312).
+  `backup.verify()` interpolated every table name in a manifest's `row_counts` straight into
+  `SELECT count(*) FROM …`, so whoever wrote the manifest file chose the SQL. Tables and chains
+  are now looked up in the same allow-lists the manifest is built from; an unknown one is
+  reported as a problem and never queried, and a malformed section is reported instead of
+  crashing. `chain-export` and `chain-truncate` now pass `scope_id`, sequence numbers, hashes
+  and the note as bound parameters instead of a hand-written quote-doubling escaper (which
+  was correct, so that half is hardening rather than a live injection). Contributed by
+  @Sehaan-1.
+
 ### Fixed — a replica whose workers failed to start no longer claims to be the leader
 
 - **Leader election no longer reports a leader that is running nothing** (#310). When the
