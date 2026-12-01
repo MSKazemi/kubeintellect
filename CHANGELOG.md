@@ -11,6 +11,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — kubectl's logging flags no longer hide the verb from the always-confirm gate
+
+- **`-v` and `--vmodule` are now parsed as the value-taking flags they are.** The kubectl
+  tool's flag table lacked them, so in `kubectl -v 6 delete namespace shop` the verb read as
+  `6`. The role check counts an unknown verb as a write, so it still refused; but the
+  always-confirm gate matches verbs by name, so on an auto-approve session a namespace delete,
+  `set image` or `drain` behind `-v 6` or `--vmodule x=1` ran without the prompt that the same
+  command without the flag gets. `--kuberc`, `--proxy-url` and `--as-user-extra` are added to
+  the table too (they were, and stay, refused as connection flags). The test that recorded `-v`
+  as a known gap is replaced by tests that a logging flag changes no gate decision and that
+  the always-confirm prompt still fires through one. Found while reviewing #311.
+
 ### Fixed — an autonomous fix can no longer delete a PVC or StatefulSet without asking
 
 - **The write-authority gate is now on the live autonomous (A3) path** (#311).
