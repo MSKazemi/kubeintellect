@@ -195,6 +195,16 @@
         "platform",
         "doc"
       ]
+    },
+    {
+      "login": "Sehaan-1",
+      "name": "Sehaan Ur Rahman",
+      "avatar_url": "https://avatars.githubusercontent.com/u/200185076?v=4",
+      "profile": "https://github.com/Sehaan-1",
+      "contributions": [
+        "code",
+        "test"
+      ]
     }
   ]
 }
