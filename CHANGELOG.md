@@ -11,6 +11,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — a replica whose workers failed to start no longer claims to be the leader
+
+- **Leader election no longer reports a leader that is running nothing** (#310). When the
+  `on_acquire` callback raised while starting the singleton workers, the replica still set
+  `is_leader = True` and kept the Postgres advisory lock: `/healthz` said `is_leader: true`
+  with no workers running, and no other replica could take over. Leadership is now claimed
+  only after the callback succeeds; on failure the lock is released so a healthy peer can
+  lead, and the poll loop retries. Today's callback in `app/main.py` swallows sensorium
+  start failures, so this guards the next callback rather than a live outage. The test that
+  used to assert the old state now asserts the opposite. Contributed by @Sehaan-1.
+
 ### Documentation — the two reasoning graphs are named for what they are
 
 - The docs now call the default graph the **ReAct graph** and the opt-in one the **Cortex
