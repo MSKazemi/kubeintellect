@@ -85,6 +85,7 @@ class TestIrreversibleCommandsPauseForApprovalOnA3:
                 "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n  namespace: a3-1\n",
             ),
             ("kubectl frobnicate widget -n a3-1", None),
+            ("kubectl --vmodule scale delete pvc data -n a3-1", None),
         ],
     )
     def test_irreversible_write_requires_human_approval(self, command, stdin):
@@ -147,6 +148,11 @@ class TestClassifyRollbackLeadingFlagsAndCreate:
             ("kubectl create configmap cfg -n prod --from-literal=a=b", DECLARATIVE_REVERT),
             ("kubectl create job stub -n prod --image=busybox", IRREVERSIBLE),
             ("kubectl create -f - -n prod", IRREVERSIBLE),
+            # an unknown leading flag fails closed: its value must not be read as the verb
+            ("kubectl --vmodule scale delete pvc data -n prod", IRREVERSIBLE),
+            ("kubectl -v 6 delete pvc data -n prod", IRREVERSIBLE),
+            ("kubectl --v=6 -n prod scale deploy/web --replicas=2", VERSIONED_WORKLOAD),
+            ("kubectl --insecure-skip-tls-verify scale deploy/web --replicas=2", VERSIONED_WORKLOAD),
         ],
     )
     def test_leading_flags_and_create(self, command, expected):

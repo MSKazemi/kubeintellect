@@ -125,18 +125,33 @@ def _delete_kinds(toks: list[str]) -> set[str] | None:
     return {fold_kind(k).partition(".")[0] for k in raw}
 
 
+# kubectl's boolean global flags: the next token after one of these is still the verb.
+_BOOLEAN_LEADING_FLAGS = frozenset({
+    "--warnings-as-errors", "--insecure-skip-tls-verify", "--disable-compression",
+    "--match-server-version",
+})
+
+
 def _skip_leading_flags(toks: list[str]) -> list[str]:
-    """Drop leading kubectl global flags so `-n prod` is not read as the verb."""
+    """Drop leading kubectl global flags so `-n prod` is not read as the verb.
+
+    Fail-closed on a flag it does not know: a separate-token value flag missing from
+    `_VALUE_FLAGS` (`--vmodule scale delete pvc x`, `-v 6 delete …`) would otherwise put its
+    value where the verb goes and classify a PVC delete as a `scale`. Returning no tokens makes
+    the caller treat the command as unparseable, i.e. IRREVERSIBLE.
+    """
     i = 0
     while i < len(toks):
         tok = toks[i]
         if not tok.startswith("-") or tok == "-":
             return toks[i:]
         name, eq, _ = tok.partition("=")
-        if not eq and name in _VALUE_FLAGS and i + 1 < len(toks):
+        if eq or name in _BOOLEAN_LEADING_FLAGS:
+            i += 1
+        elif name in _VALUE_FLAGS and i + 1 < len(toks):
             i += 2
         else:
-            i += 1
+            return []
     return []
 
 
