@@ -70,10 +70,10 @@ def _modules_importing(target: str, *, exclude: str, names: frozenset[str] | Non
             if isinstance(node, ast.ImportFrom) and node.module == target and (
                 names is None or any(a.name in names or a.name == "*" for a in node.names)
             ):
-                importers.append(str(path.relative_to(_ROOT)))
+                importers.append(path.relative_to(_ROOT).as_posix())
                 break
             if isinstance(node, ast.Import) and any(a.name == target for a in node.names):
-                importers.append(str(path.relative_to(_ROOT)))
+                importers.append(path.relative_to(_ROOT).as_posix())
                 break
     return importers
 
