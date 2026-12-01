@@ -42,6 +42,7 @@ class PoisonableConnection:
         self.missing = missing
         self._aborted = False
         self.closed = False
+        self.calls: list[tuple[str, object]] = []
 
     def cursor(self):
         conn = self
@@ -53,7 +54,8 @@ class PoisonableConnection:
             def __exit__(self_inner, *a):
                 return False
 
-            def execute(self_inner, sql):
+            def execute(self_inner, sql, params=None):
+                conn.calls.append((sql, params))
                 if conn._aborted and not conn.autocommit:
                     raise RuntimeError(
                         "current transaction is aborted, commands ignored until end of "
@@ -95,6 +97,18 @@ def _manifest():
 
 
 class TestTheAdapterMustNotPoisonItsOwnReport:
+    def test_the_cli_adapter_forwards_bind_parameters(self, monkeypatch):
+        """`chain_export` shares `_backup_query`; bind params must reach `cur.execute`."""
+        made = PoisonableConnection()
+        fake = types.ModuleType("psycopg")
+        fake.connect = lambda dsn: made          # noqa: ARG005
+        monkeypatch.setitem(sys.modules, "psycopg", fake)
+        from app.cli import _backup_query
+
+        _conn, query = _backup_query("postgresql://x/y")
+        query("SELECT seq FROM decision_log WHERE episode_id = %s", ("ep'--1",))
+        assert made.calls == [("SELECT seq FROM decision_log WHERE episode_id = %s", ("ep'--1",))]
+
     def test_the_cli_adapter_opens_the_connection_in_autocommit(self, monkeypatch):
         """The actual fix: without this, everything below is unreachable in production."""
         made = PoisonableConnection()

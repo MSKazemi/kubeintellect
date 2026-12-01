@@ -125,19 +125,20 @@ class TestReadingTheRecord:
 
 
 class FakeDb:
-    """A query/execute pair over dict rows, recording every statement in order."""
+    """A query/execute pair over dict rows, recording every statement and its bound params."""
 
     def __init__(self, rows: dict[str, list[dict]]):
-        self.rows, self.executed = rows, []
+        self.rows, self.queries, self.executed = rows, [], []
 
-    def query(self, sql: str):
+    def query(self, sql: str, params: tuple = ()):
+        self.queries.append((sql, params))
         for key, value in self.rows.items():
             if key in sql:
                 return value
         return []
 
-    def execute(self, sql: str) -> None:
-        self.executed.append(sql)
+    def execute(self, sql: str, params: tuple = ()) -> None:
+        self.executed.append((sql, params))
 
 
 def archive(rows: list[dict], *, through: int | None = None) -> dict:
@@ -163,9 +164,9 @@ def archive(rows: list[dict], *, through: int | None = None) -> dict:
 class TestItRefusesBeforeItWrites:
     def _db(self, rows, through):
         return FakeDb({
-            f"FROM decision_log WHERE episode_id = '{EP}' AND seq = {through}":
+            "FROM decision_log WHERE episode_id = %s AND seq = %s":
                 [{"seq": through, "hash": rows[through]["hash"]}],
-            f"AND seq > {through}":
+            "AND seq > %s":
                 [{"seq": through + 1, "hash": rows[through + 1]["prev_hash"]}],
         })
 
@@ -176,10 +177,13 @@ class TestItRefusesBeforeItWrites:
                                           note="90-day retention")
         assert out["rows_removed"] == 3 and out["resume_seq"] == 3
         assert len(db.executed) == 2
-        assert db.executed[0].startswith("INSERT INTO chain_truncation")
-        assert db.executed[1].startswith("DELETE FROM decision_log")
-        assert "'90-day retention'" in db.executed[0]
-        assert f"'{rows[2]['hash']}'" in db.executed[0], "the seam hash must be recorded"
+        insert_sql, insert_params = db.executed[0]
+        delete_sql, delete_params = db.executed[1]
+        assert insert_sql.startswith("INSERT INTO chain_truncation")
+        assert delete_sql.startswith("DELETE FROM decision_log")
+        assert "90-day retention" in insert_params and "90-day retention" not in insert_sql
+        assert rows[2]["hash"] in insert_params, "the seam hash must be recorded"
+        assert EP in delete_params and EP not in delete_sql
 
     def test_an_archive_that_does_not_verify_is_refused(self):
         rows = chain(6)
@@ -203,8 +207,8 @@ class TestItRefusesBeforeItWrites:
         """An archive is evidence only of the chain it was taken from."""
         rows = chain(6)
         db = FakeDb({
-            "AND seq = 2": [{"seq": 2, "hash": "a-different-hash"}],
-            "AND seq > 2": [{"seq": 3, "hash": rows[3]["prev_hash"]}],
+            "AND seq = %s": [{"seq": 2, "hash": "a-different-hash"}],
+            "AND seq > %s": [{"seq": 3, "hash": rows[3]["prev_hash"]}],
         })
         with pytest.raises(chain_export.TruncationRefused, match="different hash"):
             chain_export.truncate_chain(db.query, db.execute, doc=archive(rows, through=2))
@@ -212,7 +216,7 @@ class TestItRefusesBeforeItWrites:
 
     def test_a_missing_row_at_the_boundary_is_refused(self):
         rows = chain(6)
-        db = FakeDb({"AND seq > 2": [{"seq": 3, "hash": rows[3]["prev_hash"]}]})
+        db = FakeDb({"AND seq > %s": [{"seq": 3, "hash": rows[3]["prev_hash"]}]})
         with pytest.raises(chain_export.TruncationRefused, match="no row at seq=2"):
             chain_export.truncate_chain(db.query, db.execute, doc=archive(rows, through=2))
         assert db.executed == []
@@ -220,7 +224,7 @@ class TestItRefusesBeforeItWrites:
     def test_removing_the_whole_chain_is_refused(self):
         """Not truncation — deletion. The head anchor would report it forever, correctly."""
         rows = chain(6)
-        db = FakeDb({"AND seq = 5": [{"seq": 5, "hash": rows[5]["hash"]}]})
+        db = FakeDb({"AND seq = %s": [{"seq": 5, "hash": rows[5]["hash"]}]})
         with pytest.raises(chain_export.TruncationRefused, match="nothing survives"):
             chain_export.truncate_chain(db.query, db.execute, doc=archive(rows))
         assert db.executed == []
@@ -229,8 +233,8 @@ class TestItRefusesBeforeItWrites:
         """The seam is the whole guarantee; without it the record would be an assertion."""
         rows = chain(6)
         db = FakeDb({
-            "AND seq = 2": [{"seq": 2, "hash": rows[2]["hash"]}],
-            "AND seq > 2": [{"seq": 3, "hash": "chains-from-somewhere-else"}],
+            "AND seq = %s": [{"seq": 2, "hash": rows[2]["hash"]}],
+            "AND seq > %s": [{"seq": 3, "hash": "chains-from-somewhere-else"}],
         })
         with pytest.raises(chain_export.TruncationRefused, match="does not link"):
             chain_export.truncate_chain(db.query, db.execute, doc=archive(rows, through=2))
@@ -246,17 +250,20 @@ class TestItRefusesBeforeItWrites:
             chain_export.truncate_chain(db.query, db.execute, doc=doc)
         assert db.executed == []
 
-    def test_the_scope_id_is_escaped(self):
+    def test_the_scope_id_is_bound_not_interpolated(self):
         rows = chain(6, scope="ep'--drop")
         doc = archive(rows, through=2)
         doc["scope_id"] = "ep'--drop"
         doc["archive_hash"] = chain_export.archive_hash(doc)
         db = FakeDb({
-            "AND seq = 2": [{"seq": 2, "hash": rows[2]["hash"]}],
-            "AND seq > 2": [{"seq": 3, "hash": rows[3]["prev_hash"]}],
+            "AND seq = %s": [{"seq": 2, "hash": rows[2]["hash"]}],
+            "AND seq > %s": [{"seq": 3, "hash": rows[3]["prev_hash"]}],
         })
-        chain_export.truncate_chain(db.query, db.execute, doc=doc)
-        assert "'ep''--drop'" in db.executed[1]
+        chain_export.truncate_chain(db.query, db.execute, doc=doc, note="n'--comment")
+        assert all("ep'--drop" not in sql for sql, _ in db.queries + db.executed)
+        assert db.queries[0][1] == ("ep'--drop", 2)
+        assert db.executed[1][1] == ("ep'--drop", 2)
+        assert "n'--comment" in db.executed[0][1] and "n'--comment" not in db.executed[0][0]
 
 
 class TestTheChecklistIsNowSatisfied:
