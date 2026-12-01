@@ -505,6 +505,11 @@ _VALUE_FLAGS = frozenset({
     "--client-certificate", "--client-key", "--tls-server-name", "--username", "--password",
     "-f", "--filename", "--log-flush-frequency", "--v", "--profile", "--profile-output",
     "--chunk-size",
+    # The rest of `kubectl options` (v1.37.1) that take a value. `-v`/`--vmodule` were missing,
+    # so `kubectl -v 6 delete namespace shop` read its verb as `6` and the always-confirm gate,
+    # which keys on the verb by name, never fired through an auto-approve session. The last
+    # three are refused as connection flags anyway; they are listed so the walk is right too.
+    "-v", "--vmodule", "--kuberc", "--proxy-url", "--as-user-extra",
 })
 
 # kubectl's **boolean** global flags. pflag accepts a boolean as a bare token, so a boolean listed
