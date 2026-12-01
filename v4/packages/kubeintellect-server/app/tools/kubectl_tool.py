@@ -505,6 +505,11 @@ _VALUE_FLAGS = frozenset({
     "--client-certificate", "--client-key", "--tls-server-name", "--username", "--password",
     "-f", "--filename", "--log-flush-frequency", "--v", "--profile", "--profile-output",
     "--chunk-size",
+    # The rest of `kubectl options` (v1.37.1) that take a value. `-v`/`--vmodule` were missing,
+    # so `kubectl -v 6 delete namespace shop` read its verb as `6` and the always-confirm gate,
+    # which keys on the verb by name, never fired through an auto-approve session. The last
+    # three are refused as connection flags anyway; they are listed so the walk is right too.
+    "-v", "--vmodule", "--kuberc", "--proxy-url", "--as-user-extra",
 })
 
 # kubectl's **boolean** global flags. pflag accepts a boolean as a bare token, so a boolean listed
@@ -2759,6 +2764,24 @@ def run_kubectl(
             hitl_bypass = False
         # A write on another listed cluster always asks: auto-approve was decided for the home cluster.
         always_confirm = _requires_always_confirm(verb, args, stdin) or bool(target_ctx)
+        # Autonomous A3 writes (hitl_bypass + bound_namespace) pass through the ACI write-authority
+        # chokepoint before budget reservation, effect_guard, or execution: a kill-switch / freeze
+        # denial stops the write outright, and any IRREVERSIBLE command (or rung < L4) forces HITL.
+        if hitl_bypass and bound_ns and not has_dry_run:
+            from app.tools.aci.mutating import decide_write
+
+            rung = str(_conf.get("earned_rung") or "L4")
+            proposal = decide_write(cmd, earned_rung=rung)
+            if proposal.decision == "deny":
+                logger.warning(
+                    f"run_kubectl: autonomous write denied by write gate ({proposal.reason}): {cmd!r}"
+                )
+                return f"[Denied] Autonomous write blocked ({proposal.reason}): `{cmd}`."
+            if proposal.decision == "approve" and not always_confirm:
+                logger.info(
+                    f"run_kubectl: autonomous write requires approval ({proposal.reason}): {cmd!r}"
+                )
+                always_confirm = True
         if hitl_bypass and guard_fp and not always_confirm and not has_dry_run:
             if not _reserve_auto_write(thread_id, settings.AUTO_APPROVE_MAX_WRITES):
                 logger.warning(

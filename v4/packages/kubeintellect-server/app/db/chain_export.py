@@ -30,8 +30,9 @@ Three design choices worth the words:
   a row may be removed, and the last item on that list is a change to the *verifier*, not to
   the data — see the note there.
 
-Driver-agnostic in the same way as `db/backup.py`: every function takes a ``query(sql) -> rows``
-callable, so the CLI drives it with psycopg and the tests drive it with a dict or a real pool.
+Driver-agnostic in the same way as `db/backup.py`: every function takes a
+``query(sql, params) -> rows`` callable, so the CLI drives it with psycopg and the tests drive
+it with a dict or a real pool.
 """
 from __future__ import annotations
 
@@ -52,7 +53,9 @@ ARCHIVE_LIMIT = (
     "field, is what makes it evidence."
 )
 
-QueryFn = Callable[[str], list[Any]]
+Params = tuple[Any, ...]
+QueryFn = Callable[[str, Params], list[Any]]
+ExecuteFn = Callable[[str, Params], Any]
 
 
 @dataclass(frozen=True)
@@ -164,14 +167,18 @@ def build_export(
     if chain not in CHAINS:
         raise ValueError(f"unknown chain {chain!r} — known: {', '.join(sorted(CHAINS))}")
     spec = CHAINS[chain]
-    scope = scope_id.replace("'", "''")
-    bound = "" if through_seq is None else f" AND seq <= {int(through_seq)}"
+    bound_clause = "" if through_seq is None else " AND seq <= %s"
+    row_params: Params = (
+        (scope_id,) if through_seq is None else (scope_id, int(through_seq))
+    )
     rows = _rows_as_dicts(query(
         f"SELECT {', '.join(_ROW_COLUMNS)} FROM {spec.table} "
-        f"WHERE {spec.key} = '{scope}'{bound} ORDER BY seq"
+        f"WHERE {spec.key} = %s{bound_clause} ORDER BY seq",
+        row_params,
     ), _ROW_COLUMNS)
     anchor_rows = _rows_as_dicts(query(
-        f"SELECT {', '.join(_ANCHOR_COLUMNS)} FROM {spec.anchor} WHERE {spec.key} = '{scope}'"
+        f"SELECT {', '.join(_ANCHOR_COLUMNS)} FROM {spec.anchor} WHERE {spec.key} = %s",
+        (scope_id,),
     ), _ANCHOR_COLUMNS)
 
     normalised = [
@@ -325,13 +332,8 @@ class TruncationRefused(Exception):
     """
 
 
-def _sql_str(value: str) -> str:
-    """A single-quoted SQL literal. Same escaping as `build_export`'s scope, same reason."""
-    return "'" + str(value).replace("'", "''") + "'"
-
-
 def truncate_chain(
-    query: QueryFn, execute: Callable[[str], Any], *, doc: dict[str, Any], note: str = "",
+    query: QueryFn, execute: ExecuteFn, *, doc: dict[str, Any], note: str = "",
 ) -> dict[str, Any]:
     """Delete the rows an archive holds, after recording why the resulting gap is legitimate.
 
@@ -370,10 +372,10 @@ def truncate_chain(
         raise TruncationRefused("the archive holds no rows — there is nothing to remove")
     through = int(doc["through_seq"])
     scope_id = str(doc["scope_id"])
-    scope = _sql_str(scope_id)
 
     live = _rows_as_dicts(query(
-        f"SELECT seq, hash FROM {spec.table} WHERE {spec.key} = {scope} AND seq = {through}"
+        f"SELECT seq, hash FROM {spec.table} WHERE {spec.key} = %s AND seq = %s",
+        (scope_id, through),
     ), _ANCHOR_COLUMNS)
     if not live:
         raise TruncationRefused(
@@ -386,8 +388,9 @@ def truncate_chain(
             f"what would be deleted")
 
     survivors = _rows_as_dicts(query(
-        f"SELECT seq, prev_hash AS hash FROM {spec.table} WHERE {spec.key} = {scope} "
-        f"AND seq > {through} ORDER BY seq LIMIT 1"
+        f"SELECT seq, prev_hash AS hash FROM {spec.table} WHERE {spec.key} = %s "
+        f"AND seq > %s ORDER BY seq LIMIT 1",
+        (scope_id, through),
     ), _ANCHOR_COLUMNS)
     if not survivors:
         raise TruncationRefused(
@@ -403,13 +406,13 @@ def truncate_chain(
             f"before removing anything")
 
     execute(
-        f"INSERT INTO chain_truncation (chain, scope_id, through_seq, resume_seq, "
-        f"resume_prev_hash, archive_hash, note) VALUES ({_sql_str(chain)}, {scope}, "
-        f"{through}, {resume_seq}, {_sql_str(resume_prev)}, "
-        f"{_sql_str(str(doc['archive_hash']))}, {_sql_str(note)})"
+        "INSERT INTO chain_truncation (chain, scope_id, through_seq, resume_seq, "
+        "resume_prev_hash, archive_hash, note) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (chain, scope_id, through, resume_seq, resume_prev, str(doc["archive_hash"]), note),
     )
     execute(
-        f"DELETE FROM {spec.table} WHERE {spec.key} = {scope} AND seq <= {through}"
+        f"DELETE FROM {spec.table} WHERE {spec.key} = %s AND seq <= %s",
+        (scope_id, through),
     )
     return {
         "chain": chain, "scope_id": scope_id, "through_seq": through,

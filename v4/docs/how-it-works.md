@@ -184,13 +184,16 @@ denies outright on an engaged kill switch or a declared change freeze.
 **Where that path is going.** `app/tools/aci/mutating.py` stamps a proposed mutation with a
 **rollback class** and composes one write-authority decision — the blast-radius/spend gate, the
 action class's earned rung, and reversibility — returning **auto**, **approve** or **deny**
-*before anything executes*, and dry-running the command server-side before an `auto` stands.
-That chokepoint is built and tested, but **it is not yet wired into the graph**: `earned_rung`
-still arrives as its `L2` default. It is the designed destination for A3, not a brake running
-in your cluster today. (Its rollback *classifier* alone is used by the ADR-008 effect guard,
-behind `SELF_GOVERN_ENABLED`, to pick the calls that must run at most once — see
-[security](security.md#exactly-once-irreversible-calls-and-single-use-approvals-adr-008). That
-does not put the write-authority decision in the path.)
+*before anything executes*. `decide_write` is now wired into the autonomous write boundary
+(`app/tools/kubectl_tool.py::run_kubectl`) whenever an investigation runs with `hitl_bypass` and
+a `bound_namespace`: kill-switch / change-freeze denials block the write outright, and any
+`IRREVERSIBLE` command (e.g. `delete pvc`, `delete statefulset`, `delete namespace`, `delete -f`,
+or an unrecognised mutating verb) forces human approval (`always_confirm`). `plan_mutation`'s
+standalone server-side `--dry-run` wrapper and per-signature upward promotion are not wired yet —
+`decide_write`'s `earned_rung` parameter still defaults to `L2` and arrives as `L4` on A3
+sessions that cleared the allowlist above. (Its rollback *classifier* alone is also used by the
+ADR-008 effect guard, behind `SELF_GOVERN_ENABLED`, to pick the calls that must run at most once
+— see [security](security.md#exactly-once-irreversible-calls-and-single-use-approvals-adr-008).)
 
 `promotion_outcomes` — the ADR-102 store that would earn that rung — **does** now have a
 production writer, behind `KI_V5_STATISTICAL_PROMOTION` (default off). When an autonomous
