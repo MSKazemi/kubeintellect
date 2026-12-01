@@ -4,14 +4,14 @@ A proposed cluster mutation is (1) stamped with a **rollback class** — how rev
 and (2) routed through a single write-authority decision that composes the blast-radius/spend gate,
 the action class's statistically **earned rung**, and reversibility, BEFORE anything executes.
 
-⚠️ **Designed destination, not the live brake.** `decide_write`/`plan_mutation` have no production
-caller yet: the A3 path today goes through `autonomy.watchtower` (ladder + allowlist +
-`auto_write_permitted`). `earned_rung` therefore always arrives as its `L2` default. The store that
-would earn it (`promotion_outcomes`, ADR-102) is no longer empty — it gained a writer and, on the
-watchtower path, a reader that can **revoke** A3 (both behind `KI_V5_STATISTICAL_PROMOTION`) — but
-nothing computes a rung for *this* signature, and nothing calls it. Wiring this up must also update
-the write-gate paragraph in `docs/how-it-works.md` —
-`tests/test_the_write_gate_doc_matches_the_wiring.py` fails until it does.
+`decide_write` is wired into the autonomous write path (`app/tools/kubectl_tool.py::run_kubectl`)
+when `hitl_bypass` and `bound_namespace` are both set: kill-switch / change-freeze denials refuse
+the write outright, and any `IRREVERSIBLE` command (or rung below `L4`) forces human approval.
+Per-signature ADR-102 shadow promotion and `plan_mutation`'s `--dry-run=server` gating are not
+yet wired: `earned_rung` defaults to `L2` on standalone calls and arrives as `L4` from the
+watchtower's allowlist + `autofix_revocation` check (behind `KI_V5_STATISTICAL_PROMOTION`,
+revoke-only). Updating the write-gate paragraph in `docs/how-it-works.md` is gated by
+`tests/test_the_write_gate_doc_matches_the_wiring.py`.
 
 This module is the pure decision core (no cluster, no execution): `classify_rollback` maps a
 kubectl command to its ADR-008 rollback class, and `decide_write` returns auto / approve / deny.
@@ -42,6 +42,13 @@ _IRREVERSIBLE_VERBS = {"delete"}
 _IRREVERSIBLE_TARGETS = frozenset({
     "persistentvolumeclaim", "persistentvolume", "namespace", "customresourcedefinition",
     "statefulset",
+})
+# non-workload supporting kinds whose `create` can be cleanly reverted by deleting the object;
+# workload creation (`job`, `deployment`, `pod`), `-f` manifests, and unknown targets stay
+# irreversible (fail-closed).
+_REVERSIBLE_CREATE_TARGETS = frozenset({
+    "configmap", "service", "ingress", "networkpolicy",
+    "poddisruptionbudget", "horizontalpodautoscaler",
 })
 
 # kind aliases (short names; plural forms are folded by `fold_kind`).
@@ -118,11 +125,27 @@ def _delete_kinds(toks: list[str]) -> set[str] | None:
     return {fold_kind(k).partition(".")[0] for k in raw}
 
 
+def _skip_leading_flags(toks: list[str]) -> list[str]:
+    """Drop leading kubectl global flags so `-n prod` is not read as the verb."""
+    i = 0
+    while i < len(toks):
+        tok = toks[i]
+        if not tok.startswith("-") or tok == "-":
+            return toks[i:]
+        name, eq, _ = tok.partition("=")
+        if not eq and name in _VALUE_FLAGS and i + 1 < len(toks):
+            i += 2
+        else:
+            i += 1
+    return []
+
+
 def classify_rollback(command: str) -> str:
     """Classify a mutating kubectl command by how safely it can be reverted (ADR-008)."""
     toks = command.strip().split()
     if toks and toks[0] == "kubectl":
         toks = toks[1:]
+    toks = _skip_leading_flags(toks)
     if not toks:
         return IRREVERSIBLE          # unparseable ⇒ treat as unsafe (fail-closed)
     verb = toks[0].lower()
@@ -134,6 +157,11 @@ def classify_rollback(command: str) -> str:
         if kinds is None or kinds & _IRREVERSIBLE_TARGETS:
             return IRREVERSIBLE
         return VERSIONED_WORKLOAD
+    if verb == "create":
+        kinds = _delete_kinds(toks[1:])
+        if kinds is not None and kinds <= _REVERSIBLE_CREATE_TARGETS:
+            return DECLARATIVE_REVERT
+        return IRREVERSIBLE
     if verb in _VERSIONED_VERBS:
         return VERSIONED_WORKLOAD
     if verb in _DECLARATIVE_VERBS:
