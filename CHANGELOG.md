@@ -11,6 +11,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Security — no SQL is built from text in the backup and chain-archive paths
+
+- **`kubeintellect backup verify-restore` no longer puts manifest keys into SQL** (#312).
+  `backup.verify()` interpolated every table name in a manifest's `row_counts` straight into
+  `SELECT count(*) FROM …`, so whoever wrote the manifest file chose the SQL. Tables and chains
+  are now looked up in the same allow-lists the manifest is built from; an unknown one is
+  reported as a problem and never queried, and a malformed section is reported instead of
+  crashing. `chain-export` and `chain-truncate` now pass `scope_id`, sequence numbers, hashes
+  and the note as bound parameters instead of a hand-written quote-doubling escaper (which
+  was correct, so that half is hardening rather than a live injection). Contributed by
+  @Sehaan-1.
+
+### Fixed — a replica whose workers failed to start no longer claims to be the leader
+
+- **Leader election no longer reports a leader that is running nothing** (#310). When the
+  `on_acquire` callback raised while starting the singleton workers, the replica still set
+  `is_leader = True` and kept the Postgres advisory lock: `/healthz` said `is_leader: true`
+  with no workers running, and no other replica could take over. Leadership is now claimed
+  only after the callback succeeds; on failure the lock is released so a healthy peer can
+  lead, and the poll loop retries. Today's callback in `app/main.py` swallows sensorium
+  start failures, so this guards the next callback rather than a live outage. The test that
+  used to assert the old state now asserts the opposite. Contributed by @Sehaan-1.
+
 ### Documentation — the two reasoning graphs are named for what they are
 
 - The docs now call the default graph the **ReAct graph** and the opt-in one the **Cortex
