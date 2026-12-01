@@ -11,6 +11,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — an autonomous fix can no longer delete a PVC or StatefulSet without asking
+
+- **The write-authority gate is now on the live autonomous (A3) path** (#311).
+  `app/tools/aci/mutating.py::decide_write` was built and tested but had no production caller,
+  and the always-confirm list at the kubectl boundary did not cover `delete pvc`,
+  `delete statefulset`, `delete -f`, or verbs it did not recognise. On an auto-approved,
+  namespace-bound investigation, `kubectl delete pvc …` ran with no approval prompt.
+  `run_kubectl` now consults `decide_write` for every such write: an engaged kill switch or a
+  declared change freeze refuses it outright, and any command classified **irreversible**
+  stops for human approval. It only ever tightens: an approval or a refusal is never relaxed,
+  and interactive chat is unchanged. `classify_rollback` now reads past leading global flags
+  (`kubectl -n prod scale …`), fails closed on a leading flag it does not recognise, and
+  classes `create` of a ConfigMap, Service, Ingress, NetworkPolicy, PodDisruptionBudget or
+  HorizontalPodAutoscaler as declarative-revert; other `create`s stay irreversible.
+  `docs/how-it-works.md` now describes the real wiring. Contributed by @Sehaan-1.
+
 ### Security — no SQL is built from text in the backup and chain-archive paths
 
 - **`kubeintellect backup verify-restore` no longer puts manifest keys into SQL** (#312).
