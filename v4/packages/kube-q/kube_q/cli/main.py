@@ -5,7 +5,7 @@ kube-q — interactive terminal interface for the kube-q API.
 Usage:
   kq                          # interactive REPL
   kq --query "get all pods"   # single query and exit
-  kq --url https://api.kubeintellect.com   # custom API URL
+  kq --url https://kubeintellect.example.com   # your server (default: http://localhost:8000)
   kq --backend openai         # talk directly to OpenAI (bypass kube-q server)
   kq --backend azure          # talk directly to Azure OpenAI
   kq --profile prod           # load ~/.kube-q/profiles/prod.env on top of defaults
@@ -55,7 +55,7 @@ Environment variables:
   KUBE_Q_PLUGIN_DIR=~/.kube-q/plugins   # override plugin directory
 
 Config (~/.kube-q/.env or ./.env):
-  KUBE_Q_URL=https://api.kubeintellect.com
+  KUBE_Q_URL=http://localhost:8000
   KUBE_Q_API_KEY=                  # required only when server auth is enabled
   KUBE_Q_MODEL=kubeintellect-v2
   KUBE_Q_TIMEOUT=120
@@ -140,7 +140,7 @@ from kube_q.cli.repl import ReplConfig, run_repl
 from kube_q.cli.store import list_sessions as _list_sessions
 from kube_q.cli.store import search_sessions as _search_sessions
 from kube_q.core.backends import BackendSpec, resolve_backend
-from kube_q.core.config import load_config, setup_logging
+from kube_q.core.config import DEFAULT_URL, load_config, setup_logging
 from kube_q.core.session import load_or_create_user_id as _load_or_create_user_id
 from kube_q.core.transport import set_debug
 from kube_q.transport import non_stream_query, stream_query
@@ -290,7 +290,7 @@ def main() -> None:
         default=cfg.url,
         help=(
             "kube-q API base URL "
-            "(env: KUBE_Q_URL, config: url, default: https://api.kubeintellect.com)"
+            f"(env: KUBE_Q_URL, config: url, default: {DEFAULT_URL})"
         ),
     )
     parser.add_argument(

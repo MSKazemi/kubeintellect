@@ -6,6 +6,6 @@ contact_links:
   - name: 🔒 Report a security vulnerability
     url: https://github.com/MSKazemi/kubeintellect/security/advisories/new
     about: Please report security issues privately — do NOT open a public issue.
-  - name: 📖 Documentation & Live Demo
+  - name: 📖 Documentation & Demo
     url: https://kubeintellect.com
-    about: Docs, the browser demo, and the hosted API.
+    about: Docs and the recorded demo.

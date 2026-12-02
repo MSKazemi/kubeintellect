@@ -8,7 +8,7 @@ here is a formality — every channel below is read.
 
 | I want to… | Go here |
 |---|---|
-| **Try it without installing anything** | [kubeintellect.com/demo](https://kubeintellect.com/demo) — read-only, shared demo cluster |
+| **See it without installing anything** | [kubeintellect.com/demo](https://kubeintellect.com/demo) — a recorded session |
 | **Ask "how do I…?" or "is this supposed to…?"** | [Q&A discussion](https://github.com/MSKazemi/kubeintellect/discussions/categories/q-a) |
 | **Report something broken** | [Bug report](https://github.com/MSKazemi/kubeintellect/issues/new?template=bug_report.yml) |
 | **Request a feature or an integration** | [Feature request](https://github.com/MSKazemi/kubeintellect/issues/new?template=feature_request.yml) |

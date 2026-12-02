@@ -357,42 +357,42 @@ You want to see where `kq` is pointing, and which of those settings you actually
 kq config show
 ```
 
-**Real output** — produced by running `kq config show` (kube-q 1.5.0):
+**Real output** — produced by running `kq config show` (kube-q 1.6.4):
 
 ```console
-                 kube-q config  (/home/you/.kube-q/.env)                  
-┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
-┃ Key                             ┃ Value                         ┃ Source  ┃
-┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ KUBE_Q_URL                      │ https://api.kubeintellect.com │ default │
-│ KUBE_Q_API_KEY                  │                               │ default │
-│ KUBE_Q_TIMEOUT                  │ 120.0                         │ default │
-│ KUBE_Q_HEALTH_TIMEOUT           │ 5.0                           │ default │
-│ KUBE_Q_NAMESPACE_TIMEOUT        │ 3.0                           │ default │
-│ KUBE_Q_STARTUP_RETRY_TIMEOUT    │ 0                             │ default │
-│ KUBE_Q_STARTUP_RETRY_INTERVAL   │ 5                             │ default │
-│ KUBE_Q_STREAM                   │ True                          │ default │
-│ KUBE_Q_OUTPUT                   │ rich                          │ default │
-│ KUBE_Q_LOG_LEVEL                │ INFO                          │ default │
-│ KUBE_Q_SKIP_HEALTH_CHECK        │ False                         │ default │
-│ KUBE_Q_MODEL                    │ kubeintellect-v2              │ default │
-│ KUBE_Q_USER_NAME                │ You                           │ default │
-│ KUBE_Q_AGENT_NAME               │ kube-q                        │ default │
-│ KUBE_Q_COST_PER_1K_PROMPT       │                               │ default │
-│ KUBE_Q_COST_PER_1K_COMPLETION   │                               │ default │
-│ KUBE_Q_LOGO                     │                               │ default │
-│ KUBE_Q_TAGLINE                  │                               │ default │
-│ KUBE_Q_BACKEND                  │ kube-q                        │ default │
-│ KUBE_Q_OPENAI_API_KEY           │                               │ default │
-│ KUBE_Q_OPENAI_ENDPOINT          │ https://api.openai.com        │ default │
-│ KUBE_Q_OPENAI_MODEL             │ gpt-4o-mini                   │ default │
-│ KUBE_Q_AZURE_OPENAI_API_KEY     │                               │ default │
-│ KUBE_Q_AZURE_OPENAI_ENDPOINT    │                               │ default │
-│ KUBE_Q_AZURE_OPENAI_DEPLOYMENT  │                               │ default │
-│ KUBE_Q_AZURE_OPENAI_API_VERSION │ 2024-06-01                    │ default │
-│ KUBE_Q_CONTEXT                  │                               │ default │
-│ KUBE_Q_PROFILE                  │                               │ default │
-└─────────────────────────────────┴───────────────────────────────┴─────────┘
+              kube-q config  (/home/you/.kube-q/.env)
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
+┃ Key                             ┃ Value                  ┃ Source  ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
+│ KUBE_Q_URL                      │ http://localhost:8000  │ default │
+│ KUBE_Q_API_KEY                  │                        │ default │
+│ KUBE_Q_TIMEOUT                  │ 120.0                  │ default │
+│ KUBE_Q_HEALTH_TIMEOUT           │ 5.0                    │ default │
+│ KUBE_Q_NAMESPACE_TIMEOUT        │ 3.0                    │ default │
+│ KUBE_Q_STARTUP_RETRY_TIMEOUT    │ 0                      │ default │
+│ KUBE_Q_STARTUP_RETRY_INTERVAL   │ 5                      │ default │
+│ KUBE_Q_STREAM                   │ True                   │ default │
+│ KUBE_Q_OUTPUT                   │ rich                   │ default │
+│ KUBE_Q_LOG_LEVEL                │ INFO                   │ default │
+│ KUBE_Q_SKIP_HEALTH_CHECK        │ False                  │ default │
+│ KUBE_Q_MODEL                    │ kubeintellect-v2       │ default │
+│ KUBE_Q_USER_NAME                │ You                    │ default │
+│ KUBE_Q_AGENT_NAME               │ kube-q                 │ default │
+│ KUBE_Q_COST_PER_1K_PROMPT       │                        │ default │
+│ KUBE_Q_COST_PER_1K_COMPLETION   │                        │ default │
+│ KUBE_Q_LOGO                     │                        │ default │
+│ KUBE_Q_TAGLINE                  │                        │ default │
+│ KUBE_Q_BACKEND                  │ kube-q                 │ default │
+│ KUBE_Q_OPENAI_API_KEY           │                        │ default │
+│ KUBE_Q_OPENAI_ENDPOINT          │ https://api.openai.com │ default │
+│ KUBE_Q_OPENAI_MODEL             │ gpt-4o-mini            │ default │
+│ KUBE_Q_AZURE_OPENAI_API_KEY     │                        │ default │
+│ KUBE_Q_AZURE_OPENAI_ENDPOINT    │                        │ default │
+│ KUBE_Q_AZURE_OPENAI_DEPLOYMENT  │                        │ default │
+│ KUBE_Q_AZURE_OPENAI_API_VERSION │ 2024-06-01             │ default │
+│ KUBE_Q_CONTEXT                  │                        │ default │
+│ KUBE_Q_PROFILE                  │                        │ default │
+└─────────────────────────────────┴────────────────────────┴─────────┘
 ```
 
 This one really is local: `kq config show` resolves your settings and prints them without contacting the server or spending a token. The **Source** column is the part worth reading — `default` means nothing has overridden the built-in value, and it changes to the profile or environment variable that won once you set one. The path in the title is the file `set` and `reset` will write to.

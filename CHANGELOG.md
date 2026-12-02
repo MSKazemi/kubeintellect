@@ -11,6 +11,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed — `kq` now defaults to a server on your own machine (#320)
+
+- **The default server is `http://localhost:8000`.** It was `https://api.kubeintellect.com`, the
+  project's hosted server, which is retired: a fresh install failed with a DNS error.
+  KubeIntellect is self-hosted. If you set `KUBE_Q_URL`, `url` or `--url`, nothing changes.
+- When nothing answers on the default, `kq` says how to point it at a server or start one.
+- The docs no longer send readers to the hosted server, its shared read-only key, or a live
+  browser demo; `kubeintellect.com/demo` is a recorded session.
+
 ## [2.7.1] - 2026-12-02
 
 kubeintellect 2.7.1; kube-q stays at 1.6.4 and ki-protocol at 1.2.0. Security and safety fixes.

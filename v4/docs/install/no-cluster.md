@@ -1,71 +1,19 @@
 ---
 description: >-
-  No Kubernetes cluster, no Docker? Three paths: browser demo (zero install), kube-q CLI against our hosted server, or install Docker and create a local Kind cluster in minutes.
+  No Kubernetes cluster yet? Watch a recorded session, or install Docker and let the setup wizard create a local Kind cluster in minutes.
 ---
 
 # Install: No Cluster, No Docker
 
-Three ways to try KubeIntellect without a cluster or Docker:
+KubeIntellect is self-hosted: you run the server, with your own LLM key. If you have
+neither a cluster nor Docker, you can watch it work first, then set up a local cluster.
 
-|  | Browser demo | Option A — kube-q CLI | Option B — Local cluster |
-|--|:------------:|:---------------------:|:------------------------:|
-| **Setup** | None | ~2 min | ~5 min |
-| **Install** | Nothing | `kube-q` only | Docker + `kubeintellect` |
-| **Speed** | Slower† | Fast | Fast |
-| **Access** | Read-only | Read-only | Full (HITL-gated) |
-| **RCA scenarios** | Yes | Yes | Yes (if selected) |
+## Watch a recorded session
 
-† The browser terminal shares a single backend instance — responses may be slower under load.
+**[kubeintellect.com/demo](https://kubeintellect.com/demo)** plays a recording of a real `kq` session, with
+nothing to install.
 
----
-
-## Try it in your browser (zero install)
-
-No install, no terminal. Open **[kubeintellect.com/demo](https://kubeintellect.com/demo)** and start querying immediately.
-
-!!! warning "Slower and limited"
-    The demo terminal shares a single hosted instance. Responses are slower under concurrent load,
-    and access is read-only — destructive operations (delete, restart, scale) are disabled.
-
----
-
-## Option A — kube-q CLI
-
-Install only the thin CLI client and connect it to our hosted KubeIntellect instance.
-`kq` already defaults to `https://api.kubeintellect.com`; the one thing you pass is the
-shared read-only demo key, `ki-ro-dev`.
-
-**Requirements:** Python 3.12+
-
-### 1. Install kube-q
-
-```bash
-pip install kube-q
-```
-
-> `kq: command not found`? Add `~/.local/bin` to your PATH:
-> ```bash
-> echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
-> ```
-
-### 2. Connect
-
-```bash
-kq --api-key ki-ro-dev
-```
-
-That is the whole setup. `kq`'s default backend is the hosted demo, and `ki-ro-dev`
-is the shared read-only key for it.
-
-!!! info "`ki-ro-dev` is public on purpose — and is not yours"
-    It is a **shared** read-only key for one shared demo cluster, published here and in
-    the README so that trying KubeIntellect needs no sign-up. It is rate-limited, and
-    every write is rejected. There is no flow that issues you a personal key.
-
-    `KUBE_Q_API_KEY` in `~/.kube-q/.env` is what you set once you run your **own**
-    server — `kubeintellect init` writes it for you.
-
-## Option B — Local Cluster
+## Local cluster
 
 Install Docker, then let `kubeintellect init` handle everything else: Kind cluster creation, sample
 workloads, optional observability stack, and RCA practice scenarios.
@@ -193,7 +141,7 @@ The 5 scenarios cover: `CrashLoopBackOff`, `OOMKilled`, `ImagePullBackOff`, `Pen
 
 ---
 
-## Managing the service (Option B)
+## Managing the service
 
 ```bash
 kubeintellect service status     # check if server is running

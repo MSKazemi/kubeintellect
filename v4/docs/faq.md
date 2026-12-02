@@ -26,8 +26,8 @@ than remember `kubectl`, PromQL, and LogQL syntax. See
 
 Pick by what you already have — the [Quickstart](quickstart.md) has a full table:
 
-- **No install, no cluster** — the [browser demo](install/no-cluster.md#try-it-in-your-browser-zero-install) (read-only) or **C1**, the `pip install kube-q` CLI against the hosted API.
-- **No Docker, no cluster** — **C2**: install Docker + Kind for the full local stack.
+- **Just looking** — watch the [recorded session](install/no-cluster.md#watch-a-recorded-session); nothing to install.
+- **No cluster** — **C**: [install Docker + Kind](install/no-cluster.md#local-cluster) for the full local stack.
 - **You already have a cluster** — **A** ([Docker Compose](deploy/docker-compose.md)) if you have Docker, or **B** ([pip install + existing cluster](install/existing-cluster.md)) if you don't.
 - **A local Kind cluster** — **D** (`pip install` + Kind) or **E** ([Kind from the repo](deploy/kind.md), with monitoring + Langfuse).
 - **Production on AKS / EKS / GKE** — **F**, the [Helm chart](deploy/cloud.md).

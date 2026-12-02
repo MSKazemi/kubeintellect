@@ -19,13 +19,16 @@ CONFIG_DIR = Path.home() / ".kube-q"
 LOG_FILE   = CONFIG_DIR / "kube-q.log"
 
 
+# KubeIntellect is self-hosted: this is where `kubeintellect serve` listens.
+DEFAULT_URL = "http://localhost:8000"
+
 # ── Config dataclass ──────────────────────────────────────────────────────────
 
 @dataclass
 class Config:
     """All runtime configuration. CLI args override env vars which override defaults."""
     # Connection
-    url:                    str        = "https://api.kubeintellect.com"
+    url:                    str        = DEFAULT_URL
     api_key:                str | None = None
 
     # Timeouts (seconds)
@@ -213,7 +216,7 @@ def validate_config(cfg: Config) -> list[str]:
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         errors.append(
             f"Invalid URL: {cfg.url!r} — must start with http:// or https:// and include a host.\n"
-            f"  Example: KUBE_Q_URL=https://api.kubeintellect.com\n"
+            f"  Example: KUBE_Q_URL={DEFAULT_URL}\n"
             f"{_hint('url')}"
         )
 

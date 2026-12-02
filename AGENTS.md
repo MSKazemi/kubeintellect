@@ -95,7 +95,7 @@ uv run mypy packages/kubeintellect-server/app packages/ki-protocol packages/kube
 # 3. Server suite (6740 tests)
 uv run python -m pytest tests/ -q
 
-# 4. kq CLI suite (757 tests)
+# 4. kq CLI suite (767 tests)
 cd packages/kube-q && uv run python -m pytest tests/ -q
 
 # 5. Doc claims — every documented count is recollected from the code and compared.

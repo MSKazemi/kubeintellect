@@ -123,7 +123,7 @@ _TOPICS: dict[str, tuple[str, str]] = {
         ("[accent.bold]Connection & config[/accent.bold]\n\n"
         "  [accent]/config[/accent]                Print all keys, values, and their sources\n"
         "  [accent]/config set KEY=VALUE[/accent]  Write a key to ~/.kube-q/.env  [muted](takes effect now)[/muted]\n"
-        "  [muted]    /config set url=https://api.kubeintellect.com[/muted]\n"
+        "  [muted]    /config set url=https://kubeintellect.example.com[/muted]\n"
         "  [muted]    /config set api_key=your-key-here[/muted]\n"
         "  [muted]    /config set model=kubeintellect-v2[/muted]\n"
         "  [accent]/config reset KEY[/accent]      Remove a single key\n"

@@ -158,6 +158,19 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Unreleased: `kq` defaults to your own server
+
+`kq` and the `KubeQClient` SDK now default to `http://localhost:8000`. The previous
+default, `https://api.kubeintellect.com`, was the project's hosted server and is retired.
+If you already set `KUBE_Q_URL`, `url` or `--url`, there is nothing to do. Otherwise point
+`kq` at your server:
+
+```bash
+kq config set url=http://HOST:8000
+```
+
+---
+
 ## Upgrading to 2.7.1 (from 2.7.0)
 
 These changes are in `CHANGELOG.md` under **[2.7.1]**. Upgrade: it closes ways around the approval
