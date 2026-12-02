@@ -11,6 +11,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed — the Langfuse server URL is passed to the SDK under its current name
+
+- **`LANGFUSE_HOST` stays the setting you configure; the server now also exports it as
+  `LANGFUSE_BASE_URL`**, since the 5.x SDK deprecates the old environment variable. An empty
+  setting is still handed over as empty, so an unconfigured server does not fall back to
+  Langfuse Cloud. A `LANGFUSE_BASE_URL` you set yourself already won inside the SDK;
+  `kubeintellect status` now probes that address too, instead of the `LANGFUSE_HOST` it was
+  overriding.
+
 ### Fixed — kubectl's logging flags no longer hide the verb from the always-confirm gate
 
 - **`-v` and `--vmodule` are now parsed as the value-taking flags they are.** The kubectl
