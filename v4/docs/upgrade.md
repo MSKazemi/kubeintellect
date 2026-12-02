@@ -158,6 +158,25 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.7.1 (from 2.7.0)
+
+These changes are in `CHANGELOG.md` under **[2.7.1]**. Upgrade: it closes ways around the approval
+prompt that 2.7.0 has. There is no database migration and no new setting.
+
+1. **An auto-approved, namespace-bound session now asks before an irreversible write.** Deleting a
+   PersistentVolumeClaim or a StatefulSet, `delete -f`, a `create` of a workload, and a verb the
+   write gate does not recognise stop at the approval prompt. An engaged kill switch or a declared
+   change freeze refuses the write outright. A chat session where a human approves is unchanged.
+   If you run automation that relied on those writes going through unattended, expect it to wait.
+2. **`kubectl -v …` and `--vmodule …` no longer skip the always-confirm prompt.** A logging flag in
+   front of `delete namespace`, `set image` or `drain` now prompts like the command without it.
+3. **The server requires `langfuse>=5.2.0`** (also in the `tracing` extra). If something else in the
+   same environment pins `langfuse<5`, install the server in its own environment. `LANGFUSE_HOST`
+   is still the setting you configure. Traces were checked against Langfuse server 3.225.4; other
+   server versions were not tested.
+4. **`kubeintellect backup verify-restore` reports an unknown table or chain in a manifest** as a
+   problem instead of querying it.
+
 ## Upgrading to 2.7.0 (from 2.5.x or 2.6.x)
 
 These changes are in `CHANGELOG.md` under **[2.7.0]**. Items 1 and 2 below already apply from 2.6.0;
