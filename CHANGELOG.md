@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Security — locked dependencies with published advisories are upgraded
+
+- **`urllib3` 2.7.0 → 2.8.0** in the `v4/` Python lockfile, and in the `kq` web demo's lockfile
+  **`source-map-js`, `cross-spawn`, `minimatch` (via `typescript-eslint`) and `zod`** move to
+  releases outside the advisories' affected ranges. Lockfiles only; no declared requirement
+  changed.
+
 ### Changed — the Langfuse server URL is passed to the SDK under its current name
 
 - **`LANGFUSE_HOST` stays the setting you configure; the server now also exports it as
