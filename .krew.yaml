@@ -1,4 +1,4 @@
-# krew plugin manifest for `kubectl kq`.
+# krew plugin manifest for `kubectl kubeintellect`.
 #
 # This is a TEMPLATE, not a finished manifest: krew-release-bot renders
 # {{ .TagName }} and replaces each addURIAndSha call with the real download URL
@@ -12,33 +12,28 @@
 apiVersion: krew.googlecontainertools.github.com/v1alpha2
 kind: Plugin
 metadata:
-  name: kq
+  name: kubeintellect
 spec:
   version: "{{ .TagName }}"
   homepage: https://github.com/MSKazemi/kubeintellect
   shortDescription: Ask an AI SRE about your cluster
   description: |
-    kq is the terminal client for KubeIntellect, an AI SRE for Kubernetes.
+    The terminal client for KubeIntellect, an AI SRE for Kubernetes.
 
-    Ask about your cluster in plain English. It investigates with real tools —
-    kubectl, Prometheus and Loki — explains the root cause, and proposes a fix.
-    Mutating actions are never executed silently: every one is gated on an
-    explicit human approval, and API keys are scoped to admin / operator /
-    readonly tiers.
+    Ask about your cluster in plain English. It investigates with real tools
+    (kubectl, Prometheus and Loki), explains the root cause, and proposes a fix.
+    Changes to the cluster wait for your approval unless you turn on
+    auto-approval, and API keys are scoped to admin, operator or readonly tiers.
 
-    Features include an interactive REPL with streaming responses and Tab
-    completion, session persistence with search and branching, per-session token
-    and cost tracking, and multi-cluster profiles.
+    Features include an interactive session with streaming responses and Tab
+    completion, session history with search and branching, per-session token and
+    cost tracking, and multi-cluster profiles.
 
-    kq is a client. It talks over HTTPS to a KubeIntellect server, which you
-    self-host — see the Helm chart at
-    oci://ghcr.io/mskazemi/charts/kubeintellect.
+    This plugin is the client only. It talks to a KubeIntellect server that you
+    host yourself and install separately.
   caveats: |
-    kq is a client. It talks to a KubeIntellect server that you self-host; set
-    KUBE_Q_URL to yours (default: a local server on http://localhost:8000), plus
-    KUBE_Q_API_KEY when that server has authentication enabled.
-
-    Deployment and setup instructions: https://mskazemi.github.io/kubeintellect/
+    This plugin needs a KubeIntellect server that you host yourself. See the
+    setup instructions: https://mskazemi.github.io/kubeintellect/
 
   platforms:
   - selector:
@@ -50,6 +45,8 @@ spec:
     files:
     - from: kq
       to: .
+    - from: LICENSE
+      to: .
   - selector:
       matchLabels:
         os: linux
@@ -58,6 +55,8 @@ spec:
     bin: kq
     files:
     - from: kq
+      to: .
+    - from: LICENSE
       to: .
   - selector:
       matchLabels:
@@ -68,6 +67,8 @@ spec:
     files:
     - from: kq
       to: .
+    - from: LICENSE
+      to: .
   - selector:
       matchLabels:
         os: darwin
@@ -76,4 +77,6 @@ spec:
     bin: kq
     files:
     - from: kq
+      to: .
+    - from: LICENSE
       to: .

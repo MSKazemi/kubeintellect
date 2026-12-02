@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed — the krew plugin is `kubeintellect`, and release archives carry the license (#318)
+
+- `.krew.yaml` names the plugin `kubeintellect` (it was `kq`), extracts `LICENSE` at install,
+  and no longer carries setup instructions in `caveats`. The `kq` command from PyPI and the
+  release archives is unchanged. The plugin is **not yet listed** in krew-index.
+- Each `kq_<os>_<arch>.tar.gz` now contains `LICENSE` beside the binary. A script that unpacks
+  an archive straight into a `bin` directory will get that file too.
+
 ## [2.7.1] - 2026-12-02
 
 kubeintellect 2.7.1; kube-q stays at 1.6.4 and ki-protocol at 1.2.0. Security and safety fixes.

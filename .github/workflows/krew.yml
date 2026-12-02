@@ -1,6 +1,6 @@
 name: krew
 
-# Opens (or updates) the kubernetes-sigs/krew-index PR for `kubectl kq` from
+# Opens (or updates) the kubernetes-sigs/krew-index PR for `kubectl kubeintellect` from
 # .krew.yaml. The first PR is reviewed by the krew maintainers; afterwards this
 # runs unattended on every release.
 #

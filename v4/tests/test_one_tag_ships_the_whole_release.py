@@ -73,7 +73,7 @@ CHANNELS: tuple[Channel, ...] = (
         "tag",
         "helm-publish.yml",
     ),
-    Channel("krew-index", "kubectl kq — PR to kubernetes-sigs/krew-index", "release", "krew.yml"),
+    Channel("krew-index", "kubectl kubeintellect — PR to kubernetes-sigs/krew-index", "release", "krew.yml"),
     Channel(
         "snap",
         "kubeintellect snap on the Snap Store",
