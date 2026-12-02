@@ -2004,7 +2004,7 @@ def cmd_status(_args: argparse.Namespace) -> None:
     # Langfuse
     langfuse_enabled = os.environ.get("LANGFUSE_ENABLED", "false").lower() == "true"
     if langfuse_enabled:
-        lf_host = os.environ.get("LANGFUSE_HOST", "")
+        lf_host = _langfuse_url()
         lf_up = _http_ok(lf_host + "/api/public/health") if lf_host else False
         print(f"  Langfuse:  {_mark(lf_up, 'Langfuse')}  {lf_host}  "
               f"{_dim('reachable') if lf_up else _warn('unreachable')}")
@@ -2332,6 +2332,11 @@ def _load_dotenv_dict(path: Path, target: dict) -> None:
             value = value[1:-1]
         if key:
             target[key] = value
+
+
+def _langfuse_url() -> str:
+    """The server traces go to, resolved the way the Langfuse SDK resolves it."""
+    return os.environ.get("LANGFUSE_BASE_URL") or os.environ.get("LANGFUSE_HOST", "")
 
 
 def _load_effective_config() -> None:

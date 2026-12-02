@@ -44,8 +44,8 @@ def _resolve_langfuse() -> type[Any] | None:
 def get_langfuse_callbacks() -> list[Any]:
     """Return [CallbackHandler()] if Langfuse tracing is enabled, else [].
 
-    Langfuse v4 reads LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_HOST from
-    environment automatically.  Session ID is passed via LangChain run metadata
+    The Langfuse SDK reads LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_BASE_URL
+    from the environment automatically.  Session ID is passed via LangChain run metadata
     (key: "langfuse_session_id") — see get_langfuse_run_metadata().
     """
     if not settings.LANGFUSE_ENABLED:
@@ -56,11 +56,17 @@ def get_langfuse_callbacks() -> list[Any]:
     CallbackHandler = _resolve_langfuse()
     if CallbackHandler is None:
         return []
-    # Langfuse v4 SDK reads credentials from os.environ, not from constructor args.
+    # The Langfuse SDK reads credentials from os.environ, not from constructor args.
     # Pydantic BaseSettings populates Python attributes but not os.environ, so bridge here.
     os.environ["LANGFUSE_PUBLIC_KEY"] = settings.LANGFUSE_PUBLIC_KEY or ""
     os.environ["LANGFUSE_SECRET_KEY"] = settings.LANGFUSE_SECRET_KEY or ""
+    # LANGFUSE_HOST is deprecated in the SDK in favour of LANGFUSE_BASE_URL. It is still set,
+    # even when empty: the SDK falls back to Langfuse Cloud only when the variable is *absent*,
+    # and an unconfigured server must not send cluster data there.
     os.environ["LANGFUSE_HOST"]       = settings.LANGFUSE_HOST or ""
+    # A LANGFUSE_BASE_URL the operator set already wins inside the SDK; leave it alone.
+    if settings.LANGFUSE_HOST and not os.environ.get("LANGFUSE_BASE_URL"):
+        os.environ["LANGFUSE_BASE_URL"] = settings.LANGFUSE_HOST
     _stamp_otel_identity()
     return [CallbackHandler()]
 
@@ -68,7 +74,7 @@ def get_langfuse_callbacks() -> list[Any]:
 def _stamp_otel_identity() -> None:
     """Say which deployment a trace came from.
 
-    Langfuse v4 traces through OpenTelemetry, and an OTel resource with no attributes set reports
+    Langfuse traces through OpenTelemetry, and an OTel resource with no attributes set reports
     `service.name = "unknown_service"`. Every trace this server has ever emitted carried that,
     plus a `service.instance.id` that is a fresh UUID per process — so a shared Langfuse project
     collecting from several clusters holds traces that cannot be attributed to any of them, and
@@ -97,7 +103,7 @@ def _stamp_otel_identity() -> None:
 def get_langfuse_run_metadata(session_id: str) -> dict:
     """Return metadata dict to inject session_id into a LangChain/LangGraph run.
 
-    Langfuse v4 picks up 'langfuse_session_id' from LangChain run metadata and
+    Langfuse picks up 'langfuse_session_id' from LangChain run metadata and
     attaches it to the trace, making it queryable by session. It also reads
     'langfuse_tags' — we stamp version:<KI_VERSION> so the shared Langfuse project
     can break cost/tokens down per KubeIntellect version.
