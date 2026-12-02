@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-12-02
+
+kubeintellect 2.7.1; kube-q stays at 1.6.4 and ki-protocol at 1.2.0. Security and safety fixes.
+Read [the upgrade notes](v4/docs/upgrade.md#upgrading-to-271-from-270): some autonomous writes now
+stop for approval, and the server requires the Langfuse 5.x SDK.
+
 ### Security — locked dependencies with published advisories are upgraded
 
 - **`urllib3` 2.7.0 → 2.8.0** in the `v4/` Python lockfile, and in the `kq` web demo's lockfile
