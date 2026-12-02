@@ -23,6 +23,7 @@ from rich.table import Table
 
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client
+from kube_q.invocation import as_invoked
 
 #: How `memory.chain.state` reads to an operator. The server's five states exist because none of
 #: the four non-`intact` ones means "fine", and a CLI that collapsed them back into a tick or a
@@ -80,10 +81,10 @@ def _add_chain_row(table: Table, chain: dict) -> None:
 
 def run(argv: list[str]) -> int:
     if argv and argv[0] in ("-h", "--help"):
-        print(__doc__)
+        print(as_invoked(__doc__ or ""))
         return 0
     if argv:
-        print(__doc__)
+        print(as_invoked(__doc__ or ""))
         return 2
 
     cfg = load_config()

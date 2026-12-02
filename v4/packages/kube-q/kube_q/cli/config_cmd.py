@@ -28,6 +28,7 @@ from kube_q.core.config import (
     load_config,
     validate_config,
 )
+from kube_q.invocation import as_invoked, command_name
 
 ENV_FILE = CONFIG_DIR / ".env"
 
@@ -181,8 +182,10 @@ def cmd_show() -> int:
 def cmd_set(assignment: str) -> int:
     if "=" not in assignment:
         console.print(
-            "[red]Usage:[/red] kq config set KEY=VALUE  "
-            "[dim](example: kq config set url=https://kubeintellect.example.com)[/dim]"
+            as_invoked(
+                "[red]Usage:[/red] kq config set KEY=VALUE  "
+                "[dim](example: kq config set url=https://kubeintellect.example.com)[/dim]"
+            )
         )
         return 2
     raw_key, _, value = assignment.partition("=")
@@ -190,7 +193,7 @@ def cmd_set(assignment: str) -> int:
     if not env_key:
         console.print(
             f"[red]Unknown key:[/red] {raw_key!r}.  "
-            "Run [yellow]kq config show[/yellow] for the list of valid keys."
+            "Run [yellow]{command_name()} config show[/yellow] for the list of valid keys."
         )
         return 2
 
@@ -228,7 +231,7 @@ def cmd_reset(raw_key: str | None) -> int:
         if not env_key:
             console.print(
                 f"[red]Unknown key:[/red] {raw_key!r}.  "
-                "Run [yellow]kq config show[/yellow] for the list of valid keys."
+                "Run [yellow]{command_name()} config show[/yellow] for the list of valid keys."
             )
             return 2
         if _remove_key(ENV_FILE, env_key):
@@ -285,7 +288,9 @@ def cmd_profile_list() -> int:
     if not PROFILES_DIR.exists():
         console.print(f"[dim]{PROFILES_DIR} does not exist yet.[/dim]")
         console.print(
-            "[dim]Create a profile with [yellow]kq config profile new <name>[/yellow].[/dim]"
+            as_invoked(
+                "[dim]Create a profile with [yellow]kq config profile new <name>[/yellow].[/dim]"
+            )
         )
         return 0
     profiles = sorted(p.stem for p in PROFILES_DIR.glob("*.env"))
@@ -317,8 +322,8 @@ def cmd_profile_new(name: str) -> int:
     path.write_text(_PROFILE_TEMPLATE, encoding="utf-8")
     console.print(f"[green]✓[/green] Created [bold]{path}[/bold]")
     console.print(
-        f"[dim]Use it with:[/dim]\n  [yellow]kq --profile {name}[/yellow]\n"
-        f"  [yellow]KUBE_Q_PROFILE={name} kq[/yellow]"
+        f"[dim]Use it with:[/dim]\n  [yellow]{command_name()} --profile {name}[/yellow]\n"
+        f"  [yellow]KUBE_Q_PROFILE={name} {command_name()}[/yellow]"
     )
     return 0
 
@@ -349,7 +354,7 @@ def cmd_profile_show(name: str) -> int:
 
 def _cmd_profile(argv: list[str]) -> int:
     if not argv:
-        print(_HELP, file=sys.stderr)
+        print(as_invoked(_HELP), file=sys.stderr)
         return 2
     sub = argv[0]
     if sub == "list" and len(argv) == 1:
@@ -360,13 +365,13 @@ def _cmd_profile(argv: list[str]) -> int:
         return cmd_profile_delete(argv[1])
     if sub == "show" and len(argv) == 2:
         return cmd_profile_show(argv[1])
-    print(_HELP, file=sys.stderr)
+    print(as_invoked(_HELP), file=sys.stderr)
     return 2
 
 
 def run(argv: list[str]) -> int:
     if not argv or argv[0] in ("-h", "--help", "help"):
-        print(_HELP)
+        print(as_invoked(_HELP))
         return 0
 
     sub = argv[0]
@@ -374,26 +379,29 @@ def run(argv: list[str]) -> int:
 
     if sub == "show":
         if rest:
-            print("kq config show takes no arguments.", file=sys.stderr)
+            print(f"{command_name()} config show takes no arguments.", file=sys.stderr)
             return 2
         return cmd_show()
 
     if sub == "set":
         if len(rest) != 1:
-            print(_HELP, file=sys.stderr)
+            print(as_invoked(_HELP), file=sys.stderr)
             return 2
         return cmd_set(rest[0])
 
     if sub == "reset":
         if len(rest) > 1:
-            print(_HELP, file=sys.stderr)
+            print(as_invoked(_HELP), file=sys.stderr)
             return 2
         return cmd_reset(rest[0] if rest else None)
 
     if sub == "profile":
         return _cmd_profile(rest)
 
-    print(f"kq config: unknown subcommand {sub!r}\n\n{_HELP}", file=sys.stderr)
+    print(
+        f"{command_name()} config: unknown subcommand {sub!r}\n\n{as_invoked(_HELP)}",
+        file=sys.stderr,
+    )
     return 2
 
 

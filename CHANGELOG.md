@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed — `kq` help names `kubectl kubeintellect` when run as a kubectl plugin (#319)
+
+- Installed as a kubectl plugin there is no `kq` on the `PATH`, so usage lines and hints now
+  name the command that was typed. A plain `kq` run is unchanged.
+
 ### Changed — `kq` now defaults to a server on your own machine (#320)
 
 - **The default server is `http://localhost:8000`.** It was `https://api.kubeintellect.com`, the

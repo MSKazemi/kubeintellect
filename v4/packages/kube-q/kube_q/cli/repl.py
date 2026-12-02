@@ -58,6 +58,7 @@ from kube_q.core.transport import (
     fetch_namespaces,
     namespace_verdict,
 )
+from kube_q.invocation import command_name
 from kube_q.transport import check_health, non_stream_query, stream_query
 
 # ── REPL configuration dataclass ─────────────────────────────────────────────
@@ -544,8 +545,8 @@ def run_repl(cfg: ReplConfig) -> None:
                 _show_profile_list()
                 console.print(
                     "[dim]Switching profiles mid-session is not supported — "
-                    "restart with [yellow]KUBE_Q_PROFILE=<name> kq[/yellow] "
-                    "or [yellow]kq --profile <name>[/yellow].[/dim]"
+                    f"restart with [yellow]KUBE_Q_PROFILE=<name> {command_name()}[/yellow] "
+                    f"or [yellow]{command_name()} --profile <name>[/yellow].[/dim]"
                 )
             elif sub == "new":
                 if not sub_arg:
@@ -565,9 +566,9 @@ def run_repl(cfg: ReplConfig) -> None:
             else:
                 # Bare name → legacy "how to switch" hint.
                 console.print(
-                    f"[yellow]To use profile '{sub}', restart kq:[/yellow]\n"
-                    f"  [bold]kq --profile {sub}[/bold]\n"
-                    f"  [bold]KUBE_Q_PROFILE={sub} kq[/bold]"
+                    f"[yellow]To use profile '{sub}', restart {command_name()}:[/yellow]\n"
+                    f"  [bold]{command_name()} --profile {sub}[/bold]\n"
+                    f"  [bold]KUBE_Q_PROFILE={sub} {command_name()}[/bold]"
                 )
             continue
 

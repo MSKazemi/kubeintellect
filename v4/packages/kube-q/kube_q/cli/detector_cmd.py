@@ -37,6 +37,7 @@ from rich.table import Table
 
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client, server_detail
+from kube_q.invocation import as_invoked
 
 
 def _detail(response) -> str:
@@ -46,7 +47,7 @@ def _detail(response) -> str:
 
 def run(argv: list[str]) -> int:
     if not argv or argv[0] in ("-h", "--help"):
-        print(__doc__)
+        print(as_invoked(__doc__ or ""))
         return 0 if argv else 2
 
     sub = argv[0]
@@ -60,7 +61,7 @@ def run(argv: list[str]) -> int:
         with make_client(None, timeout=cfg.timeout) as client:
             if sub == "new":
                 if not rest:
-                    print(__doc__)
+                    print(as_invoked(__doc__ or ""))
                     return 2
                 recompile = False
                 det_name: str | None = None
@@ -72,12 +73,12 @@ def run(argv: list[str]) -> int:
                     elif w == "--name":
                         det_name = next(it, None)
                         if not det_name:
-                            print(__doc__)
+                            print(as_invoked(__doc__ or ""))
                             return 2
                     else:
                         words.append(w)
                 if not words:
-                    print(__doc__)
+                    print(as_invoked(__doc__ or ""))
                     return 2
                 description = " ".join(words)
                 payload: dict = {"description": description}
@@ -152,7 +153,7 @@ def run(argv: list[str]) -> int:
 
             if sub == "shadow":
                 if not rest:
-                    print(__doc__)
+                    print(as_invoked(__doc__ or ""))
                     return 2
                 r = client.get(f"{base}/{rest[0]}/shadow-findings", headers=headers)
                 r.raise_for_status()
@@ -181,7 +182,7 @@ def run(argv: list[str]) -> int:
 
             if sub in ("promote", "reject"):
                 if not rest:
-                    print(__doc__)
+                    print(as_invoked(__doc__ or ""))
                     return 2
                 action = "promote" if sub == "promote" else "demote"
                 r = client.post(f"{base}/{rest[0]}/{action}", headers=headers)
@@ -207,7 +208,7 @@ def run(argv: list[str]) -> int:
                 console.print(f"[green]{rest[0]} → {r.json().get('status')}[/green]")
                 return 0
 
-            print(__doc__)
+            print(as_invoked(__doc__ or ""))
             return 2
     except Exception as exc:
         console.print(f"[red]Detector command failed:[/red] {explain(exc)}")
