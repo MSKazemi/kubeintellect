@@ -141,14 +141,14 @@ def cli(dsn):
     conn = psycopg.connect(dsn)
     conn.autocommit = True
 
-    def query(sql: str):
+    def query(sql: str, params: tuple = ()):
         with conn.cursor() as cur:
-            cur.execute(sql)
+            cur.execute(sql, params or None)
             return cur.fetchall()
 
-    def execute(sql: str) -> None:
+    def execute(sql: str, params: tuple = ()) -> None:
         with conn.cursor() as cur:
-            cur.execute(sql)
+            cur.execute(sql, params or None)
 
     yield query, execute
     conn.close()

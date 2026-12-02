@@ -149,12 +149,92 @@ async def test_a_failing_on_acquire_callback_does_not_kill_the_election_loop():
     async def boom():
         raise RuntimeError("sensorium exploded")
 
-    el = _election(FakeConn(acquires=True), on_acquire=boom)
+    conn = FakeConn(acquires=True)
+    el = _election(conn, on_acquire=boom)
     await el.start()
     try:
-        assert el.is_leader is True
+        assert el.is_leader is False, "must not claim leadership when workers failed to start"
+        assert el.status()["is_leader"] is False
+        assert conn.unlocked is True, "must release the advisory lock so a healthy peer can lead"
+        assert conn.closed is True
         await asyncio.sleep(0.05)
+        assert el.is_leader is False
         assert el._task is not None and not el._task.done(), "the loop must survive the callback"
+    finally:
+        await el.stop()
+
+
+@pytest.mark.asyncio
+async def test_failing_on_acquire_in_start_retries_and_leads_once_workers_start():
+    """If on_acquire fails during start(), the lock is released and the loop retries."""
+    attempts = 0
+    started = []
+
+    async def flaky():
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("transient startup failure")
+        started.append("start")
+
+    conn = FakeConn(acquires=True)
+    el = _election(conn, on_acquire=flaky)
+    await el.start()
+    try:
+        assert el.is_leader is False
+        assert conn.unlocked is True
+        for _ in range(200):
+            if el.is_leader:
+                break
+            await asyncio.sleep(0.01)
+        assert el.is_leader is True
+        assert attempts == 2
+        assert started == ["start"]
+    finally:
+        await el.stop()
+
+
+@pytest.mark.asyncio
+async def test_failing_on_acquire_in_poll_loop_releases_lock_and_retries():
+    """If on_acquire fails inside _run(), leadership stays False, lock is released, and loop retries."""
+    attempts = 0
+    observed_after_failure: list[tuple[bool, bool]] = []
+    started = []
+    first_failure_seen = asyncio.Event()
+
+    async def flaky():
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise RuntimeError("transient poll-loop failure")
+        started.append("start")
+
+    conn = FakeConn(acquires=False)
+    el = _election(conn, on_acquire=flaky)
+    await el.start()
+    try:
+        assert el.is_leader is False
+        # Simulate peer dropping the lock while a second check captures state after failure #1.
+        orig_try_acquire = el._try_acquire
+
+        async def tracked_try_acquire() -> bool:
+            if attempts == 1 and not first_failure_seen.is_set():
+                observed_after_failure.append((el.is_leader, conn.unlocked))
+                first_failure_seen.set()
+            return await orig_try_acquire()
+
+        el._try_acquire = tracked_try_acquire  # type: ignore[method-assign]
+        conn.acquires = True
+
+        await asyncio.wait_for(first_failure_seen.wait(), timeout=2.0)
+        assert observed_after_failure == [(False, True)]
+
+        for _ in range(200):
+            if el.is_leader:
+                break
+            await asyncio.sleep(0.01)
+        assert el.is_leader is True
+        assert started == ["start"]
     finally:
         await el.stop()
 

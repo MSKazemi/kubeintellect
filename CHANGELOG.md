@@ -11,6 +11,81 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — kubectl's logging flags no longer hide the verb from the always-confirm gate
+
+- **`-v` and `--vmodule` are now parsed as the value-taking flags they are.** The kubectl
+  tool's flag table lacked them, so in `kubectl -v 6 delete namespace shop` the verb read as
+  `6`. The role check counts an unknown verb as a write, so it still refused; but the
+  always-confirm gate matches verbs by name, so on an auto-approve session a namespace delete,
+  `set image` or `drain` behind `-v 6` or `--vmodule x=1` ran without the prompt that the same
+  command without the flag gets. `--kuberc`, `--proxy-url` and `--as-user-extra` are added to
+  the table too (they were, and stay, refused as connection flags). The test that recorded `-v`
+  as a known gap is replaced by tests that a logging flag changes no gate decision and that
+  the always-confirm prompt still fires through one. Found while reviewing #311.
+
+### Fixed — an autonomous fix can no longer delete a PVC or StatefulSet without asking
+
+- **The write-authority gate is now on the live autonomous (A3) path** (#311).
+  `app/tools/aci/mutating.py::decide_write` was built and tested but had no production caller,
+  and the always-confirm list at the kubectl boundary did not cover `delete pvc`,
+  `delete statefulset`, `delete -f`, or verbs it did not recognise. On an auto-approved,
+  namespace-bound investigation, `kubectl delete pvc …` ran with no approval prompt.
+  `run_kubectl` now consults `decide_write` for every such write: an engaged kill switch or a
+  declared change freeze refuses it outright, and any command classified **irreversible**
+  stops for human approval. It only ever tightens: an approval or a refusal is never relaxed,
+  and interactive chat is unchanged. `classify_rollback` now reads past leading global flags
+  (`kubectl -n prod scale …`), fails closed on a leading flag it does not recognise, and
+  classes `create` of a ConfigMap, Service, Ingress, NetworkPolicy, PodDisruptionBudget or
+  HorizontalPodAutoscaler as declarative-revert; other `create`s stay irreversible.
+  `docs/how-it-works.md` now describes the real wiring. Contributed by @Sehaan-1.
+
+### Security — no SQL is built from text in the backup and chain-archive paths
+
+- **`kubeintellect backup verify-restore` no longer puts manifest keys into SQL** (#312).
+  `backup.verify()` interpolated every table name in a manifest's `row_counts` straight into
+  `SELECT count(*) FROM …`, so whoever wrote the manifest file chose the SQL. Tables and chains
+  are now looked up in the same allow-lists the manifest is built from; an unknown one is
+  reported as a problem and never queried, and a malformed section is reported instead of
+  crashing. `chain-export` and `chain-truncate` now pass `scope_id`, sequence numbers, hashes
+  and the note as bound parameters instead of a hand-written quote-doubling escaper (which
+  was correct, so that half is hardening rather than a live injection). Contributed by
+  @Sehaan-1.
+
+### Fixed — a replica whose workers failed to start no longer claims to be the leader
+
+- **Leader election no longer reports a leader that is running nothing** (#310). When the
+  `on_acquire` callback raised while starting the singleton workers, the replica still set
+  `is_leader = True` and kept the Postgres advisory lock: `/healthz` said `is_leader: true`
+  with no workers running, and no other replica could take over. Leadership is now claimed
+  only after the callback succeeds; on failure the lock is released so a healthy peer can
+  lead, and the poll loop retries. Today's callback in `app/main.py` swallows sensorium
+  start failures, so this guards the next callback rather than a live outage. The test that
+  used to assert the old state now asserts the opposite. Contributed by @Sehaan-1.
+
+### Documentation — the two reasoning graphs are named for what they are
+
+- The docs now call the default graph the **ReAct graph** and the opt-in one the **Cortex
+  graph**, instead of "the V2 graph" and "the V4 cortex". *V1–V4* now only ever mean product
+  generations: what you install is the v4 platform, whichever graph it runs. Nothing else
+  changes: `CORTEX_V4_ENABLED`, code, log and error messages, and doc URLs keep their names,
+  and the docs say once per page that "the V2 graph" in a server message means the ReAct graph.
+- [ReAct vs Cortex graphs](v4/docs/v2-vs-v4-models.md) gains a **Which graph to choose**
+  table. The ReAct graph stays the default and is the one to use for fixes; the Cortex graph is
+  for diagnosis-first use, is required for `LLM_PROVIDER=anthropic`, and is the only graph
+  with the A3 grounding check. The default does not change.
+
+### Fixed — the server test suite no longer reads your own config files
+
+- **A machine where KubeIntellect is set up no longer fails tests that pass in CI** (#300).
+  `Settings` reads `~/.kubeintellect/.env` (written by `kubeintellect init`) and the
+  working directory's `.env`, and the suite inherited whatever they held. `USE_SQLITE=true`
+  failed `test_empty_window`, and a reachable `PROMETHEUS_URL` failed
+  `test_unreadable_metrics_are_none_not_zero`. Both tests were correct. `tests/conftest.py`
+  now rebuilds the shared `settings` from the environment alone, and the tests that build
+  their own `Settings()` pass `_env_file=None`. The server itself still reads both files.
+  A new test runs the affected tests under a hostile home `.env` and project `.env`. It fails
+  without the fix. Reported by @Mirek321Tieto in #274.
+
 ## [2.7.0] - 2026-11-17
 
 kubeintellect 2.7.0, kube-q 1.6.4, ki-protocol 1.2.0. **Breaking for automation that used
