@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — a partly connected sensorium no longer reads as complete
+
+- With one watch stream connected and another down, the sensorium reported `active`, `kq findings`
+  could print a green *No findings* and the digest could call the period quiet. Both now name the
+  streams that are down. `/v1/findings` gains `gaps` and `gap_count`.
+
 ### Added — a key for dashboards
 
 - `KUBEINTELLECT_DASHBOARD_KEYS` (Helm: `secrets.dashboardApiKeys`), empty by default. Such a key

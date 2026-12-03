@@ -4,6 +4,10 @@ All notable changes to kube-q will be documented here.
 
 ## [Unreleased]
 
+### Fixed — `kq findings` printed the green all-clear with a watch stream down
+- when some watch streams are connected and others are not, it now names the ones that are down,
+  and an empty list says it is not an all-clear.
+
 ## [1.7.0] — 2026-12-03
 
 ### Changed — help names `kubectl kubeintellect` when run as a kubectl plugin (#319)

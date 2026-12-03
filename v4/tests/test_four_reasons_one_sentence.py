@@ -212,7 +212,7 @@ class TestAPerceivingSensoriumCarriesNoReason:
     def test_no_reason_while_watching(self, mocker):
         engine = _Engine()
         import app.sensorium.k8s_watcher as watcher
-        mocker.patch.object(watcher, "stream_health", lambda: [{"name": "pods", "stopped": False}])
+        mocker.patch.object(watcher, "stream_health", lambda: [{"name": "pods", "connected": True, "stopped": False}])
         mocker.patch.object(watcher, "any_stream_connected", lambda: True)
         st = perception.perception_state(engine)
         assert st.sensorium == ACTIVE

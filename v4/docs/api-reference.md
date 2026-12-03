@@ -330,6 +330,8 @@ Response:
 
 ```json
 {
+  "gaps": [],
+  "gap_count": 0,
   "sensorium": "active",
   "sensorium_reason": "",
   "detectors": 20,
@@ -365,11 +367,17 @@ while at least one `kubectl --watch` stream is connected:
 
 | Value | Meaning |
 |---|---|
-| `active` | at least one watch stream is connected — an empty `findings` list means the cluster is quiet |
+| `active` | at least one watch stream is connected. Others may not be: an empty `findings` list means quiet only when `gaps` is also empty |
 | `disabled` | there is no detector engine on this replica; **read `sensorium_reason`** — four unrelated situations land here and only one of them is a setting |
 | `starting` | no watch stream has started yet |
 | `reconnecting` | every stream is down and retrying (backoff caps at 60s) |
 | `stopped` | every stream gave up permanently and will not reconnect — e.g. kubectl is missing on the server |
+
+`gaps` is one sentence for each reason a finding could not have been produced (sensorium
+missing, a watch stream down, Prometheus queries blind, observations dropped, a namespace
+scope), and `gap_count` is its length. These are the sentences the digest reports. A client that
+only lists `findings` should show them next to an empty list. They describe the moment of the
+request, not the whole history since the server started.
 
 `sensorium_reason` is empty while perceiving and, when `sensorium` is `disabled`, says which
 of four things happened. Until 2026-08-24 all four produced the single sentence *"the sensorium

@@ -13,6 +13,7 @@ import time
 import uuid
 
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from kube_q.core.config import load_config
@@ -109,6 +110,22 @@ def run(argv: list[str]) -> int:
             f"  [yellow]•[/yellow] {data.get('promql_error') or 'no reason recorded'}"
         )
 
+    # `active` needs only one connected stream. The others may be refused or still retrying.
+    down = (
+        [st for st in data.get("streams") or [] if not st.get("connected", True)]
+        if state == "active" else []
+    )
+    if down:
+        console.print(
+            f"[red]Part of the cluster is not being watched[/red] — {len(down)} watch "
+            "stream(s) are not connected, so findings may be missing."
+        )
+        for st in down:
+            console.print(
+                f"  [yellow]•[/yellow] {escape(str(st.get('name', '?')))}: "
+                f"{escape(str(st.get('last_error') or 'no reason recorded'))}"
+            )
+
     # A third, independent way to be blind while looking connected: the watch stream is up and
     # the queue behind it overflowed. `_enqueue` sheds the OLDEST observation rather than applying
     # backpressure to `kubectl`, so the loss is silent by design at the point it happens and
@@ -133,6 +150,8 @@ def run(argv: list[str]) -> int:
         # branch that claims nothing is wrong, so it must be unreachable whenever any of the
         # three blindnesses is in play — that is the invariant, not the wording.
         caveats = []
+        if down:
+            caveats.append(f"{len(down)} watch stream(s) are not connected")
         if predictive == "blind":
             caveats.append("predictive detection is blind")
         if promql == "blind":

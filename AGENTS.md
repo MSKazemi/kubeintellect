@@ -92,10 +92,10 @@ uv run ruff check packages/kubeintellect-server/app/ packages/ki-protocol/ packa
 # 2. Types — the workspace is at ZERO errors; keep it there.
 uv run mypy packages/kubeintellect-server/app packages/ki-protocol packages/kube-q/kube_q
 
-# 3. Server suite (6921 tests)
+# 3. Server suite (6926 tests)
 uv run python -m pytest tests/ -q
 
-# 4. kq CLI suite (787 tests)
+# 4. kq CLI suite (789 tests)
 cd packages/kube-q && uv run python -m pytest tests/ -q
 
 # 5. Doc claims — every documented count is recollected from the code and compared.
