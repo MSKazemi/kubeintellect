@@ -131,7 +131,7 @@
           "calcs": [
             "lastNotNull"
           ],
-          "fields": "/.*/"
+          "fields": ""
         },
         "colorMode": "value",
         "graphMode": "none",
@@ -141,7 +141,7 @@
       "gridPos": {
         "x": 0,
         "y": 1,
-        "w": 6,
+        "w": 12,
         "h": 4
       }
     },
@@ -190,7 +190,7 @@
           "calcs": [
             "lastNotNull"
           ],
-          "fields": "/.*/"
+          "fields": ""
         },
         "colorMode": "value",
         "graphMode": "none",
@@ -198,9 +198,9 @@
         "textMode": "value"
       },
       "gridPos": {
-        "x": 6,
+        "x": 12,
         "y": 1,
-        "w": 6,
+        "w": 12,
         "h": 4
       }
     },

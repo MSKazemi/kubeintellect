@@ -227,3 +227,50 @@ def test_the_kind_monitoring_stack_installs_a_pinned_infinity_plugin():
     values = yaml.safe_load(
         (CHART.parents[3] / "deploy" / "kind" / "monitoring-values.yaml").read_text(encoding="utf-8"))
     assert f"{INFINITY}@4.1.8" in values["grafana"]["plugins"]
+
+
+# ── what only a live Grafana showed ───────────────────────────────────────────
+
+def _infinity_tables() -> list[dict]:
+    return [p for _u, p in _all_panels() if p["type"] == "table" and p["datasource"]["type"] == INFINITY]
+
+
+def test_a_prometheus_number_does_not_show_its_timestamp():
+    for uid, panel in _all_panels():
+        if panel["type"] == "stat" and panel["datasource"]["type"] == "prometheus":
+            assert panel["options"]["reduceOptions"]["fields"] == "", (uid, panel["title"])
+
+
+def test_an_empty_cell_does_not_repeat_the_empty_table_message():
+    """`noValue` also fills null cells: a healthy stream's blank error read "No watch streams reported"."""
+    for panel in _infinity_tables():
+        own = {
+            o["matcher"]["options"]: prop["value"]
+            for o in panel["fieldConfig"]["overrides"]
+            for prop in o["properties"] if prop["id"] == "noValue"
+        }
+        for column in panel["targets"][0]["columns"]:
+            assert own.get(column["text"]), (panel["title"], column["text"])
+            assert own[column["text"]] != panel["fieldConfig"]["defaults"]["noValue"]
+
+
+def test_an_unknown_restore_point_says_unknown():
+    (panel,) = [p for p in _infinity_tables() if p["title"] == "State captured before changes"]
+    (override,) = [o for o in panel["fieldConfig"]["overrides"] if o["matcher"]["options"] == "Restorable"]
+    assert {"id": "noValue", "value": "unknown"} in override["properties"]
+
+
+def test_columns_keep_the_order_they_are_written_in():
+    for panel in _infinity_tables():
+        (organize,) = [t for t in panel["transformations"] if t["id"] == "organize"]
+        wanted = [c["text"] for c in panel["targets"][0]["columns"]]
+        assert sorted(organize["options"]["indexByName"], key=organize["options"]["indexByName"].get) == wanted
+
+
+@pytest.mark.parametrize("uid", DASHBOARDS)
+def test_every_line_of_panels_is_full_width(uid):
+    """Grafana floats a panel up into any hole above it, which reorders the page."""
+    lines: dict[int, int] = {}
+    for panel in _panels(uid):
+        lines[panel["gridPos"]["y"]] = lines.get(panel["gridPos"]["y"], 0) + panel["gridPos"]["w"]
+    assert set(lines.values()) == {24}, lines
