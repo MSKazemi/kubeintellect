@@ -111,7 +111,7 @@ grafanaDashboard:
     grafana_dashboard: "1"
   headlampUrl: ""          # e.g. https://headlamp.example.com — used by the links on detections
   # The datasource the overview reads the server through, as a Secret for Grafana's sidecar.
-  # Grafana also needs the yesoreyeram-infinity-datasource plugin.
+  # Grafana also needs the yesoreyeram-infinity-datasource plugin. Needs replicaCount 1.
   datasource:
     enabled: false
     key: ""                # one of secrets.dashboardApiKeys; any other key is refused

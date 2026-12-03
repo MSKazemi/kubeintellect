@@ -494,7 +494,7 @@
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "None recorded",
+          "noValue": "Nothing returned. Trust this only if Metrics scrape says Up.",
           "custom": {
             "wrapText": true,
             "cellOptions": {

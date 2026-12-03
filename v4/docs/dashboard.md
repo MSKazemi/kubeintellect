@@ -88,6 +88,18 @@ out of version control.
 The datasource is created in `networkPolicy.monitoringNamespace` (`monitoring`),
 so the account running Helm must be allowed to create Secrets there.
 
+The datasource needs `replicaCount: 1`, and the chart refuses it otherwise.
+Findings are held by the one replica that watches the cluster, standby replicas
+report none, and each panel is a separate request through the Service. A
+datasource added by hand in front of several replicas shows panels that disagree,
+including an empty detection list from a standby.
+
+Everyone viewing the dashboard shares its key, and one load of the overview is
+about sixteen requests. The key's rate limit (600 a minute, 120 at once) fits
+about six people loading at the same moment. For a larger audience raise
+`RATE_LIMIT_DASHBOARD_PER_MIN` and `RATE_LIMIT_DASHBOARD_BURST` through
+`config.extraEnv`.
+
 ## 3. Headlamp (optional)
 
 ```bash
@@ -120,7 +132,7 @@ In Grafana, open **KubeIntellect overview**. Check the top row first:
 |---|---|---|
 | Coverage | `/v1/findings` | Lists the gaps the server knows about. `No known gaps` is not proof that nothing is wrong. |
 | Cluster errors now | Prometheus (kube-state-metrics) | Works without KubeIntellect. "Containers waiting" includes containers that are only starting. |
-| Recent detections | `/v1/findings` | History since the server started, not a list of open problems. Recovered conditions stay listed, one object can appear more than once, and a restart empties it. |
+| Recent detections | `/v1/findings` | The latest 500 since the server started, not a list of open problems. Recovered conditions stay listed, one object can appear more than once, and a restart empties it. |
 | Activity | `/v1/digest` | The last 24 hours as the server recorded them, with its own list of reasons the digest may be incomplete. |
 | Safety | `/v1/v5/status` | What the server reports about its brakes and memory. Nothing here changes them. |
 | Server | `/metrics` | The server process and its HTTP traffic. |
@@ -145,7 +157,8 @@ dashboard key, and that URL as the only allowed host. Then pick it in the
 | You see | Check |
 |---|---|
 | `Unknown: no answer from the server` or error icons on the server panels | the datasource URL and key, and that a NetworkPolicy allows Grafana to reach port 8000 |
-| `Disabled` under Sensorium | `SENSORIUM_ENABLED` is false |
+| `Disabled` under Sensorium | the table beside it, which names the cause: switched off, no detectors loaded, a **failed start** (an outage), a standby replica, or shutting down |
+| `Nothing returned` on a panel with an error mark | the request failed, so the answer is unknown; hover the mark for the reason |
 | `No data` on the cluster panels | the Prometheus variable, and that kube-state-metrics is scraped |
 | `Not scraped` on the agent dashboard | `serviceMonitor.enabled` and the label your Prometheus selects |
 | no KubeIntellect datasource in Grafana | the Secret is in Grafana's namespace and the datasource sidecar is enabled |

@@ -12,6 +12,10 @@ requests of their own through a datasource, so a key with a role would hand them
 */}}
 {{- with (.Values.grafanaDashboard | default dict).datasource }}
 {{- if .enabled }}
+{{- /* A standby replica answers with no findings, and each panel is its own request. */}}
+{{- if gt (int ($.Values.replicaCount | default 1)) 1 }}
+{{- fail "grafanaDashboard.datasource needs replicaCount=1: standby replicas report no findings, and the Service would mix their answers with the leader's panel by panel" }}
+{{- end }}
 {{- $key := required "grafanaDashboard.datasource.key is empty: set it to one of secrets.dashboardApiKeys" .key }}
 {{- $allowed := list }}
 {{- range splitList "," ($.Values.secrets.dashboardApiKeys | default "") }}

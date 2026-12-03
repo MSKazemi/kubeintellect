@@ -212,7 +212,7 @@
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "No reasons listed. Trust this only if the count beside it says No known gaps.",
+          "noValue": "Nothing returned. Trust this only if the count beside it says No known gaps.",
           "custom": {
             "wrapText": true,
             "cellOptions": {
@@ -417,7 +417,7 @@
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "No watch streams reported",
+          "noValue": "Nothing returned. No watch streams, or an error mark here means unknown.",
           "custom": {
             "wrapText": true,
             "cellOptions": {
@@ -929,7 +929,7 @@
           "source": "url",
           "format": "table",
           "parser": "backend",
-          "url": "/v1/findings",
+          "url": "/v1/findings?limit=500",
           "url_options": {
             "method": "GET"
           },
@@ -987,7 +987,7 @@
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "None listed. Check Coverage above.",
+          "noValue": "Nothing returned. Check Coverage above; an error mark here means unknown.",
           "custom": {
             "wrapText": true,
             "cellOptions": {
@@ -1299,7 +1299,7 @@
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "No reasons listed",
+          "noValue": "Nothing returned. An error mark here means unknown, not complete.",
           "custom": {
             "wrapText": true,
             "cellOptions": {
@@ -1411,7 +1411,7 @@
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "None recorded. Check the digest above.",
+          "noValue": "Nothing returned. Check the digest above; an error mark here means unknown.",
           "custom": {
             "wrapText": true,
             "cellOptions": {
@@ -1573,7 +1573,7 @@
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "None recorded",
+          "noValue": "Nothing returned. An error mark here means unknown, not none.",
           "custom": {
             "wrapText": true,
             "cellOptions": {
@@ -2313,7 +2313,7 @@
           "color": {
             "mode": "thresholds"
           },
-          "noValue": "None listed",
+          "noValue": "Nothing returned. An error mark here means unknown, not none.",
           "custom": {
             "wrapText": true,
             "cellOptions": {

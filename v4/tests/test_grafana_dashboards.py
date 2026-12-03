@@ -197,6 +197,10 @@ def test_a_dollar_in_the_key_survives_grafanas_variable_expansion():
     (("grafanaDashboard.datasource.enabled=true",), "datasource.key is empty"),
     (("grafanaDashboard.datasource.enabled=true", "secrets.readonlyApiKeys=ki-ro-abc",
       "grafanaDashboard.datasource.key=ki-ro-abc"), "must be one of secrets.dashboardApiKeys"),
+    # A standby replica answers with no findings, and each panel is a separate request through
+    # the Service: "No known gaps" from the leader could sit above an empty list from a standby.
+    (("grafanaDashboard.datasource.enabled=true", "secrets.dashboardApiKeys=dash",
+      "grafanaDashboard.datasource.key=dash", "replicaCount=2"), "needs replicaCount=1"),
 ])
 def test_the_datasource_refuses_a_key_that_is_not_a_dashboard_key(sets, message):
     helm = shutil.which("helm")
@@ -302,3 +306,37 @@ def test_turning_it_on_over_older_values_keeps_the_sidecar_labels():
         if d["kind"] == "Secret" and d["metadata"]["name"].endswith("-grafana-datasource")
     ]
     assert source["metadata"]["labels"]["grafana_datasource"] == "1"
+
+
+# ── a failed query must not read as a clean one ───────────────────────────────
+
+def test_an_empty_table_never_asserts_that_there_is_nothing():
+    """Grafana shows a table's `noValue` when the query failed too, beside a small error mark."""
+    honest = ("Nothing returned.", "Unknown:", "No digest", "No data")
+    for uid, panel in _all_panels():
+        if panel["type"] != "table":
+            continue
+        text = panel["fieldConfig"]["defaults"].get("noValue", "")
+        assert text.startswith(honest), (uid, panel["title"], text)
+
+
+def test_recent_detections_asks_for_everything_the_server_holds():
+    """The endpoint returns the latest 100 unless asked; the panel is titled "since restart"."""
+    from app.detectors.engine import _FINDINGS_RING_SIZE
+
+    (panel,) = [p for p in _panels("ki-overview") if p["title"].startswith("Recent detections")]
+    assert urlsplit(panel["targets"][0]["url"]).query == f"limit={_FINDINGS_RING_SIZE}"
+
+
+# ── the load one dashboard puts on the server ─────────────────────────────────
+
+def test_several_viewers_fit_in_the_dashboard_keys_rate_budget():
+    from app.core.config import Settings
+
+    board = _load("ki-overview")
+    per_load = sum(len(p["targets"]) for p in _panels("ki-overview") if p["datasource"]["type"] == INFINITY)
+    refresh = int(board["refresh"].removesuffix("s"))
+    defaults = Settings.model_fields
+    viewers = 6
+    assert per_load * viewers <= defaults["RATE_LIMIT_DASHBOARD_BURST"].default
+    assert per_load * viewers * (60 / refresh) <= defaults["RATE_LIMIT_DASHBOARD_PER_MIN"].default
