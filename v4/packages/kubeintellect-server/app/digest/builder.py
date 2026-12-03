@@ -2,8 +2,9 @@
 
 Deterministic (no LLM): the digest is a *view* over durable state — the
 flight recorder (decision_log) and L1 episodes — never a separate history.
-Sections: detector findings, autonomous investigations (watchtower
-episodes), user sessions, rollback points armed.
+Sections: detector findings, autonomous investigations (watchtower episodes,
+plus recorded watchtower turns that wrote none), user sessions, rollback points
+armed.
 """
 from __future__ import annotations
 
@@ -114,6 +115,8 @@ async def build_digest(hours: float = 24.0) -> dict:
         rows = []
 
     sessions: set[str] = set()
+    watchtower_turns: dict[str, float] = {}  # session id -> first record in the window
+    finding_by_session: dict[str, dict] = {}
     for row in rows:
         payload = row["payload"]
         if isinstance(payload, str):
@@ -123,7 +126,11 @@ async def build_digest(hours: float = 24.0) -> dict:
                 payload = {}
         episode = row["episode_id"]
         kind = row["kind"]
+        if episode.startswith("auto-"):
+            watchtower_turns.setdefault(episode, row["created_at"].timestamp())
         if kind == "finding":
+            if payload.get("id"):
+                finding_by_session[f"auto-{payload['id']}"] = payload
             digest["findings"].append({
                 "at": row["created_at"].timestamp(),
                 "playbook": payload.get("playbook", "?"),
@@ -152,7 +159,7 @@ async def build_digest(hours: float = 24.0) -> dict:
         episodes = await pool.fetch(
             """
             SELECT trigger_kind, trigger_detail, summary, outcome, verified,
-                   namespace, playbooks, started_at
+                   namespace, playbooks, started_at, request_id
             FROM episodes
             WHERE started_at >= $1 AND trigger_kind <> 'backfill'
             ORDER BY started_at
@@ -176,6 +183,24 @@ async def build_digest(hours: float = 24.0) -> dict:
                 "verified": ep["verified"],
                 "playbooks": list(ep["playbooks"] or []),
             })
+
+    # An episode is written only when a turn ends in a root-cause analysis or in a change. A watchtower
+    # turn that did neither is still on the flight recorder, and leaving it out reads as "nothing ran".
+    concluded = {ep.get("request_id") for ep in episodes}
+    for session_id, at in watchtower_turns.items():
+        if session_id in concluded:
+            continue
+        finding = finding_by_session.get(session_id, {})
+        subject = f" of {finding['playbook']} on {finding.get('object', '?')}" if finding.get("playbook") else ""
+        digest["auto_investigations"].append({
+            "at": at,
+            "namespace": finding.get("namespace", ""),
+            "summary": f"Investigation{subject} started; no conclusion recorded. Session {session_id}.",
+            "outcome": "no_conclusion",
+            "verified": None,
+            "playbooks": [finding["playbook"]] if finding.get("playbook") else [],
+        })
+    digest["auto_investigations"].sort(key=lambda a: a["at"])
 
     digest["degraded"] = bool(reasons)
     digest["summary"] = _one_liner(digest)

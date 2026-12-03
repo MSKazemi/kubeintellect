@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — the digest left out automatic investigations that recorded no conclusion
+
+- The digest took investigations from stored episodes, which are written only when a turn ends in a
+  root-cause analysis or a change. A watchtower turn that read the cluster and simply answered was
+  missing, and the digest could report `0 autonomous investigation(s)`. It is now listed from the
+  flight recorder with outcome `no_conclusion`.
+
 ### Added — Grafana dashboards
 
 - Two dashboards ship in the chart: **overview** (what is not being watched, cluster errors from
