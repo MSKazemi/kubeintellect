@@ -38,6 +38,7 @@ from langchain_core.messages import (
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
+from app.agent import refusal
 from app.agent.nodes.context_fetcher import context_fetcher
 from app.agent.nodes.memory_loader import memory_loader
 from app.agent.state import AgentState, PlanStep
@@ -340,8 +341,10 @@ async def gather_tools(state: CortexState, config: RunnableConfig) -> dict:
     # the batch returns normally whether every tool worked or every tool failed, and the plan
     # transition below cannot tell those apart without being told.
     failures: list[str] = []
+    refused = refusal.refused_this_turn(state.get("messages") or [])
 
     async def _run_one(tc: dict) -> ToolMessage:
+        nonlocal refused
         name = tc.get("name", "")
         args = tc.get("args") or {}
         tool = _TOOLS_BY_NAME.get(name)
@@ -352,8 +355,11 @@ async def gather_tools(state: CortexState, config: RunnableConfig) -> dict:
                                content=f"Unknown tool: {name}")
         started = time.perf_counter()
         try:
-            result = await tool.ainvoke(args, config)
+            with refusal.blocking_changes(refused):
+                result = await tool.ainvoke(args, config)
             content = result.content if hasattr(result, "content") else str(result)
+            if content == refusal.CANCELLED:
+                refused, content = True, refusal.REFUSED
             metrics.record_tool_call(name, "ok", time.perf_counter() - started)
         except Exception as exc:
             # GraphInterrupt must propagate for HITL; everything else becomes

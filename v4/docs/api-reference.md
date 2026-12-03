@@ -142,7 +142,8 @@ it emits a normal content chunk **plus** approval fields on the `choices` entry:
 
 The stream **pauses** here. To continue, send a **new request with the same
 `X-Session-ID`** whose user message is an approval (`yes`, `approve`, `/approve`,
-`proceed`) or denial (`no`, `deny`, `/deny`, `cancel`). Saying `approve all` /
+`proceed`) or denial (`no`, `deny`, `/deny`, `cancel`). A refusal
+[holds for the rest of that turn](security.md#a-refusal-is-final-for-that-turn). Saying `approve all` /
 `auto-approve` approves writes for the rest of **that turn**; it is not persisted, so the next
 request is gated again unless it sets `"auto_approve": true`. See
 [Agent Behaviors → HITL](agent-behaviors.md#always-confirm-gate-overrides-auto_approve).

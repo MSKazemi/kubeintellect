@@ -12,6 +12,7 @@ from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
 
+from app.agent import refusal
 from app.core import metrics
 from app.utils.logger import get_logger
 from app.utils.redact import redact_secrets
@@ -40,8 +41,11 @@ async def _isolate_tool_failure(
     # An unregistered name was written by the model, so as a metric label it is unbounded.
     label = name if request.tool is not None else metrics.UNKNOWN_TOOL
     started = time.perf_counter()
+    state = request.state
+    messages = state.get("messages") if isinstance(state, dict) else getattr(state, "messages", None)
     try:
-        result = await execute(request)
+        with refusal.blocking_changes(refusal.refused_this_turn(messages or [])):
+            result = await execute(request)
     except GraphInterrupt:
         metrics.record_hitl_interrupt(label)
         raise
@@ -65,6 +69,8 @@ async def _isolate_tool_failure(
             status="error",
             content=f"Tool error: {name}{invocation}: {reason}",
         )
+    if isinstance(result, ToolMessage) and result.content == refusal.CANCELLED:
+        result = result.model_copy(update={"content": refusal.REFUSED})
     if request.tool is None:
         metrics.record_tool_call(label, "unknown_tool")
     else:

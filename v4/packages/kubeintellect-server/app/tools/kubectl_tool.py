@@ -28,6 +28,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolArg, tool
 from langgraph.types import interrupt
 
+from app.agent import refusal as turn_refusal
 from app.core.config import settings
 from app.tools import kubectl_errors, session_identity
 from app.tools.output_policy import mark_unavailable, unavailable_notice
@@ -2749,6 +2750,10 @@ def run_kubectl(
     admission = effect_guard.PASS
     if verb in DESTRUCTIVE_VERBS or _destructive_verbs_in(args) or _is_write_verb(verb, args):
         has_dry_run = _is_dry_run(args)
+        # A "no" earlier in this turn is final: no second prompt, and nothing runs (see `app.agent.refusal`).
+        if turn_refusal.changes_blocked() and not has_dry_run:
+            logger.info(f"run_kubectl: blocked, a change was already refused in this turn: {cmd!r}")
+            return turn_refusal.BLOCKED
         hitl_bypass = bool((config.get("configurable") or {}).get("hitl_bypass", False)) if config else False
         # An autonomous investigation's authority to mutate without a human was decided for ONE namespace.
         # Measured 2026-11-12 with a real model: an auto-approved session opened for namespace A searched
@@ -2845,7 +2850,7 @@ def run_kubectl(
                 )
             approved = interrupt(prompt)
             if not approved:
-                return "Action cancelled by user."
+                return turn_refusal.CANCELLED
         elif not has_dry_run and hitl_bypass:
             logger.info(f"run_kubectl: HITL bypassed (auto-approve) for: {cmd!r}")
 

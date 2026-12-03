@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed — a "no" at the approval gate is final for the turn
+
+- After a refused command the agent could ask for the same change again instead of answering, and
+  the only thing it was told was "Action cancelled by user." It is now told that nothing ran, and
+  further changes in that turn are refused without a second prompt; reading still works. Ask again
+  in a new message if you want a different change. Applies to both graphs.
+
 ### Fixed — the Cortex graph can answer on current Claude models
 
 - With `LLM_PROVIDER=anthropic` and the default models, an investigation failed at its final

@@ -389,6 +389,13 @@ approval phrase "no"… it is simply not an approval, and so it cancels.
 
 The graph is frozen in the checkpoint store (PostgreSQL or SQLite) during the wait. No timeout — the approval can come hours later.
 
+### A refusal is final for that turn
+
+After a command is refused, the agent is told that it did not run, and any further change it
+requests before your next message is refused too, **without a second prompt**. Reading the
+cluster still works. To get a different change, ask for it in a new message. (Specialist
+sub-agents keep their own history, so a refusal given to one agent is not visible to another.)
+
 ### Auto-approve (`auto_approve=true`)
 
 **Off by default: auto-approve is a demonstration and evaluation mode.** Unless the server runs with `AUTO_APPROVE_ENABLED=true`, the request flag (`auto_approve`, `kq --auto-approve`) and the "approve all" phrase are ignored and every mutation goes through the approval prompt; the watchtower investigates an A3-allowlisted finding like A2 (it proposes the fix). Even when it is on, the bypass of an autonomous investigation applies only inside the namespace that investigation was opened for.
