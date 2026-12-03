@@ -68,7 +68,8 @@ COMMANDS = _chart_commands()
 
 
 def _set_paths(command: str) -> list[str]:
-    return re.findall(r"--set(?:-string)?\s+'?((?:\\\.|[^=\s'])+)=", command)
+    # A backslash is only ever matched by `\\\.`, so the two branches cannot overlap and backtrack.
+    return re.findall(r"--set(?:-string)?\s+'?((?:\\\.|[^=\s'\\])+)=", command)
 
 
 def test_the_documented_commands_were_found():
