@@ -43,7 +43,8 @@ data:
   # V4 platform flags — toggles the tiered Cortex graph (operator mode) vs the lean
   # V2 coordinator from the SAME image. Set config.cortexV4Enabled=true for the V4 arm.
   CORTEX_V4_ENABLED: {{ .Values.config.cortexV4Enabled | default false | toString | quote }}
-  WATCHTOWER_ENABLED: {{ .Values.config.watchtowerEnabled | default true | toString | quote }}
+  # NOT `| default true`: `default` treats `false` as empty, so the switch could not be turned off.
+  WATCHTOWER_ENABLED: {{ ternary .Values.config.watchtowerEnabled true (hasKey .Values.config "watchtowerEnabled") | toString | quote }}
   AUTONOMY_LEVEL: {{ .Values.config.autonomyLevel | default "A1" | quote }}
   # V4 showcase layers (all opt-in, fail-open). Enable for the full MemoryAgent demo.
   PREDICTIVE_DETECTION_ENABLED: {{ .Values.config.predictiveDetectionEnabled | default false | toString | quote }}
