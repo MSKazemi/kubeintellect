@@ -54,7 +54,8 @@ class Channel:
     key: str
     what: str
     #: `"tag"` — a `v*` tag push runs the workflow that publishes it.
-    #: `"release"` — runs on the GitHub release, which the tag now creates and publishes.
+    #: `"release"` — follows the GitHub release, which the tag creates and publishes before
+    #: asking this workflow to run (#321).
     #: `"manual"` — a human must act; `reason` says why that is the honest choice.
     kind: str
     workflow: str | None
@@ -248,5 +249,5 @@ class TestTheDownstreamGuardSurvives:
     def test_the_ordering_is_written_down_where_it_is_relied_on(self):
         """The consumer of an event has to be told what now guarantees its ordering."""
         header = (WORKFLOWS / "krew.yml").read_text(encoding="utf-8")
-        assert "publishes it last" in header
+        assert "publishes it last, and then dispatches" in header
         assert "release-binaries.yml" in header
