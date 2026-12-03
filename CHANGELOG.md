@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — `config.watchtowerEnabled=false` did not switch the watchtower off
+
+- The Helm chart rendered `WATCHTOWER_ENABLED: "true"` whatever the value said, so automatic
+  investigations kept running. **If you set it to `false` earlier, the watchtower was on; after
+  upgrading it is off.** Detections and the digest are unaffected.
+
 ## [2.8.0] - 2026-12-03
 
 `kube-q` 1.7.0 and `ki-protocol` 1.2.0 are unchanged. Upgrading a Helm release that has no
