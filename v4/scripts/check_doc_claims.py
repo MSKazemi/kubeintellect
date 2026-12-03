@@ -660,6 +660,17 @@ _IMAGE_TAG_RE = re.compile(
     r"kubeintellect:(\d+\.\d+\.\d+)"
 )
 
+# Three more spellings of the same instruction, all found on 2026-12-03 still naming
+# releases a published security advisory covers: `image.tag="v2.4.1"` (a tag that was
+# never published, with the `v`), `--version 2.2.0` and `e.g. "2.2.0"` in the chart's own
+# files, and `Chart.yaml`, which decides what `helm install` from a clone runs.
+_SET_TAG_RE = re.compile(r"image\.tag=[\"']?(v?\d+\.\d+\.\d+)")
+_CHART_FILE_PIN_RES = (
+    re.compile(r"--version[ =](\d+\.\d+\.\d+)"),
+    re.compile(r"\btag:.*e\.g\. \"(v?\d+\.\d+\.\d+)\""),
+)
+_CHART_YAML_RE = re.compile(r"^(?:version|appVersion):\s*\"?(\d+\.\d+\.\d+)")
+
 
 def _current_version() -> str | None:
     """The version this tree ships, from the server distribution's metadata."""
@@ -673,16 +684,25 @@ def _check_image_tags() -> list[str]:
     if version is None:
         return ["SKIP image tags: could not read the version from the server pyproject"]
 
+    chart = _V4 / "deploy" / "helm" / "kubeintellect"
     surfaces = [_ROOT / "README.md"]
     surfaces += sorted(_DOCS.rglob("*.md"))
     surfaces += sorted((_V4 / "packages" / "kube-q" / "docs").rglob("*.md"))
+    surfaces += sorted((_V4 / "deploy").rglob("*.md"))
+    surfaces += sorted((_V4 / "deploy").rglob("*.yaml.example"))
+    surfaces.append(chart / "Chart.yaml")
 
     errors: list[str] = []
     for path in surfaces:
         if path.name == "CHANGELOG.md" or not path.is_file():
             continue
+        patterns = [_IMAGE_TAG_RE, _SET_TAG_RE]
+        if path.parent == chart:
+            patterns += _CHART_FILE_PIN_RES
+        if path == chart / "Chart.yaml":
+            patterns.append(_CHART_YAML_RE)
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            for tag in _IMAGE_TAG_RE.findall(line):
+            for tag in (found for pattern in patterns for found in pattern.findall(line)):
                 if tag != version:
                     rel = path.relative_to(_ROOT)
                     errors.append(

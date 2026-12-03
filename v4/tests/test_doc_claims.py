@@ -370,6 +370,57 @@ class TestAPinnedImageTagIsAClaimToo:
         assert len(errors) == 2, errors
         assert all("1.0.0" in e for e in errors)
 
+    @staticmethod
+    def _plant(tmp_path, monkeypatch, relative, text):
+        """Put one deployment file in a throwaway tree and run the image-tag check on it."""
+        mod = _load_checker()
+        (tmp_path / "docs").mkdir()
+        (tmp_path / "README.md").write_text("\n", encoding="utf-8")
+        target = tmp_path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        monkeypatch.setattr(mod, "_DOCS", tmp_path / "docs")
+        monkeypatch.setattr(mod, "_ROOT", tmp_path)
+        monkeypatch.setattr(mod, "_V4", tmp_path)
+        monkeypatch.setattr(mod, "_current_version", lambda: "2.8.0")
+        return mod._check_image_tags()
+
+    @pytest.mark.parametrize("line", [
+        '  --set-string image.tag="v2.4.1"\n',
+        "  --set image.tag=2.4.1\n",
+        # The right number under a tag that was never published: GHCR answers 404.
+        '  --set-string image.tag="v2.8.0"\n',
+    ])
+    def test_an_image_tag_set_on_the_command_line_is_checked(self, tmp_path, monkeypatch, line):
+        errors = self._plant(tmp_path, monkeypatch, "docs/deploy.md", line)
+        assert len(errors) == 1, errors
+
+    def test_the_current_tag_set_on_the_command_line_is_accepted(self, tmp_path, monkeypatch):
+        line = '  --set-string image.tag="2.8.0"\n'
+        assert self._plant(tmp_path, monkeypatch, "docs/deploy.md", line) == []
+
+    @pytest.mark.parametrize("relative, text", [
+        ("deploy/helm/kubeintellect/values-aws.yaml.example",
+         "#   docker pull ghcr.io/mskazemi/kubeintellect:2.2.0\n"),
+        ("deploy/helm/kubeintellect/values-production.yaml.example",
+         '  tag: ""   # empty = the chart appVersion; pin explicitly, e.g. "2.2.0"\n'),
+        ("deploy/helm/kubeintellect/README.md",
+         "To pin a specific chart version, add `--version 2.2.0`.\n"),
+        ("deploy/helm/kubeintellect/Chart.yaml", "version: 2.4.1\n"),
+        ("deploy/helm/kubeintellect/Chart.yaml", 'appVersion: "2.4.1"\n'),
+    ])
+    def test_a_stale_pin_in_the_deployment_files_is_caught(
+        self, tmp_path, monkeypatch, relative, text
+    ):
+        errors = self._plant(tmp_path, monkeypatch, relative, text)
+        assert len(errors) == 1, errors
+        assert relative in errors[0] and "2.8.0" in errors[0]
+
+    def test_the_chart_api_version_is_not_a_release_pin(self, tmp_path, monkeypatch):
+        text = 'apiVersion: v2\nversion: 2.8.0\nappVersion: "2.8.0"\n'
+        assert self._plant(
+            tmp_path, monkeypatch, "deploy/helm/kubeintellect/Chart.yaml", text) == []
+
     def test_the_changelog_keeps_its_history(self, tmp_path, monkeypatch):
         # History is supposed to name the version it happened to.
         mod = _load_checker()
