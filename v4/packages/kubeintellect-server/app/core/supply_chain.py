@@ -155,9 +155,9 @@ NOT_ATTESTED: dict[str, str] = {
         "release tarballs, which are attested; the manifest is only a pointer to them."
     ),
     "huggingface-space": (
-        "2026-08-28: the public demo Space is built by Hugging Face from a Dockerfile in their "
-        "own runner, so no artifact of ours is produced or published there. It is a hosted demo "
-        "with a readonly key, not a distribution channel — nothing is installed from it."
+        "2026-12-03: the public Space is built by Hugging Face in their own runner, so no "
+        "artifact of ours is produced or published there. It replays synthetic incidents, holds "
+        "no key and connects to no server; it is not a distribution channel."
     ),
 }
 

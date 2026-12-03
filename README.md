@@ -57,7 +57,7 @@ kq -q "scale the frontend deployment to 5 replicas"   # pauses for your approval
 ## Quick start
 
 **See it first — zero install.** **[kubeintellect.com/demo](https://kubeintellect.com/demo)** plays a recorded
-`kq` session, and the **Incident replay** tab of the
+`kq` session, and the
 **[🤗 Hugging Face Space](https://huggingface.co/spaces/mskazemi/kubeintellect)** replays synthetic incidents.
 
 KubeIntellect is self-hosted: to ask about a cluster, run your own server, then talk to it with `kq`.

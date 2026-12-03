@@ -15,6 +15,10 @@ is pinned the way `asciinema`'s `100x34` is pinned for the casts.
 
     KI_CHAT_URL=http://127.0.0.1:7861 python3 scripts/demo/record_chat_ui.py
 
+Since 2026-12-03 the Space replays synthetic incidents and no longer ships the chat page. To
+re-record, take `deploy/huggingface-space/app.py` from the `v2.7.2` tag and set `KI_API_BASE`
+to your own server.
+
 Prerequisites — the script does not provision any of them, but it refuses to leave a
 recording that misrepresents them, failing loudly if the answers come back wrong:
   * the KubeIntellect server reachable and healthy,

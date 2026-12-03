@@ -838,7 +838,8 @@ curl http://localhost:8000/v1/auth/whoami -H "Authorization: Bearer $KUBE_Q_API_
 [Security](security.md) for what each may do.
 
 This exists because a client cannot infer its own privileges, and one that guesses will
-eventually say something untrue. The Hugging Face Space used to print *"this demo key holds
+eventually say something untrue. The chat page the Hugging Face Space served until
+2026-12-03 used to print *"this demo key holds
 the `readonly` role"* as fixed text next to an agent that could act; its backend URL and key
 are both environment variables, so the sentence was true only for the deployment it was
 written for. The footer now renders what this endpoint returns, and says it could not confirm
