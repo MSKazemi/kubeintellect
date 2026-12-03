@@ -408,7 +408,7 @@ as for the home cluster.
 
 ## Authentication (RBAC)
 
-Auth is optional. If no keys are set in any of the four lists *and* no
+Auth is optional. If no keys are set in any of the five lists *and* no
 `DEMO_KEY_HMAC_SECRET` is configured, all requests are accepted (open access).
 
 | Variable | Default | Description |
@@ -417,6 +417,7 @@ Auth is optional. If no keys are set in any of the four lists *and* no
 | `KUBEINTELLECT_ADMIN_KEYS` | `""` | High + medium risk ops, always HITL-gated; infra-namespace writes blocked |
 | `KUBEINTELLECT_OPERATOR_KEYS` | `""` | Medium-risk ops only (`patch`, `apply`, `scale`, `exec`, `create`, `run`); high-risk verbs (`delete`, `drain`, `replace`, `taint`) blocked |
 | `KUBEINTELLECT_READONLY_KEYS` | `""` | Read-only; all writes rejected before reaching the agent |
+| `KUBEINTELLECT_DASHBOARD_KEYS` | `""` | For a dashboard to hold: `GET` on `/v1/findings`, `/v1/digest`, `/v1/v5/status` and `/v1/auth/whoami` only. Everything else is `403`, including chat. A key listed here keeps this limit even if it is also listed under a role |
 
 Generate a key: `openssl rand -hex 20`
 

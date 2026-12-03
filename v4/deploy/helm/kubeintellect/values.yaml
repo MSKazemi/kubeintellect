@@ -335,6 +335,8 @@ secrets:
   adminApiKeys: ""
   operatorApiKeys: ""
   readonlyApiKeys: ""
+  #   dashboard — for a dashboard to hold: GET findings, digest, status and whoami only
+  dashboardApiKeys: ""
   # ── Langfuse API keys — must match initProject.publicKey / secretKey seeded
   #    in the langfuse chart (or your cloud Langfuse project).
   langfusePublicKey: ""

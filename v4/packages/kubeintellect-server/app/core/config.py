@@ -744,6 +744,9 @@ class Settings(BaseSettings):
     KUBEINTELLECT_ADMIN_KEYS: str = Field(default="")
     KUBEINTELLECT_OPERATOR_KEYS: str = Field(default="")
     KUBEINTELLECT_READONLY_KEYS: str = Field(default="")
+    # Keys for a dashboard to hold: GET on the few paths in `api.v1.auth.DASHBOARD_PATHS` and
+    # nothing else. Narrower than readonly, which may still run a chat turn.
+    KUBEINTELLECT_DASHBOARD_KEYS: str = Field(default="")
 
     # AUTH_BACKEND controls how readonly (demo) keys are validated:
     #   static — keys are checked against KUBEINTELLECT_READONLY_KEYS (default)
@@ -802,8 +805,15 @@ class Settings(BaseSettings):
         return {k.strip() for k in self.KUBEINTELLECT_READONLY_KEYS.split(",") if k.strip()}
 
     @property
+    def dashboard_keys(self) -> set[str]:
+        return {k.strip() for k in self.KUBEINTELLECT_DASHBOARD_KEYS.split(",") if k.strip()}
+
+    @property
     def auth_enabled(self) -> bool:
-        return bool(self.superadmin_keys or self.admin_keys or self.operator_keys or self.readonly_keys or self.DEMO_KEY_HMAC_SECRET)
+        return bool(
+            self.superadmin_keys or self.admin_keys or self.operator_keys or self.readonly_keys
+            or self.dashboard_keys or self.DEMO_KEY_HMAC_SECRET
+        )
 
     @model_validator(mode="after")
     def _validate_provider(self) -> Settings:

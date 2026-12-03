@@ -29,8 +29,8 @@ what is persisted, and where the storage redactor does not apply — see
 
 ## 1. API authentication
 
-Auth is controlled by four key lists plus an optional HMAC backend. Leave all
-four empty (and `DEMO_KEY_HMAC_SECRET` unset) to disable auth — useful for local
+Auth is controlled by five key lists plus an optional HMAC backend. Leave all
+five empty (and `DEMO_KEY_HMAC_SECRET` unset) to disable auth — useful for local
 dev or trusted networks.
 
 ```bash
@@ -38,6 +38,7 @@ KUBEINTELLECT_SUPERADMIN_KEYS=ki-su-rootkey
 KUBEINTELLECT_ADMIN_KEYS=ki-admin-abc123,ki-admin-def456
 KUBEINTELLECT_OPERATOR_KEYS=ki-op-xyz789
 KUBEINTELLECT_READONLY_KEYS=ki-ro-qwerty
+KUBEINTELLECT_DASHBOARD_KEYS=ki-dash-asdfgh
 ```
 
 - Comma-separated — multiple keys per role are supported (useful for rotating keys without downtime).
@@ -54,7 +55,7 @@ having to remember it. Two endpoints are deliberately public and are mounted on 
 router: `/healthz` and `/readyz`, which must answer an unauthenticated kubelet or the pod
 restart-loops.
 
-Leaving all four key lists empty (and `DEMO_KEY_HMAC_SECRET` unset) still disables auth
+Leaving all five key lists empty (and `DEMO_KEY_HMAC_SECRET` unset) still disables auth
 entirely and treats every caller as `admin` — unchanged, and intended for local dev.
 
 > ⚠️ **Fixed 2026-08-20.** Authentication was a per-endpoint convention: each handler called
@@ -68,6 +69,16 @@ entirely and treats every caller as `admin` — unchanged, and intended for loca
 > the tell: a read was treated as a safe default rather than as a different thing to authorise.
 > `tests/test_every_route_is_authenticated.py` enumerates the routes from the application's own
 > OpenAPI schema, so the list cannot drift from what is served.
+
+### Dashboard keys
+
+A dashboard stores its key and lets its viewers send requests through it, so a
+`readonly` key is too much to hand one: `readonly` may still start a chat turn,
+which runs the agent and spends model budget. A key in
+`KUBEINTELLECT_DASHBOARD_KEYS` (Helm: `secrets.dashboardApiKeys`) can only `GET`
+`/v1/findings`, `/v1/digest`, `/v1/v5/status` and `/v1/auth/whoami`; every other
+request is `403`. Anyone who can use the dashboard can read what those four
+return, across every namespace the server watches. `/metrics` needs no key at all.
 
 ### HMAC-signed demo keys (optional)
 

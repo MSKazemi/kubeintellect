@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added — a key for dashboards
+
+- `KUBEINTELLECT_DASHBOARD_KEYS` (Helm: `secrets.dashboardApiKeys`), empty by default. Such a key
+  can only `GET` `/v1/findings`, `/v1/digest`, `/v1/v5/status` and `/v1/auth/whoami`. A tool that
+  stores a key for its viewers should hold this one: a `readonly` key can still start a chat turn.
+
 ### Fixed — GPT-6 Sol and Luna as server models
 
 - Setting a model variable to `gpt-6-luna`, OpenAI's named replacement for the default models,

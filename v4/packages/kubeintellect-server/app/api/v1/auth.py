@@ -82,6 +82,11 @@ def _matches(token: str, keys: set[str]) -> bool:
     return any(hmac.compare_digest(token, k) for k in keys)
 
 
+#: Everything a dashboard key may read. A list of exact paths, so a route added tomorrow is
+#: closed to it until somebody decides otherwise.
+DASHBOARD_PATHS = frozenset({"/v1/findings", "/v1/digest", "/v1/v5/status", "/v1/auth/whoami"})
+
+
 def get_user_role(request: Request) -> str:
     """Return "superadmin", "admin", "operator", or "readonly", or raise HTTP 401."""
     if not settings.auth_enabled:
@@ -110,6 +115,17 @@ def get_user_role(request: Request) -> str:
         )
 
     token = auth.removeprefix("Bearer ").strip()
+
+    # First, so that a key which is also listed under a role keeps the narrower grant.
+    if _matches(token, settings.dashboard_keys):
+        # `scope["path"]` is what the router matched. `request.url.path` is rebuilt from the
+        # client's Host header, which is not something to authorize on.
+        if request.method != "GET" or request.scope["path"] not in DASHBOARD_PATHS:
+            raise HTTPException(
+                status_code=403,
+                detail="This is a dashboard key: it can only GET " + ", ".join(sorted(DASHBOARD_PATHS)),
+            )
+        return "readonly"
 
     if _matches(token, settings.superadmin_keys):
         return "superadmin"

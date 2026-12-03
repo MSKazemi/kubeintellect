@@ -36,7 +36,8 @@ oci://ghcr.io/mskazemi/charts/kubeintellect` prints the full value list.
 
 `config.requireAuth` is `true` by default. Pass at least one of
 `secrets.adminApiKeys`, `secrets.operatorApiKeys` or `secrets.readonlyApiKeys`,
-as above. For a throwaway cluster that nothing else can reach you may set
+as above. `secrets.dashboardApiKeys` is a separate, narrower key for a dashboard
+(see [security](../../../docs/security.md#dashboard-keys)). For a throwaway cluster that nothing else can reach you may set
 `config.requireAuth=false`; every caller that reaches the API is then `admin`.
 
 **Upgrading a release that has no API keys:** releases up to 2.7.2 defaulted to
