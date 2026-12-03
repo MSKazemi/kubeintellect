@@ -195,6 +195,17 @@ actually want.
 | `OPENAI_COORDINATOR_MODEL` | `gpt-4o` | Model for the coordinator agent |
 | `OPENAI_SUBAGENT_MODEL` | `gpt-4o-mini` | Model for domain subagents |
 
+!!! warning "The default models are being retired"
+    OpenAI lists the current `gpt-4o` and `gpt-4o-mini` snapshots for
+    [shutdown on 2027-01-14](https://developers.openai.com/api/docs/deprecations) and names
+    `gpt-6-luna` as the replacement. The defaults here have not changed yet.
+
+`gpt-6-sol` and `gpt-6-luna` work on OpenAI's own API: the server sends them over Chat
+Completions with `reasoning_effort="none"`, which these models require for tool calls there.
+This is checked against the request the client builds, not against the live service, and neither
+model has been evaluated for diagnostic quality. GPT-6 Astra and the GPT-6.1 models are not
+supported yet.
+
 **Local / self-hosted** (`LLM_PROVIDER=local`) — uses the OpenAI variables above against your
 own server. Guide: [Local / self-hosted LLM](local-llm.md).
 

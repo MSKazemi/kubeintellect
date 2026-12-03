@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from functools import lru_cache
 from typing import Any
+from urllib.parse import urlsplit
 
 from langchain_core.language_models import BaseChatModel
 from pydantic import SecretStr
@@ -142,6 +144,25 @@ def _make_azure(deployment: str, temperature: float | None = None, max_tokens: i
     )
 
 
+_NO_REASONING_FOR_TOOLS = re.compile(r"gpt-6-(sol|luna)(-\d{4}-\d{2}-\d{2})?")
+
+
+def _openai_model_options(model: str) -> dict[str, Any]:
+    """Client options a model needs on OpenAI's own API, and nowhere else.
+
+    GPT-6 Sol and Luna call functions through Chat Completions only with reasoning off
+    (https://developers.openai.com/api/docs/guides/latest-model/gpt-6-astra). Left alone,
+    langchain-openai moves a tool-bound request to the Responses API and keeps sending
+    `temperature`. Another OpenAI-compatible server is not sent a parameter it may reject.
+    """
+    if settings.LLM_PROVIDER != "openai" or not _NO_REASONING_FOR_TOOLS.fullmatch(model):
+        return {}
+    host = urlsplit(settings.OPENAI_BASE_URL or "https://api.openai.com").hostname or ""
+    if host != "api.openai.com" and not host.endswith(".api.openai.com"):
+        return {}
+    return {"reasoning_effort": "none", "use_responses_api": False}
+
+
 def _make_openai(model: str, temperature: float | None = None, max_tokens: int = 4096, streaming: bool = True) -> BaseChatModel:
     from langchain_openai import ChatOpenAI
     temperature = settings.LLM_TEMPERATURE if temperature is None else temperature
@@ -165,6 +186,7 @@ def _make_openai(model: str, temperature: float | None = None, max_tokens: int =
         max_completion_tokens=max_tokens,  # public alias of `max_tokens` — see _make_azure
         streaming=streaming,
         disable_streaming=not streaming,
+        **_openai_model_options(model),
     )
 
 
