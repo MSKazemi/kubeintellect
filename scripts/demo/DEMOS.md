@@ -324,6 +324,11 @@ this corpus showed it. `chat-ui/` is one recorded session of that UI, driving th
 incident scenario 01 uses — `payments-api` crash-looping in `shop`, asked with the same words —
 so the demo follows one fault across both surfaces instead of showing two unrelated sessions.
 
+>**Since 2026-12-03 that page is gone.** The hosted server behind it was retired and the Space
+>now replays synthetic incidents. What follows describes the recording as it was made; to run
+>`record_chat_ui.py` again, take `deploy/huggingface-space/app.py` from the `v2.7.2` tag and
+>point its `KI_API_BASE` at your own server.
+
 <img src="chat-ui/chat-ui-crashloop.gif" alt="the diagnosis, in the browser chat UI" width="820">
 
 *Turn 1 — the diagnosis (0–31 s).*

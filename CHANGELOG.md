@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed — the Hugging Face Space replays synthetic incidents and connects to nothing
+
+- Its chat page called the hosted server, which is retired, with a shared key. It is removed:
+  the Space now shows the 24 incidents of `kubeintellect-synthetic-incidents`, each marked as
+  synthetic, and says how to run KubeIntellect yourself. It holds no key and calls no server.
+- The replay code and data, until now only on the Hub, are in `deploy/huggingface-space/`.
+  Gradio is pinned at 6.33.0.
+
 ### Fixed — the krew workflow now runs, and submits nothing until the plugin is listed (#321)
 
 - It waited for `release: released`, which a release published with `GITHUB_TOKEN` never fires,

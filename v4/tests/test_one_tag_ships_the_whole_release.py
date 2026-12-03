@@ -103,12 +103,12 @@ CHANNELS: tuple[Channel, ...] = (
     ),
     Channel(
         "huggingface-space",
-        "the public demo Space",
+        "the incident replay Space",
         "manual",
         None,
         reason=(
             "2026-08-28: Hugging Face builds the Space from its own repository; no artifact of "
-            "this release is published there. It is a hosted demo, not an install path, so a "
+            "this release is published there. It replays incidents and is not an install path, so a "
             "release that does not touch it is not a partial release."
         ),
     ),

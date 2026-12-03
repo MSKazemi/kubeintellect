@@ -22,7 +22,7 @@ Key facts:
 
 - [Website](https://kubeintellect.com): project home
 - [Recorded demo](https://kubeintellect.com/demo): a recorded `kq` session in the browser; KubeIntellect itself is self-hosted
-- [Hugging Face Space](https://huggingface.co/spaces/mskazemi/kubeintellect): its Incident replay tab replays synthetic incidents
+- [Hugging Face Space](https://huggingface.co/spaces/mskazemi/kubeintellect): replays synthetic incidents; it connects to no server
 - [kube-q CLI](https://pypi.org/project/kube-q/): the terminal client that talks to a KubeIntellect instance
 - [PyPI: kubeintellect](https://pypi.org/project/kubeintellect/): server + CLI package
 - [PyPI: kube-q](https://pypi.org/project/kube-q/): thin CLI package

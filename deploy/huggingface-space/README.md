@@ -4,11 +4,14 @@ emoji: ☸️
 colorFrom: indigo
 colorTo: blue
 sdk: gradio
-sdk_version: 6.22.0
+sdk_version: 6.33.0
 app_file: app.py
 pinned: true
-short_description: Human-governed AI SRE — chat with a live Kubernetes cluster
+license: mit
+short_description: Replay synthetic Kubernetes incidents from an AI SRE
 models: []
+datasets:
+  - mskazemi/kubeintellect-synthetic-incidents
 tags:
   - kubernetes
   - devops
@@ -22,56 +25,46 @@ tags:
 
 # ☸️ KubeIntellect — Human-governed AI SRE for Kubernetes
 
-Ask a **real Kubernetes cluster** anything in plain English. A coordinator agent fans out to
-specialized subagents that query **kubectl**, **Prometheus** (PromQL) and **Loki** (LogQL)
-live, correlates the evidence, and answers. Any change to the cluster pauses for **explicit
-human approval**, gated by role-based access control.
+[KubeIntellect](https://github.com/MSKazemi/kubeintellect) answers questions about a Kubernetes
+cluster by querying **kubectl**, **Prometheus** (PromQL) and **Loki** (LogQL). Changes to the
+cluster wait for your approval unless you turn on auto-approval, and role-based access control
+limits what a key may do. **You host it yourself.**
 
-This Space is a thin client over the project's **public read-only demo API**. Expand the grey
-activity blocks under each answer to see the tool calls the agent actually made.
+## What this Space is
 
-## What you are talking to
+An **incident replay**. It walks through 24 synthetic incidents from the
+[`kubeintellect-synthetic-incidents`](https://huggingface.co/datasets/mskazemi/kubeintellect-synthetic-incidents)
+dataset: the question, the read-only evidence, the diagnosis and the proposed fix.
 
-| | |
-|---|---|
-| **Backend** | `https://api.kubeintellect.com` — OpenAI-compatible `POST /v1/chat/completions` |
-| **Cluster** | A small, shared, **read-only** demo cluster |
-| **Access** | The public `ki-ro-dev` read-only key (also printed in the project README) |
-
-## Try it
-
-- *How many pods are running in the default namespace?*
-- *Are any pods unhealthy or restarting right now?*
-- *Show me the most recent warning events in the cluster.*
-- *Scale the nginx deployment in the default namespace to 3 replicas* → the agent works out the
-  exact `kubectl` command, then **RBAC refuses it** before it runs. The transcript shows both.
-
-## Honest limits
-
-- **Read-only and shared.** The demo key holds the `readonly` role, so writes are refused by
-  RBAC — you see the *safety gate*, not the approval flow. The human-in-the-loop prompt (approve
-  / deny each risky command) is what you get with an **operator** key on your own deployment.
-- Everyone shares one small cluster, so answers reflect whatever is running there at the time.
-- **Do not paste secrets.** Your question is sent to the demo backend and on to an LLM
-  provider. The project redacts secrets in what it *stores*, not in what it sends to the model.
-- **This is a demo, not a service.** No uptime guarantee; the backend may be down or rate
-  limited.
+The incidents are hand-templated. Nothing here runs against a cluster, asks a model or collects
+what you type, and a replay is not a sample of the product's answers. For a recording of a real
+`kq` session, see [kubeintellect.com/demo](https://kubeintellect.com/demo).
 
 ## Run it on your own cluster
 
+You need Python 3.12 or later and an OpenAI or Azure OpenAI API key.
+
 ```bash
-pip install kube-q
+pip install kubeintellect
+kubeintellect init      # setup wizard
+kubeintellect serve     # API server on :8000
+```
+
+Then, in a second terminal:
+
+```bash
 kq -q "why is my api-server pod crashlooping?"
 ```
 
-Full local stack (Docker is the only prerequisite) and self-hosting instructions are in the
+Container, Docker Compose and Helm instructions are in the
 [quick start](https://github.com/MSKazemi/kubeintellect#quick-start).
 
 ## Links
 
 - **Website** — <https://kubeintellect.com/>
 - **Source** — <https://github.com/MSKazemi/kubeintellect>
-- **PyPI** — [`kube-q`](https://pypi.org/project/kube-q/) · [`kubeintellect`](https://pypi.org/project/kubeintellect/)
+- **PyPI** — [`kubeintellect`](https://pypi.org/project/kubeintellect/) · [`kube-q`](https://pypi.org/project/kube-q/)
+- **Dataset** — [`kubeintellect-synthetic-incidents`](https://huggingface.co/datasets/mskazemi/kubeintellect-synthetic-incidents) (MIT)
 - **Paper** — [*Journal of Grid Computing*, 10.1007/s10723-026-09837-6](https://doi.org/10.1007/s10723-026-09837-6)
   · [arXiv:2509.02449](https://arxiv.org/abs/2509.02449)
 
