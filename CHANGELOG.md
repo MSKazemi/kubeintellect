@@ -11,6 +11,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.7.2] - 2026-12-03
+
+kubeintellect 2.7.2 and kube-q 1.7.0; ki-protocol stays at 1.2.0. The client now defaults to a
+server you run, and is packaged for krew. Read
+[the upgrade notes](v4/docs/upgrade.md#upgrading-to-272-from-271) if you relied on the old default.
+
+### Fixed — the README offered an old Docker Hub tag
+
+- The mirror was named as `kazemi/kubeintellect:2.5.0`, two releases behind. The documented-tag
+  check now reads the Docker Hub spelling as well as the GHCR one.
+
 ### Changed — the krew plugin is `kubeintellect`, and release archives carry the license (#318)
 
 - `.krew.yaml` names the plugin `kubeintellect` (it was `kq`), extracts `LICENSE` at install,

@@ -357,7 +357,7 @@ You want to see where `kq` is pointing, and which of those settings you actually
 kq config show
 ```
 
-**Real output** — produced by running `kq config show` (kube-q 1.6.4):
+**Real output** — produced by running `kq config show` (kube-q 1.7.0):
 
 ```console
               kube-q config  (/home/you/.kube-q/.env)

@@ -350,6 +350,26 @@ class TestAPinnedImageTagIsAClaimToo:
 
         assert len(mod._check_image_tags()) == 1
 
+    def test_the_docker_hub_mirror_is_checked_as_well(self, tmp_path, monkeypatch):
+        # The README offered `kazemi/kubeintellect:2.5.0` as the mirror of a newer
+        # GHCR tag two releases running, because only the GHCR spelling was matched.
+        mod = _load_checker()
+        docs = tmp_path / "docs"
+        docs.mkdir()
+        (docs / "planted.md").write_text(
+            "mirrored to Docker Hub as `kazemi/kubeintellect:1.0.0`\n"
+            "docker pull docker.io/kazemi/kubeintellect:1.0.0\n"
+            "docker pull ghcr.io/mskazemi/kubeintellect:2.4.1\n", encoding="utf-8")
+        (tmp_path / "README.md").write_text("\n", encoding="utf-8")
+        monkeypatch.setattr(mod, "_DOCS", docs)
+        monkeypatch.setattr(mod, "_ROOT", tmp_path)
+        monkeypatch.setattr(mod, "_V4", tmp_path / "absent")
+        monkeypatch.setattr(mod, "_current_version", lambda: "2.4.1")
+
+        errors = mod._check_image_tags()
+        assert len(errors) == 2, errors
+        assert all("1.0.0" in e for e in errors)
+
     def test_the_changelog_keeps_its_history(self, tmp_path, monkeypatch):
         # History is supposed to name the version it happened to.
         mod = _load_checker()

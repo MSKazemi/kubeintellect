@@ -652,7 +652,13 @@ def _check_exit_codes() -> list[str]:
 # CHANGELOG.md is excluded on purpose: its old tags are history, and history is
 # supposed to name the version it happened to.
 
-_IMAGE_TAG_RE = re.compile(r"ghcr\.io/mskazemi/(?:charts/)?kubeintellect:(\d+\.\d+\.\d+)")
+# The Docker Hub mirror is the same instruction under a second name: it read `2.5.0`
+# for two releases because only the GHCR spelling was matched. The lookbehind keeps
+# `ghcr.io/mskazemi/…` from matching a second time as its own `kazemi/…` suffix.
+_IMAGE_TAG_RE = re.compile(
+    r"(?:ghcr\.io/mskazemi/(?:charts/)?|(?<![\w./-])(?:docker\.io/)?kazemi/)"
+    r"kubeintellect:(\d+\.\d+\.\d+)"
+)
 
 
 def _current_version() -> str | None:

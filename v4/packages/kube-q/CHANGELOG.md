@@ -4,6 +4,8 @@ All notable changes to kube-q will be documented here.
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-12-03
+
 ### Changed — help names `kubectl kubeintellect` when run as a kubectl plugin (#319)
 - started through an executable named `kubectl-<plugin>`, as krew installs it, usage lines and
   hints say `kubectl <plugin>`. A plain `kq` run prints exactly what it did before.
@@ -14,6 +16,10 @@ All notable changes to kube-q will be documented here.
   configuration failed with a DNS error. Set `KUBE_Q_URL`, `url` or `--url` to use another host.
 - this also changes the default of `KubeQClient` and `AsyncKubeQClient` in the SDK.
 - when nothing answers on the default, `kq` says how to point it at a server or start one.
+
+## [1.4.1 – 1.6.4]
+
+Released between 1.4.0 and 1.6.4 without a heading per version.
 
 ### Fixed — `kq replay` printed `✓ chain intact` for a chain the server could not check
 - the server's `replay_meta` frame now carries `chain_verified` beside `chain_valid`. When it is

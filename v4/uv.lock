@@ -935,7 +935,7 @@ wheels = [
 
 [[package]]
 name = "kube-q"
-version = "1.6.4"
+version = "1.7.0"
 source = { editable = "packages/kube-q" }
 dependencies = [
     { name = "httpx" },
@@ -975,7 +975,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "kubeintellect"
-version = "2.7.1"
+version = "2.7.2"
 source = { editable = "packages/kubeintellect-server" }
 dependencies = [
     { name = "asyncpg" },
