@@ -20,6 +20,7 @@ from rich.spinner import Spinner
 from rich.text import Text
 
 from kube_q.cli.renderer import (
+    NEW_SERVER_HINT,
     _plain_output,
     console,
     error_timestamp,
@@ -30,6 +31,7 @@ from kube_q.cli.renderer import (
     render_status,
     render_tool_call,
 )
+from kube_q.core.config import DEFAULT_URL
 from kube_q.core.transport import (
     QUERY_RETRY_DELAYS,
     SseStats,
@@ -51,6 +53,20 @@ _build_payload = build_payload
 _request_headers = build_headers
 _describe_error = describe_error
 _iter_sse = iter_sse
+
+
+def unreachable_hint(url: str) -> str:
+    """What to try after every retry failed.
+
+    On the default URL nobody has configured a server yet, so say how to get one. The
+    openai and azure backends come through here too, with their own endpoint.
+    """
+    if url.rstrip("/") != DEFAULT_URL:
+        return "Check your connection and API URL, then try again."
+    return (
+        f"{DEFAULT_URL} is the default. Point kq at your server with --url or KUBE_Q_URL. "
+        f"{NEW_SERVER_HINT}"
+    )
 
 
 def _stream_once(
@@ -295,7 +311,7 @@ def stream_query(
 
     console.print(
         f"{error_timestamp()}[red]  All retries failed.[/red] "
-        "[dim]Check your connection and API URL, then try again.[/dim]"
+        f"[dim]{unreachable_hint(url)}[/dim]"
     )
     return "", False, None, None
 
@@ -403,6 +419,6 @@ def non_stream_query(
 
     console.print(
         f"{error_timestamp()}[red]  All retries failed.[/red] "
-        "[dim]Check your connection and API URL, then try again.[/dim]"
+        f"[dim]{unreachable_hint(url)}[/dim]"
     )
     return "", False, None, None

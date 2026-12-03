@@ -47,6 +47,7 @@ from kube_q.cli.sessions_ui import (
     _replay_history,
     _resume_session,
 )
+from kube_q.core.config import DEFAULT_URL
 from kube_q.core.kubeconfig import list_contexts
 from kube_q.core.session import SessionState
 from kube_q.core.session import load_or_create_user_id as _load_or_create_user_id
@@ -64,7 +65,7 @@ from kube_q.transport import check_health, non_stream_query, stream_query
 @dataclass
 class ReplConfig:
     """All configuration for a single run_repl() invocation."""
-    url: str = "https://api.kubeintellect.com"
+    url: str = DEFAULT_URL
     stream: bool = True
     initial_conversation_id: str | None = None
     initial_session_id: str | None = None

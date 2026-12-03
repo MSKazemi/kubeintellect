@@ -42,6 +42,7 @@ from collections.abc import AsyncIterator, Iterator
 
 import httpx
 
+from kube_q.core.config import DEFAULT_URL
 from kube_q.core.events import Event, parse_event
 from kube_q.core.transport import (
     HEALTH_PATH,
@@ -80,7 +81,7 @@ class KubeQClient:
 
     def __init__(
         self,
-        url: str = "https://api.kubeintellect.com",
+        url: str = DEFAULT_URL,
         *,
         api_key: str | None = None,
         ca_cert: str | None = None,
@@ -256,7 +257,7 @@ class AsyncKubeQClient:
 
     def __init__(
         self,
-        url: str = "https://api.kubeintellect.com",
+        url: str = DEFAULT_URL,
         *,
         api_key: str | None = None,
         ca_cert: str | None = None,

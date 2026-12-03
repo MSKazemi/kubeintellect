@@ -433,7 +433,7 @@ only consulted for tokens that look like `ki-ro-*`.
 
 | Variable | Default | Description |
 |---|---|---|
-| `KUBE_Q_URL` | `https://api.kubeintellect.com` | Backend URL. With no config, `kq` targets the hosted API; set this (or run `kubeintellect init`) to point at your own server. |
+| `KUBE_Q_URL` | `http://localhost:8000` | Backend URL: a KubeIntellect server you run. `kubeintellect init` writes it for you. |
 | `KUBE_Q_API_KEY` | — | Bearer token (must match one of the `*_KEYS` above) |
 
 For a local server, point `kq` at `http://localhost:8000`:

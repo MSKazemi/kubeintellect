@@ -18,7 +18,7 @@
   [![good first issues](https://img.shields.io/github/issues/MSKazemi/kubeintellect/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/MSKazemi/kubeintellect/contribute)
   [![GitHub Stars](https://img.shields.io/github/stars/MSKazemi/kubeintellect?style=social)](https://github.com/MSKazemi/kubeintellect)
 
-  **[Website](https://kubeintellect.com/)** · **[Live Demo](https://kubeintellect.com/demo)** · **[🤗 Space](https://huggingface.co/spaces/mskazemi/kubeintellect)** · **[Current version → `v4/`](v4/)** · **[Contributing](#contributing)** · **[Paper](https://doi.org/10.1007/s10723-026-09837-6)**
+  **[Website](https://kubeintellect.com/)** · **[Demo](https://kubeintellect.com/demo)** · **[🤗 Space](https://huggingface.co/spaces/mskazemi/kubeintellect)** · **[Current version → `v4/`](v4/)** · **[Contributing](#contributing)** · **[Paper](https://doi.org/10.1007/s10723-026-09837-6)**
 
   Created & maintained by **[Mohsen Seyedkazemi Ardebili](https://github.com/MSKazemi)**
 
@@ -56,15 +56,11 @@ kq -q "scale the frontend deployment to 5 replicas"   # pauses for your approval
 
 ## Quick start
 
-**Try it in your browser — zero install.** Open **[kubeintellect.com/demo](https://kubeintellect.com/demo)**
-or the **[🤗 Hugging Face Space](https://huggingface.co/spaces/mskazemi/kubeintellect)** (both read-only, same shared demo cluster).
+**See it first — zero install.** **[kubeintellect.com/demo](https://kubeintellect.com/demo)** plays a recorded
+`kq` session, and the **Incident replay** tab of the
+**[🤗 Hugging Face Space](https://huggingface.co/spaces/mskazemi/kubeintellect)** replays synthetic incidents.
 
-**Install the CLI (read-only, one `pip install`):**
-
-```bash
-pip install kube-q
-kq --api-key ki-ro-dev            # kq defaults to https://api.kubeintellect.com
-```
+KubeIntellect is self-hosted: to ask about a cluster, run your own server, then talk to it with `kq`.
 
 **Run the server from the container image** (Docker is the only prerequisite):
 
@@ -84,7 +80,7 @@ That starts the API with no database and no cluster attached — enough to see i
 To point it at a cluster and a real database, use
 **[Docker Compose](v4/README.md#docker-compose-laptop--vm---no-cluster-required-to-run-the-server)**.
 
-Or install the server from PyPI:
+Or install the server and the `kq` client from PyPI:
 
 ```bash
 pip install kubeintellect
@@ -93,7 +89,11 @@ kubeintellect kind-setup   # optional: create a local Kind cluster to try it aga
 kubeintellect serve        # start the API server on :8000
 ```
 
-Full install paths (browser, CLI-only, local Kind, Docker Compose, existing cluster) are in the **[v4 README](v4/README.md)** and **[v4 docs](v4/docs/)**.
+**Only need the client?** `pip install kube-q`, then
+`kq --url http://HOST:8000 --api-key <your-key>`. Without `--url`, `kq` connects to
+`http://localhost:8000`.
+
+Full install paths (local Kind, Docker Compose, existing cluster, CLI-only) are in the **[v4 README](v4/README.md)** and **[v4 docs](v4/docs/)**.
 
 **Who's actually running this?** One real adopter so far, honestly listed in
 [ADOPTERS.md](ADOPTERS.md) — if you're running KubeIntellect anywhere, even a laptop Kind
@@ -167,7 +167,7 @@ Run `make help` at the root at any time to see the available infra targets.
 
 ## Documentation
 
-- **[Website](https://kubeintellect.com/)** — overview, live demo, and hosted API.
+- **[Website](https://kubeintellect.com/)** — overview and a recorded demo.
 - **[v4 docs](v4/docs/)** — install, quickstart, configuration, architecture, security, CLI reference, and troubleshooting for the current version.
 - **[Data handling](v4/docs/data-handling.md)** — what v4 sends to model and telemetry endpoints, stores, and redacts.
 - **[v4 README](v4/README.md)** — every install path in detail.
@@ -224,7 +224,7 @@ Known and deliberate, so you can judge fit before installing:
 
 **What LLM providers are supported?** OpenAI and Azure OpenAI out of the box (v4 also supports additional providers via configuration). An API key is required.
 
-**Do I need a cluster to try it?** No — use the [browser demo](https://kubeintellect.com/demo) or the read-only `kube-q` CLI. For full features, `kubeintellect init` creates a local Kind cluster for you.
+**Do I need a cluster to try it?** No — `kubeintellect init` can create a local Kind cluster for you (Docker and an LLM API key needed). To just watch it work, see the [recorded session](https://kubeintellect.com/demo).
 
 **Which version should I use?** [`v4/`](v4/) — it's the current, actively developed implementation.
 

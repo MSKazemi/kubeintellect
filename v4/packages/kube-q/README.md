@@ -35,6 +35,9 @@
 
 ## Installation
 
+`kq` is a client: it talks to a KubeIntellect server that you run
+(`pip install kubeintellect && kubeintellect init`).
+
 ```bash
 pip install kube-q
 ```
@@ -76,7 +79,7 @@ Requires Python 3.12+.
 ## Quick start
 
 ```bash
-# Start the interactive REPL (connects to https://api.kubeintellect.com by default)
+# Start the interactive REPL (connects to http://localhost:8000 by default)
 kq
 
 # Save your URL and API key once — takes effect immediately, persists across sessions
@@ -176,7 +179,7 @@ FTS5 boolean syntax is supported: `/search pods AND NOT staging`
 `KEY` accepts the full env-var name (`KUBE_Q_URL`) or the short alias (`url`).
 
 ```
-/config set url=https://api.kubeintellect.com
+/config set url=http://localhost:8000
 /config set api_key=your-key-here
 /config set model=kubeintellect-v2
 /config reset api_key
@@ -234,7 +237,7 @@ kq [options]
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--url URL` | `https://api.kubeintellect.com` | kube-q API base URL (env: `KUBE_Q_URL`) |
+| `--url URL` | `http://localhost:8000` | kube-q API base URL (env: `KUBE_Q_URL`) |
 | `--query` / `-q TEXT` | — | Run a single query and exit |
 | `--no-stream` | off | Disable streaming — wait for full response |
 | `--session-id ID` | — | Resume a previous session by ID — replays the stored transcript on launch (use `/sessions` inside the REPL for an arrow-key picker) |
@@ -338,7 +341,7 @@ Shell-exported variables always win over `.env` files.
 ### All supported variables
 
 ```bash
-KUBE_Q_URL=https://api.kubeintellect.com
+KUBE_Q_URL=http://localhost:8000
 KUBE_Q_API_KEY=your-key-here
 KUBE_Q_MODEL=kubeintellect-v2
 KUBE_Q_TIMEOUT=120

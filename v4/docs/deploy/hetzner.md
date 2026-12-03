@@ -15,7 +15,7 @@ cluster. Everything runs on **one** server:
 - **LLM** → any OpenAI-compatible endpoint through the standard `openai` provider —
   `api.openai.com`, or **AWS Bedrock** (see below). No inference runs on this box.
 
-It is the profile behind `api.kubeintellect.com`. If you want managed
+It was the profile behind the project's former hosted API. If you want managed
 Kubernetes instead, see [Cloud / VM (Helm)](cloud.md); the Helm values here are
 the same chart with a different profile.
 
