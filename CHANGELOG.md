@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed — deployment examples name your host, not the retired one
+
+- The Helm `values-*.yaml.example` files use `kubeintellect.example.com`.
+- `setup-nginx.sh` needs `DOMAIN`, and `setup-tls.sh` needs `DOMAIN` and `CERT_EMAIL`. Both
+  stop before changing anything if one is missing, instead of configuring the retired host.
+
 ### Changed — the Hugging Face Space replays synthetic incidents and connects to nothing
 
 - Its chat page called the hosted server, which is retired, with a shared key. It is removed:
