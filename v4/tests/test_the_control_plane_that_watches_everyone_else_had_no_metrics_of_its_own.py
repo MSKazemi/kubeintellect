@@ -133,7 +133,7 @@ def test_the_graph_records_every_tool_outcome_including_the_unknown_tool_path():
 
     from app.cortex import graph
     src = inspect.getsource(graph.gather_tools)
-    assert 'metrics.record_tool_call(name, "unknown_tool")' in src
+    assert 'metrics.record_tool_call(metrics.UNKNOWN_TOOL, "unknown_tool")' in src
     assert 'metrics.record_tool_call(name, "ok"' in src
     assert 'metrics.record_tool_call(name, "error"' in src
     assert "metrics.record_hitl_interrupt(name)" in src
@@ -148,3 +148,120 @@ def test_the_interrupt_is_still_re_raised_after_being_counted():
     i = next(n for n, ln in enumerate(lines) if "record_hitl_interrupt" in ln)
     assert any(ln.strip() == "raise" for ln in lines[i:i + 4]), \
         "the interrupt must still be re-raised"
+
+
+# --- the default (ReAct) graph ---------------------------------------------------------------
+#
+# Only the Cortex graph recorded tools and approval gates, so on the graph that is actually the
+# default, `/metrics` showed no tool ever running and the approval gate never firing. These run
+# the real tool node, because a source-text assertion cannot tell a graph that records from one
+# that does not.
+
+def _tool_node_graph(tools, **compile_kwargs):
+    from langgraph.graph import START, MessagesState, StateGraph
+
+    from app.agent.tool_execution import fault_isolated_tool_node
+
+    graph = StateGraph(MessagesState)
+    graph.add_node("tools", fault_isolated_tool_node(tools))
+    graph.add_edge(START, "tools")
+    return graph.compile(**compile_kwargs)
+
+
+def _calling(name: str) -> dict:
+    from langchain_core.messages import AIMessage
+
+    return {"messages": [AIMessage(content="", tool_calls=[{"name": name, "args": {}, "id": "c1"}])]}
+
+
+def _calls(tool: str, outcome: str) -> float:
+    return _value("kubeintellect_tool_calls_total", tool=tool, outcome=outcome)
+
+
+async def test_the_default_graph_counts_and_times_a_tool_call():
+    from langchain_core.tools import tool
+
+    @tool
+    def react_ok_probe() -> str:
+        """probe"""
+        return "fine"
+
+    before = _calls("react_ok_probe", "ok")
+    timed = _value("kubeintellect_tool_duration_seconds_count", tool="react_ok_probe")
+    await _tool_node_graph([react_ok_probe]).ainvoke(_calling("react_ok_probe"))
+    assert _calls("react_ok_probe", "ok") == before + 1
+    assert _value("kubeintellect_tool_duration_seconds_count", tool="react_ok_probe") == timed + 1
+
+
+async def test_the_default_graph_counts_a_raising_tool_as_an_error():
+    from langchain_core.tools import tool
+
+    @tool
+    def react_boom_probe() -> str:
+        """probe"""
+        raise RuntimeError("boom")
+
+    before = _calls("react_boom_probe", "error")
+    ok_before = _calls("react_boom_probe", "ok")
+    await _tool_node_graph([react_boom_probe]).ainvoke(_calling("react_boom_probe"))
+    assert _calls("react_boom_probe", "error") == before + 1
+    assert _calls("react_boom_probe", "ok") == ok_before
+
+
+async def test_a_tool_name_the_model_invented_never_becomes_a_label():
+    """The name comes from the model, so as a label it is unbounded."""
+    from langchain_core.tools import tool
+
+    @tool
+    def react_real_probe() -> str:
+        """probe"""
+        return "fine"
+
+    before = _calls("<unknown>", "unknown_tool")
+    await _tool_node_graph([react_real_probe]).ainvoke(_calling("invented_by_the_model"))
+    assert _calls("<unknown>", "unknown_tool") == before + 1
+    for outcome in ("ok", "error", "unknown_tool"):
+        assert _calls("invented_by_the_model", outcome) == 0
+
+
+async def test_the_cortex_graph_does_not_label_with_an_invented_name_either(mocker):
+    from langchain_core.messages import AIMessage
+
+    from app.cortex import graph as cx
+
+    mocker.patch.object(cx, "emit")
+    before = _calls("<unknown>", "unknown_tool")
+    msg = AIMessage(content="", tool_calls=[{"name": "invented_in_cortex", "args": {}, "id": "c1"}])
+    await cx.gather_tools({"session_id": "s", "messages": [msg]}, {})
+    assert _calls("<unknown>", "unknown_tool") == before + 1
+    assert _calls("invented_in_cortex", "unknown_tool") == 0
+
+
+async def test_the_default_graph_counts_an_approval_gate_once_and_the_resumed_call_as_ok():
+    from langchain_core.tools import tool
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.types import Command, interrupt
+
+    @tool
+    def react_gated_probe() -> str:
+        """probe"""
+        return f"approved={interrupt('really?')}"
+
+    def gates() -> float:
+        return _value("kubeintellect_hitl_interrupts_total", tool="react_gated_probe")
+
+    graph = _tool_node_graph([react_gated_probe], checkpointer=InMemorySaver())
+    config = {"configurable": {"thread_id": "gate"}}
+    gates_before, ok_before = gates(), _calls("react_gated_probe", "ok")
+    error_before = _calls("react_gated_probe", "error")
+
+    paused = await graph.ainvoke(_calling("react_gated_probe"), config)
+    assert paused["__interrupt__"], "the approval gate must still stop the graph"
+    assert gates() == gates_before + 1
+    assert _calls("react_gated_probe", "ok") == ok_before
+    assert _calls("react_gated_probe", "error") == error_before
+
+    done = await graph.ainvoke(Command(resume="yes"), config)
+    assert done["messages"][-1].content == "approved=yes"
+    assert gates() == gates_before + 1
+    assert _calls("react_gated_probe", "ok") == ok_before + 1
