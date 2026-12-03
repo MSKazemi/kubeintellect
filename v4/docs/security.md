@@ -79,6 +79,8 @@ which runs the agent and spends model budget. A key in
 `/v1/findings`, `/v1/digest`, `/v1/v5/status` and `/v1/auth/whoami`; every other
 request is `403`. Anyone who can use the dashboard can read what those four
 return, across every namespace the server watches. `/metrics` needs no key at all.
+Everyone using the dashboard shares the key, so it has a larger rate limit of
+its own (`RATE_LIMIT_DASHBOARD_PER_MIN`, `RATE_LIMIT_DASHBOARD_BURST`).
 
 ### HMAC-signed demo keys (optional)
 

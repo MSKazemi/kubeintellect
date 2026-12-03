@@ -61,6 +61,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from app.api.v1.auth import is_dashboard_key
 from app.core.config import settings
 from app.utils.logger import get_logger
 
@@ -97,6 +98,14 @@ def caller_key(request: Request) -> str:
     return "ip:" + _client_address(request)
 
 
+def budget_for(request: Request) -> tuple[int, int]:
+    """``(per_minute, burst)`` for this caller. Only a configured dashboard key differs."""
+    auth = request.headers.get("Authorization", "")
+    if auth.startswith("Bearer ") and is_dashboard_key(auth.removeprefix("Bearer ").strip()):
+        return settings.RATE_LIMIT_DASHBOARD_PER_MIN, settings.RATE_LIMIT_DASHBOARD_BURST
+    return settings.RATE_LIMIT_PER_MIN, settings.RATE_LIMIT_BURST
+
+
 def _client_address(request: Request) -> str:
     """The caller's address, reading `X-Forwarded-For` only as far as the operator trusts it.
 
@@ -125,10 +134,13 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self._buckets: OrderedDict[str, _Bucket] = OrderedDict()
 
     # ── the decision, separated from the HTTP plumbing so it is directly testable ──
-    def allow(self, key: str, now: float) -> tuple[bool, float]:
+    def allow(
+        self, key: str, now: float, budget: tuple[int, int] | None = None
+    ) -> tuple[bool, float]:
         """Spend one token for ``key``. Returns ``(allowed, retry_after_seconds)``."""
-        capacity = float(max(settings.RATE_LIMIT_BURST, 1))
-        refill_per_s = max(settings.RATE_LIMIT_PER_MIN, 1) / 60.0
+        per_min, burst = budget or (settings.RATE_LIMIT_PER_MIN, settings.RATE_LIMIT_BURST)
+        capacity = float(max(burst, 1))
+        refill_per_s = max(per_min, 1) / 60.0
 
         bucket = self._buckets.get(key)
         if bucket is None:
@@ -162,23 +174,24 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if not settings.RATE_LIMIT_ENABLED or request.url.path in EXEMPT_PATHS:
             return await call_next(request)
 
-        allowed, retry_after = self.allow(caller_key(request), time.monotonic())
+        per_min, burst = budget_for(request)
+        allowed, retry_after = self.allow(caller_key(request), time.monotonic(), (per_min, burst))
         if allowed:
             return await call_next(request)
 
         logger.warning(
             f"rate_limit: 429 {request.method} {request.url.path} — "
-            f"over {settings.RATE_LIMIT_PER_MIN}/min (burst {settings.RATE_LIMIT_BURST})"
+            f"over {per_min}/min (burst {burst})"
         )
         return JSONResponse(
             status_code=429,
             content={"detail": (
-                f"Rate limit exceeded: {settings.RATE_LIMIT_PER_MIN} requests/minute per API key "
-                f"(burst {settings.RATE_LIMIT_BURST}). Retry after {int(retry_after)}s."
+                f"Rate limit exceeded: {per_min} requests/minute per API key "
+                f"(burst {burst}). Retry after {int(retry_after)}s."
             )},
             headers={
                 "Retry-After": str(int(retry_after)),
-                "X-RateLimit-Limit": str(settings.RATE_LIMIT_PER_MIN),
+                "X-RateLimit-Limit": str(per_min),
                 "X-RateLimit-Remaining": "0",
             },
         )

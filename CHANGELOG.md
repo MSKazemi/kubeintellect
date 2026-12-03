@@ -15,13 +15,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - With one watch stream connected and another down, the sensorium reported `active`, `kq findings`
   could print a green *No findings* and the digest could call the period quiet. Both now name the
-  streams that are down. `/v1/findings` gains `gaps` and `gap_count`.
+  streams that are down. `/v1/findings` gains `gaps` and `gap_count`, and `kq findings` prints
+  them: with any gap, such as a namespace scope, it no longer prints the green line.
 
 ### Added — a key for dashboards
 
 - `KUBEINTELLECT_DASHBOARD_KEYS` (Helm: `secrets.dashboardApiKeys`), empty by default. Such a key
   can only `GET` `/v1/findings`, `/v1/digest`, `/v1/v5/status` and `/v1/auth/whoami`. A tool that
   stores a key for its viewers should hold this one: a `readonly` key can still start a chat turn.
+- Its viewers share it, so it has its own rate limit: `RATE_LIMIT_DASHBOARD_PER_MIN` (600) and
+  `RATE_LIMIT_DASHBOARD_BURST` (120). Other keys are unchanged.
 
 ## [2.8.0] - 2026-12-03
 

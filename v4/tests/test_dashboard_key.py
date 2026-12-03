@@ -128,3 +128,55 @@ def test_the_chart_passes_the_key_to_the_server():
     assert yaml.safe_load((chart / "values.yaml").read_text(encoding="utf-8"))["secrets"]["dashboardApiKeys"] == ""
     secret = (chart / "templates" / "secret.yaml").read_text(encoding="utf-8")
     assert "KUBEINTELLECT_DASHBOARD_KEYS: {{ .Values.secrets.dashboardApiKeys" in secret
+
+
+# ── several people looking at one dashboard share one key, so one rate-limit bucket ──
+
+def _limited_client(monkeypatch, **values):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.rate_limit import RateLimitMiddleware
+
+    defaults = {"RATE_LIMIT_ENABLED": True, "RATE_LIMIT_PER_MIN": 1, "RATE_LIMIT_BURST": 3,
+                "KUBEINTELLECT_DASHBOARD_KEYS": "dash-secret"}
+    for name, value in {**defaults, **values}.items():
+        monkeypatch.setattr(settings, name, value)
+    app = FastAPI()
+    app.add_middleware(RateLimitMiddleware)
+
+    @app.get("/v1/findings")
+    def findings():
+        return {}
+
+    return TestClient(app)
+
+
+def _statuses(client, token, count):
+    headers = {"Authorization": f"Bearer {token}"}
+    return [client.get("/v1/findings", headers=headers).status_code for _ in range(count)]
+
+
+def test_viewers_sharing_the_dashboard_key_are_not_limited_as_one_person(monkeypatch):
+    client = _limited_client(monkeypatch)
+    assert set(_statuses(client, "dash-secret", 96)) == {200}  # six overview loads at once
+
+
+def test_the_dashboard_key_is_still_limited(monkeypatch):
+    client = _limited_client(monkeypatch, RATE_LIMIT_DASHBOARD_PER_MIN=1, RATE_LIMIT_DASHBOARD_BURST=5)
+    assert _statuses(client, "dash-secret", 6) == [200] * 5 + [429]
+    refused = client.get("/v1/findings", headers={"Authorization": "Bearer dash-secret"})
+    assert refused.headers["X-RateLimit-Limit"] == "1"
+    assert "burst 5" in refused.json()["detail"]
+
+
+@pytest.mark.parametrize("token", ["ro-secret", "made-up"])
+def test_only_a_configured_dashboard_key_gets_the_larger_budget(monkeypatch, token):
+    client = _limited_client(monkeypatch)
+    assert _statuses(client, token, 4) == [200, 200, 200, 429]
+
+
+def test_a_token_that_is_not_ascii_does_not_break_the_limiter(monkeypatch):
+    client = _limited_client(monkeypatch)
+    reply = client.get("/v1/findings", headers={"Authorization": "Bearer clé".encode("latin-1")})
+    assert reply.status_code == 200

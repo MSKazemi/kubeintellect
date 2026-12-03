@@ -7,6 +7,8 @@ All notable changes to kube-q will be documented here.
 ### Fixed — `kq findings` printed the green all-clear with a watch stream down
 - when some watch streams are connected and others are not, it now names the ones that are down,
   and an empty list says it is not an all-clear.
+- it also prints the other gaps the server reports, such as a namespace scope, and an empty list
+  with any of them is not an all-clear.
 
 ## [1.7.0] — 2026-12-03
 
