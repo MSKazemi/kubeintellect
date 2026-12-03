@@ -9,8 +9,8 @@ Choose based on your situation:
 
 | I want to… | Use |
 |---|---|
-| Try it instantly — open a browser, no install | [Browser demo](install/no-cluster.md#try-it-in-your-browser-zero-install) at kubeintellect.com/demo — slower, read-only |
-| Try it fast — no Docker, no cluster | [C1 — kube-q CLI](install/no-cluster.md#option-a--kube-q-cli) — read-only, one `pip install` |
+| See it without installing | [Recorded demo](install/no-cluster.md#see-a-recorded-session-nothing-to-install) — watch a recorded session |
+| A server is already running | [C1 — kube-q CLI](install/no-cluster.md#option-a--kube-q-cli) — one `pip install` |
 | Try it fast — no cluster, install Docker | [C2 — install Docker + Kind](install/no-cluster.md#option-b--local-cluster) (~5 min, all features) |
 | Try it fast — I have a cluster and Docker | [A — Docker Compose](deploy/docker-compose.md) |
 | Try it fast — I have a cluster, no Docker | [B — pip install + existing cluster](install/existing-cluster.md) |

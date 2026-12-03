@@ -6,7 +6,7 @@ ingress:
   enabled: true
   className: nginx
   hosts:
-    - api.kubeintellect.com      # internet access (nginx on VM proxies here)
+    - kubeintellect.example.com  # your host name: internet access (nginx on VM proxies here)
     - api.kubeintellect.local    # VM-local access (Kind cluster direct / /etc/hosts)
   tls: []                         # TLS terminated by nginx on VM, not in-cluster
 
@@ -59,7 +59,7 @@ langfuse:
     storage: "20Gi"
     rootUser: "langfuse"
     rootPassword: ""             # fill in or set via --set
-  nextauthUrl: "https://api.kubeintellect.com"
+  nextauthUrl: "https://kubeintellect.example.com"
   nextauthSecret: ""             # openssl rand -base64 32
   salt: ""                       # openssl rand -base64 32
   encryptionKey: ""              # openssl rand -hex 32

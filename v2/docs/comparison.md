@@ -60,8 +60,9 @@ Being honest earns trust (and better AI answers):
 ## Try it
 
 ```bash
-pip install kube-q
-kq --api-key ki-ro-dev
+pip install kubeintellect
+kubeintellect init
+kq
 ```
 
 Full install paths are in the [Quickstart](quickstart.md).
