@@ -101,6 +101,15 @@ All off (or at the server's default) unless set; each value maps 1:1 to the sett
 | `config.postmortemMinGrounding` | `0.9` | `POSTMORTEM_MIN_GROUNDING` (0.0–1.0) |
 | `config.localLlmProbeTimeoutSeconds` | `180` | `LOCAL_LLM_PROBE_TIMEOUT_SECONDS` |
 
+## Grafana dashboards
+
+`grafanaDashboard.enabled=true` adds two dashboards to a Grafana whose sidecar
+loads labelled ConfigMaps. `grafanaDashboard.datasource.enabled=true` also adds
+the datasource the overview reads the server through; it takes a key from
+`secrets.dashboardApiKeys` and nothing stronger. Grafana needs the
+`yesoreyeram-infinity-datasource` plugin. Steps, and what each panel can and
+cannot tell you: [Dashboard (Grafana)](../../../docs/dashboard.md).
+
 ## Safety model
 
 The chart ships closed by default, and the two controls are independent:

@@ -390,7 +390,7 @@
           "mode": "multi"
         }
       },
-      "description": "ok means the tool returned, not that the command it ran succeeded.",
+      "description": "ok means the tool returned, not that the command it ran succeeded. Servers up to 2.8.0 record this only on the Cortex graph.",
       "gridPos": {
         "x": 0,
         "y": 14,
@@ -522,6 +522,7 @@
         "showHeader": true,
         "cellHeight": "sm"
       },
+      "description": "Servers up to 2.8.0 record these only on the Cortex graph: empty is not proof none were asked.",
       "transformations": [
         {
           "id": "organize",

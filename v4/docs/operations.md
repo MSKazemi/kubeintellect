@@ -325,6 +325,9 @@ make langfuse-clean         # uninstall Langfuse + wipe all trace data (irrevers
 make hosts-entry            # add the dev hostnames below to /etc/hosts
 ```
 
+The Helm chart can also add KubeIntellect's own Grafana dashboards to this
+stack; see [Dashboard (Grafana)](dashboard.md).
+
 `make hosts-entry` registers `api.kubeintellect.local`, `langfuse.local`,
 `prometheus.local`, and `loki.local` in `/etc/hosts`.
 
