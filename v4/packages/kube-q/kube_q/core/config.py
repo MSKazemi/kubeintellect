@@ -13,6 +13,8 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from urllib.parse import urlparse
 
+from kube_q.invocation import command_name
+
 # ── Paths ─────────────────────────────────────────────────────────────────────
 
 CONFIG_DIR = Path.home() / ".kube-q"
@@ -377,7 +379,7 @@ def load_config(strict: bool = True) -> Config:
                 print(f"\n  • {err}", file=sys.stderr)
             print(
                 "\n  Edit ~/.kube-q/.env or ./.env, "
-                "then retry.  See `kq config show` for current values.",
+                f"then retry.  See `{command_name()} config show` for current values.",
                 file=sys.stderr,
             )
             sys.exit(2)

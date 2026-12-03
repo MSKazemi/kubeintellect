@@ -37,6 +37,7 @@ from kube_q.core.transport import (
     make_client,
     server_detail,
 )
+from kube_q.invocation import as_invoked
 
 # `ki_protocol.record.GAP_KIND` — the recorder's own record of what it lost.
 _GAP_TYPE = GAP_KIND
@@ -59,7 +60,7 @@ def _detail(response) -> str:
 
 def run(argv: list[str]) -> int:
     if len(argv) != 1 or argv[0] in ("-h", "--help"):
-        print(__doc__)
+        print(as_invoked(__doc__ or ""))
         return 0 if argv and argv[0] in ("-h", "--help") else 2
 
     episode_id = argv[0]

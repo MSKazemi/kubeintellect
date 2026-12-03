@@ -10,6 +10,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from kube_q.cli.renderer import console
+from kube_q.invocation import as_invoked
 
 # ── Topics ──────────────────────────────────────────────────────────────────
 # Each entry: key → (short one-line summary for the overview, full body markup).
@@ -163,7 +164,7 @@ def _overview() -> None:
     table.add_column()
     for key in _ORDER:
         summary = _TOPICS[key][0]
-        table.add_row(f"/help {key}", summary)
+        table.add_row(f"/help {key}", as_invoked(summary))
 
     console.print(Panel(
         "[accent.bold]kube-q[/accent.bold] — chat with your Kubernetes cluster.\n\n"
@@ -206,7 +207,7 @@ def render_help(topic: str = "") -> None:
         return
     _title, body = entry
     console.print(Panel(
-        body,
+        as_invoked(body),
         border_style="border",
         padding=(1, 2),
         expand=False,

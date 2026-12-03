@@ -4,6 +4,11 @@ All notable changes to kube-q will be documented here.
 
 ## [Unreleased]
 
+### Changed — help names `kubectl kubeintellect` when run as a kubectl plugin (#319)
+- started through an executable named `kubectl-<plugin>`, as krew installs it, usage lines and
+  hints say `kubectl <plugin>`. A plain `kq` run prints exactly what it did before.
+- `completion` still emits scripts for the `kq` command.
+
 ### Changed — the default server is `http://localhost:8000` (#320)
 - it was `https://api.kubeintellect.com`, a hosted server that is retired, so `kq` with no
   configuration failed with a DNS error. Set `KUBE_Q_URL`, `url` or `--url` to use another host.

@@ -42,6 +42,7 @@ from kube_q.core.transport import (
     iter_sse,
     make_client,
 )
+from kube_q.invocation import command_name
 
 # ── Module logger ──────────────────────────────────────────────────────────────
 _logger = logging.getLogger(__name__)
@@ -64,7 +65,8 @@ def unreachable_hint(url: str) -> str:
     if url.rstrip("/") != DEFAULT_URL:
         return "Check your connection and API URL, then try again."
     return (
-        f"{DEFAULT_URL} is the default. Point kq at your server with --url or KUBE_Q_URL. "
+        f"{DEFAULT_URL} is the default. "
+        f"Point {command_name()} at your server with --url or KUBE_Q_URL. "
         f"{NEW_SERVER_HINT}"
     )
 

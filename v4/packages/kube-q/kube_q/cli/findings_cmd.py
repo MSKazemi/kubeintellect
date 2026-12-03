@@ -17,21 +17,22 @@ from rich.table import Table
 
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client
+from kube_q.invocation import as_invoked
 
 
 def run(argv: list[str]) -> int:
     if argv and argv[0] in ("-h", "--help"):
-        print(__doc__)
+        print(as_invoked(__doc__ or ""))
         return 0
     limit = 100
     if len(argv) == 2 and argv[0] == "--limit":
         try:
             limit = int(argv[1])
         except ValueError:
-            print(__doc__)
+            print(as_invoked(__doc__ or ""))
             return 2
     elif argv:
-        print(__doc__)
+        print(as_invoked(__doc__ or ""))
         return 2
 
     cfg = load_config()
