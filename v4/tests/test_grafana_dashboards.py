@@ -146,3 +146,84 @@ def test_a_headlamp_address_reaches_the_dashboard():
     board = json.loads(rendered["data"]["kubeintellect-overview.json"])
     (variable,) = [v for v in board["templating"]["list"] if v["name"] == "headlampUrl"]
     assert variable["query"] == variable["current"]["value"] == "https://headlamp.example.com"
+
+
+# ── the datasource ────────────────────────────────────────────────────────────
+
+_ON = ("grafanaDashboard.datasource.enabled=true", "secrets.dashboardApiKeys=ki-dash-abc",
+       "grafanaDashboard.datasource.key=ki-dash-abc")
+
+
+def _datasource_secrets(docs: list[dict]) -> list[dict]:
+    return [d for d in docs if d["kind"] == "Secret" and "grafana_datasource" in d["metadata"].get("labels", {})]
+
+
+def _datasource(docs: list[dict]) -> tuple[dict, dict]:
+    (secret,) = _datasource_secrets(docs)
+    (source,) = yaml.safe_load(secret["stringData"]["kubeintellect-datasource.yaml"])["datasources"]
+    return secret, source
+
+
+def test_no_datasource_secret_by_default():
+    assert _datasource_secrets(_render()) == []
+    assert _datasource_secrets(_render("grafanaDashboard.enabled=true")) == []
+
+
+def test_the_datasource_matches_the_dashboard_and_the_service():
+    docs = _render(*_ON)
+    secret, source = _datasource(docs)
+    assert secret["metadata"]["labels"]["grafana_datasource"] == "1"
+    # kube-prometheus-stack looks for datasources only in Grafana's own namespace.
+    assert secret["metadata"]["namespace"] == "monitoring"
+    (service,) = [d for d in docs if d["kind"] == "Service" and d["metadata"]["name"] == "kubeintellect"]
+    url = f"http://kubeintellect.{service['metadata']['namespace']}.svc:{service['spec']['ports'][0]['port']}"
+    assert source["url"] == url
+    assert source["jsonData"] == {"auth_method": "bearerToken", "allowedHosts": [url]}
+    assert source["uid"] == "kubeintellect-api"
+    assert source["type"] == INFINITY
+    assert source["secureJsonData"] == {"bearerToken": "ki-dash-abc"}
+    variables = {v["name"]: v for v in _load("ki-overview")["templating"]["list"]}
+    assert variables["kubeintellect"]["current"]["value"] == source["uid"]
+
+
+def test_a_dollar_in_the_key_survives_grafanas_variable_expansion():
+    _secret, source = _datasource(_render(
+        "grafanaDashboard.datasource.enabled=true",
+        "secrets.dashboardApiKeys=ki$abc", "grafanaDashboard.datasource.key=ki$abc"))
+    assert source["secureJsonData"]["bearerToken"] == "ki$$abc"
+
+
+@pytest.mark.parametrize("sets,message", [
+    (("grafanaDashboard.datasource.enabled=true",), "datasource.key is empty"),
+    (("grafanaDashboard.datasource.enabled=true", "secrets.readonlyApiKeys=ki-ro-abc",
+      "grafanaDashboard.datasource.key=ki-ro-abc"), "must be one of secrets.dashboardApiKeys"),
+])
+def test_the_datasource_refuses_a_key_that_is_not_a_dashboard_key(sets, message):
+    helm = shutil.which("helm")
+    if helm is None:
+        pytest.skip("helm is not installed")
+    command = [helm, "template", "ki", str(CHART)]
+    for item in sets:
+        command += ["--set", item]
+    out = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+    assert out.returncode != 0
+    assert message in out.stderr
+
+
+def _ingress_namespaces(docs: list[dict]) -> list[dict]:
+    (policy,) = [d for d in docs if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == "kubeintellect"]
+    return policy["spec"]["ingress"][0]["from"]
+
+
+def test_a_narrowed_network_policy_still_lets_grafana_in():
+    narrowed = ("networkPolicy.enabled=true",
+                "networkPolicy.ingressFrom[0].podSelector.matchLabels.app=gateway")
+    monitoring = {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "monitoring"}}}
+    assert monitoring not in _ingress_namespaces(_render(*narrowed))
+    assert monitoring in _ingress_namespaces(_render(*narrowed, *_ON))
+
+
+def test_the_kind_monitoring_stack_installs_a_pinned_infinity_plugin():
+    values = yaml.safe_load(
+        (CHART.parents[3] / "deploy" / "kind" / "monitoring-values.yaml").read_text(encoding="utf-8"))
+    assert f"{INFINITY}@4.1.8" in values["grafana"]["plugins"]

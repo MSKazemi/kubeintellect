@@ -110,6 +110,14 @@ grafanaDashboard:
   labels:
     grafana_dashboard: "1"
   headlampUrl: ""          # e.g. https://headlamp.example.com — used by the links on detections
+  # The datasource the overview reads the server through, as a Secret for Grafana's sidecar.
+  # Grafana also needs the yesoreyeram-infinity-datasource plugin.
+  datasource:
+    enabled: false
+    key: ""                # one of secrets.dashboardApiKeys; any other key is refused
+    namespace: ""          # Grafana's namespace; empty means networkPolicy.monitoringNamespace
+    labels:
+      grafana_datasource: "1"
 
 serviceMonitor:
   enabled: false

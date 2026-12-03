@@ -4,6 +4,9 @@
 
 grafana:
   adminPassword: admin
+  # KubeIntellect's overview dashboard reads the server's JSON through this plugin.
+  plugins:
+    - yesoreyeram-infinity-datasource@4.1.8
   # Loki datasource is provisioned by the loki-stack chart (loki-loki-stack ConfigMap).
   # No additionalDataSources needed here — adding it would create a duplicate.
 
