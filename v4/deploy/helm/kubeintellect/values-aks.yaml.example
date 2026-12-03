@@ -13,13 +13,13 @@ ingress:
   enabled: true
   className: nginx               # or azure/application-gateway
   hosts:
-    - api.kubeintellect.com
+    - kubeintellect.example.com
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
   tls:
     - secretName: kubeintellect-tls
       hosts:
-        - api.kubeintellect.com
+        - kubeintellect.example.com
 
 hotReload:
   enabled: false

@@ -70,7 +70,7 @@ class TestChartDefault:
 
 
 class TestPublicProductionProfile:
-    """The profile behind api.kubeintellect.com. Its ingress is the open internet."""
+    """The single public VM profile. Its ingress is the open internet."""
 
     def test_profile_exists(self):
         assert (CHART / "values-hetzner.yaml.example").is_file()

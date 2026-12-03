@@ -187,11 +187,14 @@ Pin a released image tag rather than `latest`, so you know what is running:
 ## 6. nginx and TLS
 
 ```bash
+export DOMAIN=kubeintellect.example.com   # your host name
+export CERT_EMAIL=you@example.com         # Let's Encrypt expiry notices
 bash v4/scripts/vm/setup-nginx.sh    # reverse proxy → 127.0.0.1:18080
 bash v4/scripts/vm/setup-tls.sh      # certbot --nginx, then rewrites the vhost
 ```
 
-Edit the `server_name` in both scripts to your hostname first. Do not remove
+Both scripts refuse to run without your host name. Set the same name under
+`ingress.hosts` in your values file. Do not remove
 the `proxy_buffering off` / `proxy_cache off` lines — SSE streaming stops
 working the moment nginx buffers the response, and it fails as a hang rather
 than an error.

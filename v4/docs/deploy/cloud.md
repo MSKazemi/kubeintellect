@@ -123,6 +123,8 @@ Redeploy (from `v4`): `make vm-deploy-kubeintellect`
 ### 6. Set up TLS
 
 ```bash
+export DOMAIN=api.your-domain.com   # your host name; also set it under ingress.hosts
+export CERT_EMAIL=you@example.com   # Let's Encrypt expiry notices
 bash scripts/vm/setup-nginx.sh    # configure nginx reverse proxy
 bash scripts/vm/setup-tls.sh      # get Let's Encrypt cert
 ```

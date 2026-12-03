@@ -1,5 +1,5 @@
 # ── Kind on a Hetzner Cloud VM — production values ───────────────────────────
-# The profile behind api.kubeintellect.com. Copy to values-hetzner.yaml
+# The profile of a single public VM. Copy to values-hetzner.yaml
 # (gitignored) and fill in the blanks, then deploy with: make vm-deploy
 #
 # Sized for a CX43 (8 vCPU / 16 GB / 160 GB NVMe). Two things keep it inside that
@@ -17,7 +17,7 @@ ingress:
   enabled: true
   className: nginx
   hosts:
-    - api.kubeintellect.com      # internet access (host nginx proxies here on :18080)
+    - kubeintellect.example.com  # your host name: internet access (host nginx proxies here on :18080)
     - api.kubeintellect.local    # VM-local access (Kind direct / /etc/hosts)
   tls: []                         # TLS terminated by host nginx + certbot, not in-cluster
 

@@ -99,7 +99,7 @@ def build() -> None:
 
     # 2. Session header — the real Panel.fit from repl.py.
     emit_block(capture(renderer.console.print, Panel.fit(
-        "[dim]API:[/dim] https://api.kubeintellect.com\n"
+        "[dim]API:[/dim] http://localhost:8000\n"
         "[dim]Conversation:[/dim] 03bcfbe0-d299-47b4-87c7-02d24a6e0169\n"
         "[dim]Type [yellow]/help[/yellow] for commands · "
         "[yellow]Enter[/yellow] to send · "
