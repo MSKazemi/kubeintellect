@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — the krew workflow now runs, and submits nothing until the plugin is listed (#321)
+
+- It waited for `release: released`, which a release published with `GITHUB_TOKEN` never fires,
+  so it had not run since `v2.3.1`. The release job now dispatches it on the tag.
+- A first krew-index submission has to come from a person (#224). The workflow checks for
+  `plugins/kubeintellect.yaml` upstream and skips the bot while it is absent; if the check gets
+  no clear answer, the run fails.
+
 ## [2.7.2] - 2026-12-03
 
 kubeintellect 2.7.2 and kube-q 1.7.0; ki-protocol stays at 1.2.0. The client now defaults to a

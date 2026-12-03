@@ -5,8 +5,8 @@ name: Release binaries
 # v* tag along with a checksums file.
 #
 # This job also CREATES the GitHub release for the tag (as a draft), attaches the
-# archives, and only then publishes it — so `release: released` fires once the
-# release is complete. See the comments on those steps for why the order matters.
+# archives, publishes it, and only then dispatches krew.yml — so krew sees a release that
+# is complete. See the comments on those steps for why the order matters.
 #
 # These archives are what the downstream package managers consume: krew reads
 # them directly (see .krew.yaml), and Scoop/AUR-bin can too. PyPI
@@ -122,6 +122,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write       # dispatch krew.yml once the release is published
       id-token: write      # keyless sigstore signing via GitHub OIDC
       attestations: write  # write the build-provenance attestation for each tarball
     steps:
@@ -146,11 +147,10 @@ jobs:
       # whose losing side fails the release *after* the image, the chart and PyPI have already
       # published, leaving a half-shipped version behind.
       #
-      # It is created as a DRAFT deliberately. Publishing a release fires `release: released`,
-      # which is the event krew.yml waits for, and krew resolves the four archives out of that
-      # release. A release published before the assets are attached therefore makes krew fail
-      # every single time — which is exactly what the old procedure did, and then repaired by
-      # hand. Draft, upload, publish: krew first sees a release that is already complete.
+      # It is created as a DRAFT deliberately. krew resolves the four archives out of the
+      # published release, so a release published before the assets are attached makes krew
+      # fail every single time — which is exactly what the old procedure did, and then repaired
+      # by hand. Draft, upload, publish, then ask krew: it first sees a complete release.
       - name: Create the draft release
         id: create
         env:
@@ -177,7 +177,7 @@ jobs:
           gh release upload "${GITHUB_REF_NAME}" dist/*.tar.gz dist/checksums.txt \
             --repo "${GITHUB_REPOSITORY}" --clobber
 
-      # Only now does `release: released` fire, with every archive and checksums.txt attached.
+      # Only now is the release public, with every archive and checksums.txt attached.
       # A release this job did not create is left alone: an existing one may be deliberately a
       # draft or a prerelease, and publishing someone else's draft is not this job's decision.
       - name: Publish the release
@@ -186,3 +186,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release edit "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --draft=false
+
+      # Publishing with GITHUB_TOKEN starts no `release:` run, so krew.yml has to be asked
+      # (#321); a dispatch is one of the events that token may start. A release published by
+      # hand fires the trigger itself. krew.yml submits nothing until the plugin is listed.
+      - name: Ask krew.yml to submit this release
+        if: steps.create.outputs.created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run krew.yml --repo "${GITHUB_REPOSITORY}" \
+            --ref "${GITHUB_REF_NAME}" -f tag="${GITHUB_REF_NAME}"

@@ -1,24 +1,20 @@
 name: krew
 
-# Opens (or updates) the kubernetes-sigs/krew-index PR for `kubectl kubeintellect` from
-# .krew.yaml. The first PR is reviewed by the krew maintainers; afterwards this
-# runs unattended on every release.
+# Opens the kubernetes-sigs/krew-index version-bump PR for `kubectl kubeintellect` from
+# .krew.yaml.
+#
+# It submits nothing until the plugin is listed. krew-index closes a first submission opened
+# by a bot (it did, for v2.3.1 on 2026-08-15), so a person opens that one (#224). Once
+# plugins/kubeintellect.yaml exists upstream, every release is submitted unattended.
 #
 # No secret is needed — krew-release-bot submits the PR from its own hosted
 # service and fork.
 #
-# Ordering matters: .krew.yaml points at release assets built by
-# release-binaries.yml, which runs off the same tag. If this fires before those
-# assets finish uploading, the bot would compute a sha256 for a file that is not
-# there yet.
-#
-# Since 2026-08-28 release-binaries.yml creates the release as a draft, attaches
-# the four archives, and publishes it last — so `released` fires on a release that
-# is already complete and this workflow succeeds on its first run. Before that the
-# release was created by hand at tag-push time and krew failed EVERY time, then was
-# re-run manually. The guard below stays regardless: it is what turns "the bot
-# hashed a file that was not there" into a legible failure, and it still fires if a
-# release is published by hand ahead of the binaries job.
+# How it starts: release-binaries.yml creates the release as a draft, attaches the four
+# archives, publishes it last, and then dispatches this workflow on the tag. The dispatch is
+# needed because a release published with GITHUB_TOKEN starts no `release:` run (#321); a
+# release published by hand still does, so the `release:` trigger stays. The asset check
+# below turns "the bot hashed a file that was not there" into a legible failure.
 #
 # Note for contributors: workflows only run when they live in the repository
 # ROOT .github/workflows/.
@@ -47,28 +43,62 @@ jobs:
     name: Submit to krew-index
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve the release tag
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          tag="${INPUT_TAG:-$EVENT_TAG}"
+          [ -n "$tag" ] || tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+      # The manifest is read from the tag being submitted, not from whatever branch a manual
+      # run was started on.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.release.outputs.tag }}
 
       - name: Verify the release carries every platform archive
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INPUT_TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
-          tag="${INPUT_TAG:-${{ github.event.release.tag_name }}}"
-          [ -n "$tag" ] || tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
-          echo "Checking assets on ${tag}"
-          assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          echo "Checking assets on ${TAG}"
+          assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
           echo "$assets"
           missing=""
           for f in kq_linux_amd64.tar.gz kq_linux_arm64.tar.gz kq_darwin_amd64.tar.gz kq_darwin_arm64.tar.gz; do
             echo "$assets" | grep -qx "$f" || missing="${missing} ${f}"
           done
           if [ -n "$missing" ]; then
-            echo "::error::Release ${tag} is missing:${missing}. Wait for 'Release binaries' to finish, then re-run this workflow."
+            echo "::error::Release ${TAG} is missing:${missing}. Wait for 'Release binaries' to finish, then re-run this workflow."
             exit 1
           fi
           echo "All four archives present."
 
+      # 200 is listed, 404 is not yet. Anything else is no answer, and guessing either way is
+      # wrong: "listed" opens a PR the index will close, "not listed" drops a version quietly.
+      - name: Is the plugin listed in krew-index yet?
+        id: listed
+        run: |
+          url="https://raw.githubusercontent.com/kubernetes-sigs/krew-index/master/plugins/kubeintellect.yaml"
+          status="$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --max-time 30 "$url")" || status="${status:-000}"
+          case "$status" in
+            200) echo "listed=true" >> "$GITHUB_OUTPUT" ;;
+            404)
+              echo "listed=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::kubeintellect is not in krew-index yet. The first submission is made by a person (#224); nothing was submitted."
+              ;;
+            *)
+              echo "::error::Could not tell whether the plugin is listed (HTTP ${status} from ${url}). Re-run this workflow."
+              exit 1
+              ;;
+          esac
+
       - uses: rajatjindal/krew-release-bot@c970b8a8f6dbc2f2285a26e3ae160903b87002c3 # v0.0.51
+        if: steps.listed.outputs.listed == 'true'
         with:
           krew_template_file: .krew.yaml
+          krew_plugin_release_tag: ${{ steps.release.outputs.tag }}
