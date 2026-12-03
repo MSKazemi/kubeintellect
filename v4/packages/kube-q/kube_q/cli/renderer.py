@@ -14,6 +14,7 @@ from rich.spinner import Spinner
 from rich.text import Text
 
 from kube_q.cli.theme import PLAN_ICONS, get_theme
+from kube_q.invocation import command_name
 
 
 def error_timestamp() -> str:
@@ -94,6 +95,10 @@ def _print_logo(connected: bool = True) -> None:
     print()
 
 
+# kq is only a client. Printed wherever it gives up on reaching a server.
+NEW_SERVER_HINT = "No server yet? Run: pip install kubeintellect && kubeintellect init"
+
+
 def _print_not_connected_panel(url: str, reason: str) -> None:
     """Show an actionable panel when the backend is unreachable."""
     ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -102,12 +107,13 @@ def _print_not_connected_panel(url: str, reason: str) -> None:
         f"[dim]  Time:   {ts}[/dim]\n"
         f"[dim]  Reason: {reason}[/dim]\n\n"
         "[bold]To configure the backend URL:[/bold]\n"
-        "  [yellow]kq --url https://api.kubeintellect.com[/yellow]"
+        f"  [yellow]{command_name()} --url http://HOST:8000[/yellow]"
         "          One-time launch flag\n"
-        "  [yellow]export KUBE_Q_URL=https://api.kubeintellect.com[/yellow]"
+        "  [yellow]export KUBE_Q_URL=http://HOST:8000[/yellow]"
         "   Current shell session\n"
-        "  [yellow]/config set url=https://api.kubeintellect.com[/yellow]"
+        "  [yellow]/config set url=http://HOST:8000[/yellow]"
         "   Persist permanently  [dim](takes effect immediately)[/dim]\n\n"
+        f"[dim]{NEW_SERVER_HINT}[/dim]\n\n"
         "[dim]These commands work offline: "
         "/help  /sessions  /save  /state  /tokens  /search  /branch[/dim]",
         title="[red]Backend not reachable[/red]",

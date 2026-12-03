@@ -425,11 +425,11 @@ Then `kq <TAB>` lists the commands, `kq fi<TAB>` → `findings`, and
 
 | Setting | Env var | Default |
 |---|---|---|
-| Server URL | `KUBE_Q_URL` | `https://api.kubeintellect.com` |
+| Server URL | `KUBE_Q_URL` | `http://localhost:8000` |
 | API key (Bearer token) | `KUBE_Q_API_KEY` | — |
 
-With no configuration, `kq` targets the hosted API (`https://api.kubeintellect.com`).
-For a local server, `kubeintellect init` writes `KUBE_Q_URL=http://localhost:8000`
+With no configuration, `kq` targets a server on your own machine
+(`http://localhost:8000`). For a local server, `kubeintellect init` writes `KUBE_Q_URL=http://localhost:8000`
 and your key into `~/.kube-q/.env`. To connect manually:
 
 ```bash
@@ -462,7 +462,7 @@ This is the primary way to persist your server URL and API key.
 | Command | Purpose |
 |---|---|
 | `kq config show` | Print effective config with each value's **source** (env var, `.env`, profile, or built-in default). |
-| `kq config set KEY=VALUE` | Persist a value to `~/.kube-q/.env` (creates the file). E.g. `kq config set url=https://api.kubeintellect.com`. |
+| `kq config set KEY=VALUE` | Persist a value to `~/.kube-q/.env` (creates the file). E.g. `kq config set url=https://kubeintellect.example.com`. |
 | `kq config reset KEY` | Remove one key from `~/.kube-q/.env`. |
 | `kq config reset` | Wipe `~/.kube-q/.env` entirely (asks for confirmation). |
 | `kq config profile list` | List profiles in `~/.kube-q/profiles/`. |

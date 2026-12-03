@@ -19,6 +19,7 @@ from rich.markdown import Markdown
 
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client
+from kube_q.invocation import as_invoked
 
 
 def _verdict_exit(body: dict, console: Console) -> int:
@@ -55,7 +56,7 @@ def _verdict_exit(body: dict, console: Console) -> int:
 
 def run(argv: list[str]) -> int:
     if not argv or argv[0] in ("-h", "--help"):
-        print(__doc__)
+        print(as_invoked(__doc__ or ""))
         return 0 if argv else 2
     episode_id = argv[0]
 

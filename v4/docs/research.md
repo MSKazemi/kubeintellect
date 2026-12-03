@@ -2,7 +2,7 @@
 description: >-
   Everything published about KubeIntellect in one place — the peer-reviewed
   Journal of Grid Computing paper, the newer "Autonomous Operator" preprint, and
-  the project links (website, live demo, GitHub, docs) — plus how the
+  the project links (website, demo, GitHub, docs) — plus how the
   architecture, performance, and cost have advanced across generations.
 ---
 
@@ -23,7 +23,7 @@ This page is the single home for everything published about KubeIntellect.
 | | |
 |---|---|
 | :material-web: **Website** | <https://kubeintellect.com> |
-| :material-play-circle: **Live demo** | <https://kubeintellect.com/demo> |
+| :material-play-circle: **Recorded demo** | <https://kubeintellect.com/demo> |
 | :material-github: **Source (GitHub)** | <https://github.com/MSKazemi/kubeintellect> |
 | :material-book-open-variant: **Documentation** | <https://mskazemi.github.io/kubeintellect/> |
 | :material-language-python: **PyPI** | [`kubeintellect`](https://pypi.org/project/kubeintellect/) · [`kube-q`](https://pypi.org/project/kube-q/) |

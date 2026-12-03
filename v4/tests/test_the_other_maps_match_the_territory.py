@@ -7,8 +7,8 @@ of every other map in the repo and found **none** — the first dry result since
     docs/cli-reference.md      every documented flag is accepted (3 apparent misses were mine:
                                `kubeintellect` is a second binary, and one `--limit` sat inside a
                                shell-completion *example*)
-    KUBE_Q_URL default         code and all 8 doc mentions agree on https://api.kubeintellect.com,
-                               and both that host and the apex resolve
+    KUBE_Q_URL default         code and docs agreed (the default itself changed in #320, and is
+                               pinned by test_the_quickstart_can_actually_be_followed.py)
     docs/configuration.md      95 documented env-var rows vs 157 Settings fields — every row is
                                either a real field or a labelled non-server var
     v4/CLAUDE.md               13 module paths, 10 package dirs, 20 setting names — all real

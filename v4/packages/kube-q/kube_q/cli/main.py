@@ -5,7 +5,7 @@ kube-q — interactive terminal interface for the kube-q API.
 Usage:
   kq                          # interactive REPL
   kq --query "get all pods"   # single query and exit
-  kq --url https://api.kubeintellect.com   # custom API URL
+  kq --url https://kubeintellect.example.com   # your server (default: http://localhost:8000)
   kq --backend openai         # talk directly to OpenAI (bypass kube-q server)
   kq --backend azure          # talk directly to Azure OpenAI
   kq --profile prod           # load ~/.kube-q/profiles/prod.env on top of defaults
@@ -55,7 +55,7 @@ Environment variables:
   KUBE_Q_PLUGIN_DIR=~/.kube-q/plugins   # override plugin directory
 
 Config (~/.kube-q/.env or ./.env):
-  KUBE_Q_URL=https://api.kubeintellect.com
+  KUBE_Q_URL=http://localhost:8000
   KUBE_Q_API_KEY=                  # required only when server auth is enabled
   KUBE_Q_MODEL=kubeintellect-v2
   KUBE_Q_TIMEOUT=120
@@ -140,9 +140,10 @@ from kube_q.cli.repl import ReplConfig, run_repl
 from kube_q.cli.store import list_sessions as _list_sessions
 from kube_q.cli.store import search_sessions as _search_sessions
 from kube_q.core.backends import BackendSpec, resolve_backend
-from kube_q.core.config import load_config, setup_logging
+from kube_q.core.config import DEFAULT_URL, load_config, setup_logging
 from kube_q.core.session import load_or_create_user_id as _load_or_create_user_id
 from kube_q.core.transport import set_debug
+from kube_q.invocation import as_invoked, command_name
 from kube_q.transport import non_stream_query, stream_query
 
 try:
@@ -218,13 +219,15 @@ def run_single_query(
 
 def _print_commands() -> None:
     """Print the ``kq <command>`` listing (for ``kq help`` / ``kq commands``)."""
-    console.print("[bold]kube-q commands[/bold]  —  run [cyan]kq <command> -h[/cyan] for details\n")
+    console.print(as_invoked(
+        "[bold]kube-q commands[/bold]  —  run [cyan]kq <command> -h[/cyan] for details\n"
+    ))
     for name, desc in _subcommands.describe():
         console.print(f"  [cyan]{name:<11}[/cyan] {desc}")
-    console.print(
+    console.print(as_invoked(
         "\nRun [cyan]kq[/cyan] with no command for the interactive REPL, "
         "or [cyan]kq -q \"...\"[/cyan] for a one-shot query."
-    )
+    ))
 
 
 def _unknown_command(name: str) -> None:
@@ -235,8 +238,8 @@ def _unknown_command(name: str) -> None:
         hint = matches[0] if len(matches) == 1 else ", ".join(matches)
         console.print(f"Did you mean: [cyan]{hint}[/cyan]?")
     console.print(
-        "Run [cyan]kq help[/cyan] for the command list, or "
-        f'[cyan]kq -q "{name}"[/cyan] to ask a question.'
+        f"Run [cyan]{command_name()} help[/cyan] for the command list, or "
+        f'[cyan]{command_name()} -q "{name}"[/cyan] to ask a question.'
     )
 
 
@@ -269,8 +272,8 @@ def main() -> None:
     cfg = load_config()
 
     parser = argparse.ArgumentParser(
-        prog="kq",
-        description=(
+        prog=command_name(),
+        description=as_invoked(
             "kube-q — chat with your Kubernetes cluster.\n\n"
             "Commands (run `kq <command> -h` for details):\n"
             f"{_subcommands.help_block()}\n\n"
@@ -278,7 +281,7 @@ def main() -> None:
             "apply to the REPL and to `-q` one-shot queries."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=__doc__,
+        epilog=as_invoked(__doc__ or ""),
     )
     parser.add_argument(
         "--version",
@@ -290,7 +293,7 @@ def main() -> None:
         default=cfg.url,
         help=(
             "kube-q API base URL "
-            "(env: KUBE_Q_URL, config: url, default: https://api.kubeintellect.com)"
+            f"(env: KUBE_Q_URL, config: url, default: {DEFAULT_URL})"
         ),
     )
     parser.add_argument(
@@ -465,7 +468,8 @@ def main() -> None:
         metavar="NAME",
         help=(
             "Load ~/.kube-q/profiles/<NAME>.env on top of the normal config "
-            "(env: KUBE_Q_PROFILE). Use 'kq config profile list' to see available profiles."
+            f"(env: KUBE_Q_PROFILE). Use '{command_name()} config profile list' "
+            "to see available profiles."
         ),
     )
     parser.add_argument(

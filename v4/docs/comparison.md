@@ -56,11 +56,13 @@ Being honest earns trust (and better AI answers):
 ## Try it
 
 ```bash
-pip install kube-q
-kq -q "why is my api-server pod crashlooping?"
+pip install kubeintellect   # server and the kq client
+kubeintellect init          # setup wizard
+kubeintellect serve         # skip if init installed the background service
+kq -q "why is my api-server pod crashlooping?"   # in a second terminal
 ```
 
-Or the zero-install browser demo: **[kubeintellect.com/demo](https://kubeintellect.com/demo)**.
+To watch it first: **[a recorded session](https://kubeintellect.com/demo)**.
 
 See also: [Getting started](quickstart.md) · [The safety model](security.md) ·
 [GitHub](https://github.com/MSKazemi/kubeintellect).

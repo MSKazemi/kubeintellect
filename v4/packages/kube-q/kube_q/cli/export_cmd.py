@@ -28,6 +28,7 @@ from rich.console import Console
 
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client
+from kube_q.invocation import as_invoked, command_name
 
 _FORMATS = ("json", "yaml")
 
@@ -74,12 +75,12 @@ def _serialize(report: dict, fmt: str) -> str:
 
 def run(argv: list[str]) -> int:
     if not argv or argv[0] in ("-h", "--help"):
-        print(__doc__)
+        print(as_invoked(__doc__ or ""))
         return 0 if argv else 2
 
     parsed = _parse(argv)
     if parsed is None:
-        print(__doc__)
+        print(as_invoked(__doc__ or ""))
         return 2
     episode_id, fmt, output = parsed
 
@@ -114,7 +115,8 @@ def run(argv: list[str]) -> int:
     if not report.get("timeline"):
         err.print(
             f"[yellow]No recorded events for episode[/yellow] '{episode_id}' — nothing exported.\n"
-            "Check the id with [bold]kq findings[/bold], or confirm the flight recorder is enabled."
+            f"Check the id with [bold]{command_name()} findings[/bold], "
+            "or confirm the flight recorder is enabled."
         )
         return 4
 

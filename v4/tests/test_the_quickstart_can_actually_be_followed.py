@@ -1,8 +1,6 @@
 """Gate: the quickstart describes commands that exist, and no key page that does not.
 
-Walked end to end on 2026-08-28. Three of its claims held — `pip install kube-q`,
-Python 3.12+, and `kq` defaulting to `https://api.kubeintellect.com` (which answers
-`/v1/healthz` 200). Two did not, and both are pinned here:
+Walked end to end on 2026-08-28. Two of its claims did not hold, and both are pinned here:
 
 * **Step 1 sent the reader to a page that issues no key.** `kubeintellect.com/demo`
   is the browser terminal — "No sign-up required", no email field, no key. The
@@ -70,7 +68,7 @@ class TestTheCliTableNamesEveryCommand:
 
 
 class TestNoDocSendsTheReaderForAKeyThatIsNotIssued:
-    """`kubeintellect.com/demo` is the browser terminal, not a key dispenser.
+    """`kubeintellect.com/demo` is a demo page, not a key dispenser.
 
     Measured 2026-08-28: the page carries no email field, `POST /v1/auth/demo-keys`
     is not in the deployed API, and the hosted demo answers an unauthenticated
@@ -115,70 +113,67 @@ class TestNoDocSendsTheReaderForAKeyThatIsNotIssued:
         )
 
 
-class TestTheFastestPathCarriesACredentialThatWorks:
-    """The half the first version of this file missed.
+class TestNoDocSendsTheReaderToTheRetiredServer:
+    """The hosted API and its shared read-only key are retired (#320).
 
-    Every assertion above pins the *absence* of a wrong instruction. All seven were
-    green while the quickstart told the reader that the hosted demo "needs no key" —
-    which is false, and which is worse than the flow it replaced, because the working
-    key was already published in the README and the rewrite removed it.
-
-    Measured against the deployment on 2026-08-29:
-
-    * `POST /v1/chat/completions` with **no** credentials → **401**
-      `{"detail":"Authorization: Bearer <api_key> required"}`.
-    * The earlier probe that read as "auth is open" sent `{}` and got a **422**. That
-      is FastAPI validating the body *before* the auth dependency runs — a schema
-      rejection, never an authorization result. A 422 on a malformed body says nothing
-      about whether the endpoint is authenticated.
-    * With `Authorization: Bearer ki-ro-dev` the same request answers in ~2.5 s.
-
-    So the pin has to be positive: the fastest path must hand the reader a credential,
-    and it must be the one the README publishes. A doc that names no key cannot work,
-    and two docs naming different keys means at least one of them does not.
+    Until 2026-12 the fastest path was `pip install kube-q` plus the public `ki-ro-dev`
+    key against the project's hosted server. That server was switched off: KubeIntellect
+    is now self-hosted only. A page that still names it sends the reader to a DNS error.
     """
 
-    _DEMO_KEY = "ki-ro-dev"
-    _README = _REPO_ROOT / "README.md"
+    _RETIRED = ("api.kubeintellect.com", "ki-ro-dev")
+    _LOCAL = "http://localhost:8000"
 
-    def test_the_readme_still_publishes_the_shared_demo_key(self):
-        text = self._README.read_text(encoding="utf-8")
-        assert self._DEMO_KEY in text, (
-            "the README is where the shared read-only demo key is published; if it "
-            "moved or was rotated, every doc naming it has to move with it"
-        )
+    @staticmethod
+    def _user_facing_files() -> list[Path]:
+        kube_q = _REPO_ROOT / "v4" / "packages" / "kube-q"
+        named = [
+            _REPO_ROOT / "README.md",
+            _REPO_ROOT / "SUPPORT.md",
+            _REPO_ROOT / "llms.txt",
+            _REPO_ROOT / "v4" / "README.md",
+            _REPO_ROOT / "v4" / ".env.example",
+            kube_q / "README.md",
+            kube_q / ".env.example",
+        ]
+        pages = named + sorted(_DOCS.rglob("*.md")) + sorted((kube_q / "docs").rglob("*.md"))
+        # The upgrade guide has to name the old default: that is what it tells you changed.
+        return [page for page in pages if page != _DOCS / "upgrade.md"]
 
-    def test_the_quickstart_fastest_path_names_that_key(self):
+    def test_there_are_files_to_scan(self):
+        files = self._user_facing_files()
+        assert len(files) > 20
+        assert all(path.is_file() for path in files)
+
+    def test_no_page_names_the_retired_server_or_its_key(self):
+        offenders = [
+            f"{path.relative_to(_REPO_ROOT)}:{number}"
+            for path in self._user_facing_files()
+            for number, line in enumerate(
+                path.read_text(encoding="utf-8").splitlines(), start=1
+            )
+            if any(name in line for name in self._RETIRED)
+        ]
+        assert not offenders, f"still pointing readers at the retired server: {offenders}"
+
+    def test_every_documented_url_default_is_the_local_server(self):
+        kube_q = _REPO_ROOT / "v4" / "packages" / "kube-q"
+        pages = [
+            _DOCS / "cli-reference.md",
+            _DOCS / "configuration.md",
+            kube_q / "README.md",
+            kube_q / "docs" / "cli-reference.md",
+        ]
+        for page in pages:
+            rows = [
+                line for line in page.read_text(encoding="utf-8").splitlines()
+                if line.startswith("|") and ("`KUBE_Q_URL`" in line or "`--url URL`" in line)
+            ]
+            assert rows, f"{page.name} has no default row for the server URL"
+            assert any(self._LOCAL in row for row in rows), f"{page.name}: {rows}"
+
+    def test_the_quickstart_fastest_path_starts_a_server(self):
         text = _QUICKSTART.read_text(encoding="utf-8")
         start = text.index("## Fastest path")
         section = text[start : text.index("\n---", start)]
-        assert self._DEMO_KEY in section, (
-            "the fastest path must hand the reader a working credential — the hosted "
-            "demo answers 401 without one, and issues none on request"
-        )
-
-    def test_the_no_cluster_walkthrough_names_that_key(self):
-        page = _DOCS / "install" / "no-cluster.md"
-        assert self._DEMO_KEY in page.read_text(encoding="utf-8")
-
-    def test_no_doc_claims_the_hosted_demo_needs_no_key(self):
-        """The exact false claim shipped in 82f29fe, so it cannot come back."""
-        offenders: list[str] = []
-        patterns = (
-            "needs no key",
-            "no key to fetch",
-            "issues no api key",
-            "nothing to paste",
-            "the demo is open",
-        )
-        for path in sorted(_DOCS.rglob("*.md")) + [self._README]:
-            for number, line in enumerate(
-                path.read_text(encoding="utf-8").splitlines(), start=1
-            ):
-                low = line.lower()
-                if any(p in low for p in patterns):
-                    offenders.append(f"{path.relative_to(_REPO_ROOT)}:{number}")
-        assert not offenders, (
-            "a doc claims the hosted demo is keyless; it answers 401 without a "
-            f"Bearer key: {offenders}"
-        )
+        assert "kubeintellect init" in section

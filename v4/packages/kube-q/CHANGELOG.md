@@ -4,6 +4,17 @@ All notable changes to kube-q will be documented here.
 
 ## [Unreleased]
 
+### Changed — help names `kubectl kubeintellect` when run as a kubectl plugin (#319)
+- started through an executable named `kubectl-<plugin>`, as krew installs it, usage lines and
+  hints say `kubectl <plugin>`. A plain `kq` run prints exactly what it did before.
+- `completion` still emits scripts for the `kq` command.
+
+### Changed — the default server is `http://localhost:8000` (#320)
+- it was `https://api.kubeintellect.com`, a hosted server that is retired, so `kq` with no
+  configuration failed with a DNS error. Set `KUBE_Q_URL`, `url` or `--url` to use another host.
+- this also changes the default of `KubeQClient` and `AsyncKubeQClient` in the SDK.
+- when nothing answers on the default, `kq` says how to point it at a server or start one.
+
 ### Fixed — `kq replay` printed `✓ chain intact` for a chain the server could not check
 - the server's `replay_meta` frame now carries `chain_verified` beside `chain_valid`. When it is
   `false` the server could not read the episode's chain anchor, so `chain_valid` means only

@@ -13,11 +13,16 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from urllib.parse import urlparse
 
+from kube_q.invocation import command_name
+
 # ── Paths ─────────────────────────────────────────────────────────────────────
 
 CONFIG_DIR = Path.home() / ".kube-q"
 LOG_FILE   = CONFIG_DIR / "kube-q.log"
 
+
+# KubeIntellect is self-hosted: this is where `kubeintellect serve` listens.
+DEFAULT_URL = "http://localhost:8000"
 
 # ── Config dataclass ──────────────────────────────────────────────────────────
 
@@ -25,7 +30,7 @@ LOG_FILE   = CONFIG_DIR / "kube-q.log"
 class Config:
     """All runtime configuration. CLI args override env vars which override defaults."""
     # Connection
-    url:                    str        = "https://api.kubeintellect.com"
+    url:                    str        = DEFAULT_URL
     api_key:                str | None = None
 
     # Timeouts (seconds)
@@ -213,7 +218,7 @@ def validate_config(cfg: Config) -> list[str]:
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         errors.append(
             f"Invalid URL: {cfg.url!r} — must start with http:// or https:// and include a host.\n"
-            f"  Example: KUBE_Q_URL=https://api.kubeintellect.com\n"
+            f"  Example: KUBE_Q_URL={DEFAULT_URL}\n"
             f"{_hint('url')}"
         )
 
@@ -374,7 +379,7 @@ def load_config(strict: bool = True) -> Config:
                 print(f"\n  • {err}", file=sys.stderr)
             print(
                 "\n  Edit ~/.kube-q/.env or ./.env, "
-                "then retry.  See `kq config show` for current values.",
+                f"then retry.  See `{command_name()} config show` for current values.",
                 file=sys.stderr,
             )
             sys.exit(2)

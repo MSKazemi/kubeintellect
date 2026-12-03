@@ -19,7 +19,7 @@ body:
       label: What are you trying to do?
       description: The goal, not just the error. Knowing what you were aiming for often changes the answer.
       placeholder: |
-        I'm trying to get kq to talk to my own cluster instead of the hosted demo API…
+        I'm trying to get kq to talk to my own cluster on another host…
     validations:
       required: true
 
@@ -56,7 +56,7 @@ body:
         - snap install kubeintellect
         - Helm chart
         - From source / git clone
-        - The hosted browser demo
+        - The Hugging Face Space
         - Not installed yet — asking before I try
     validations:
       required: false

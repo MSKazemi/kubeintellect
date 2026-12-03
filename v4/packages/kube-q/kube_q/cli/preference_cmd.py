@@ -23,6 +23,7 @@ from rich.table import Table
 
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client
+from kube_q.invocation import as_invoked
 
 
 def _peek_user(argv: list[str]) -> tuple[list[str], str]:
@@ -45,7 +46,7 @@ def _peek_user(argv: list[str]) -> tuple[list[str], str]:
 
 def run(argv: list[str]) -> int:
     if not argv or argv[0] in ("-h", "--help"):
-        print(__doc__)
+        print(as_invoked(__doc__ or ""))
         return 0 if argv else 2
 
     argv, user = _peek_user(argv)
@@ -63,7 +64,7 @@ def run(argv: list[str]) -> int:
                 return _print_list(console, r.json())
             if sub == "set":
                 if len(rest) < 2:
-                    print(__doc__)
+                    print(as_invoked(__doc__ or ""))
                     return 2
                 key, value = rest[0], " ".join(rest[1:])
                 r = client.put(base, headers=headers,
@@ -73,7 +74,7 @@ def run(argv: list[str]) -> int:
                 return 0
             if sub == "forget":
                 if len(rest) != 1:
-                    print(__doc__)
+                    print(as_invoked(__doc__ or ""))
                     return 2
                 r = client.delete(f"{base}/{rest[0]}", headers=headers, params={"user": user})
                 r.raise_for_status()
@@ -83,7 +84,7 @@ def run(argv: list[str]) -> int:
         console.print(f"[red]preference command failed:[/red] {explain(exc)}")
         return 1
 
-    print(__doc__)
+    print(as_invoked(__doc__ or ""))
     return 2
 
 
