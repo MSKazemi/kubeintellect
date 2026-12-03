@@ -11,6 +11,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — the default graph recorded no tool calls and no approval gates
+
+- `kubeintellect_tool_calls_total`, `kubeintellect_tool_duration_seconds` and
+  `kubeintellect_hitl_interrupts_total` were recorded only by the Cortex graph. On the default
+  ReAct graph, `/metrics` showed no tool running and the approval gate never firing. Both graphs
+  now record them. `outcome="ok"` means the tool returned, not that its command succeeded.
+- A call to a tool that does not exist is counted under `tool="<unknown>"`. The requested name is
+  written by the model, so as a label it was unbounded.
+
 ### Fixed — `config.watchtowerEnabled=false` did not switch the watchtower off
 
 - The Helm chart rendered `WATCHTOWER_ENABLED: "true"` whatever the value said, so automatic
