@@ -38,6 +38,10 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+#: The `tool` label for a call naming no registered tool. The requested name is never used:
+#: the model wrote it.
+UNKNOWN_TOOL = "<unknown>"
+
 # Typed `Any` rather than `Counter | None`: these are either a prometheus collector or None
 # depending on whether the optional backend imported, and every use is already guarded by
 # `_ENABLED` — a guard mypy cannot follow across function boundaries. Spelling them `| None`

@@ -26,6 +26,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Its viewers share it, so it has its own rate limit: `RATE_LIMIT_DASHBOARD_PER_MIN` (600) and
   `RATE_LIMIT_DASHBOARD_BURST` (120). Other keys are unchanged.
 
+### Fixed — the default graph recorded no tool calls and no approval gates
+
+- `kubeintellect_tool_calls_total`, `kubeintellect_tool_duration_seconds` and
+  `kubeintellect_hitl_interrupts_total` were recorded only by the Cortex graph. On the default
+  ReAct graph, `/metrics` showed no tool running and the approval gate never firing. Both graphs
+  now record them. `outcome="ok"` means the tool returned, not that its command succeeded.
+- A call to a tool that does not exist is counted under `tool="<unknown>"`. The requested name is
+  written by the model, so as a label it was unbounded.
+
+### Fixed — `config.watchtowerEnabled=false` did not switch the watchtower off
+
+- The Helm chart rendered `WATCHTOWER_ENABLED: "true"` whatever the value said, so automatic
+  investigations kept running. **If you set it to `false` earlier, the watchtower was on; after
+  upgrading it is off.** Detections and the digest are unaffected.
+
 ## [2.8.0] - 2026-12-03
 
 `kube-q` 1.7.0 and `ki-protocol` 1.2.0 are unchanged. Upgrading a Helm release that has no
