@@ -158,7 +158,12 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
-## Unreleased: `kq` defaults to your own server
+## Upgrading to 2.7.2 (from 2.7.1)
+
+These changes are in `CHANGELOG.md` under **[2.7.2]**. The server's behaviour, settings and
+database are unchanged. `kubeintellect` 2.7.2 requires `kube-q` 1.7.0.
+
+### `kq` defaults to your own server
 
 `kq` and the `KubeQClient` SDK now default to `http://localhost:8000`. The previous
 default, `https://api.kubeintellect.com`, was the project's hosted server and is retired.
@@ -168,6 +173,11 @@ If you already set `KUBE_Q_URL`, `url` or `--url`, there is nothing to do. Other
 ```bash
 kq config set url=http://HOST:8000
 ```
+
+### Release archives contain `LICENSE`
+
+Each `kq_<os>_<arch>.tar.gz` now holds `LICENSE` beside the `kq` binary. A script that unpacks an
+archive straight into a `bin` directory should extract `kq` only: `tar -xzf kq_linux_amd64.tar.gz kq`.
 
 ---
 
