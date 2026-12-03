@@ -408,7 +408,7 @@ as for the home cluster.
 
 ## Authentication (RBAC)
 
-Auth is optional. If no keys are set in any of the four lists *and* no
+Auth is optional. If no keys are set in any of the five lists *and* no
 `DEMO_KEY_HMAC_SECRET` is configured, all requests are accepted (open access).
 
 | Variable | Default | Description |
@@ -417,6 +417,7 @@ Auth is optional. If no keys are set in any of the four lists *and* no
 | `KUBEINTELLECT_ADMIN_KEYS` | `""` | High + medium risk ops, always HITL-gated; infra-namespace writes blocked |
 | `KUBEINTELLECT_OPERATOR_KEYS` | `""` | Medium-risk ops only (`patch`, `apply`, `scale`, `exec`, `create`, `run`); high-risk verbs (`delete`, `drain`, `replace`, `taint`) blocked |
 | `KUBEINTELLECT_READONLY_KEYS` | `""` | Read-only; all writes rejected before reaching the agent |
+| `KUBEINTELLECT_DASHBOARD_KEYS` | `""` | For a dashboard to hold: `GET` on `/v1/findings`, `/v1/digest`, `/v1/v5/status` and `/v1/auth/whoami` only. Everything else is `403`, including chat. A key listed here keeps this limit even if it is also listed under a role |
 
 Generate a key: `openssl rand -hex 20`
 
@@ -627,6 +628,8 @@ and the Anthropic model provider.
 | `RATE_LIMIT_ENABLED` | `true` | **API rate limiting.** Per-caller token bucket on every route, keyed by a SHA-256 of the bearer token (the key itself is never stored or logged); the caller's **address** is used whenever a request carries no bearer token — a property of the request, not of the auth configuration. On by default — a limiter that ships off is not a limiter. |
 | `RATE_LIMIT_PER_MIN` | `120` | Sustained requests per minute per caller. Far above any interactive `kq` use; lower it for a shared or public deployment. |
 | `RATE_LIMIT_BURST` | `30` | Bucket capacity — how much idle allowance a caller may accrue and spend at once. |
+| `RATE_LIMIT_DASHBOARD_PER_MIN` | `600` | Sustained requests per minute for a [dashboard key](security.md#dashboard-keys). Everyone viewing a dashboard shares its key, and one load is one request per panel. |
+| `RATE_LIMIT_DASHBOARD_BURST` | `120` | Bucket capacity for a dashboard key. |
 | `RATE_LIMIT_MAX_TRACKED` | `10000` | Cap on tracked callers. The limiter runs before route authentication, so arbitrary bearer tokens can create buckets; least-recently-seen is evicted. |
 | `RATE_LIMIT_TRUSTED_PROXY_HOPS` | `0` | How many proxies sit in front of the server. `0` ignores `X-Forwarded-For` entirely. **Set this to `1` if you run the bundled Ingress and any caller reaches you without a bearer token** — see the note below. |
 

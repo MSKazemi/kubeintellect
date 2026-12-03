@@ -866,7 +866,8 @@ curl "$KUBE_Q_URL/v1/findings?limit=100"
 "predictive": "active", "predictive_detectors": M, "predictive_error": null,
 "streams": [...], "findings": [...]}` — each finding carries its playbook,
 namespace, object, one-line evidence, and timestamps. `sensorium` is `active`
-only while a watch stream is connected; in any other state an empty `findings`
+only while a watch stream is connected, and `gaps` lists anything that was still not being
+watched; in any other state an empty `findings`
 list means *nothing was watched*, not *nothing happened*. `predictive` is the
 independent claim for the anticipatory detectors, which read Prometheus rather
 than the watch stream: `blind` means the last trend sweep could not query it, so

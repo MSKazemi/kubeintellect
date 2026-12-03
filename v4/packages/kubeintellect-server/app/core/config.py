@@ -492,6 +492,10 @@ class Settings(BaseSettings):
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_PER_MIN: int = 120         # sustained requests per minute, per caller
     RATE_LIMIT_BURST: int = 30            # bucket capacity — how much idle allowance accrues
+    # A dashboard key is shared by everyone viewing the dashboard and each load of the overview
+    # is one request per panel, so it has its own bucket size. It can only read four endpoints.
+    RATE_LIMIT_DASHBOARD_PER_MIN: int = 600
+    RATE_LIMIT_DASHBOARD_BURST: int = 120
     RATE_LIMIT_MAX_TRACKED: int = 10000   # bucket-table cap; least-recently-seen is evicted
     # How many proxies sit in front of this server. 0 (the default) means `X-Forwarded-For` is
     # ignored entirely, which is the only safe default: the header is written by the client and
@@ -744,6 +748,9 @@ class Settings(BaseSettings):
     KUBEINTELLECT_ADMIN_KEYS: str = Field(default="")
     KUBEINTELLECT_OPERATOR_KEYS: str = Field(default="")
     KUBEINTELLECT_READONLY_KEYS: str = Field(default="")
+    # Keys for a dashboard to hold: GET on the few paths in `api.v1.auth.DASHBOARD_PATHS` and
+    # nothing else. Narrower than readonly, which may still run a chat turn.
+    KUBEINTELLECT_DASHBOARD_KEYS: str = Field(default="")
 
     # AUTH_BACKEND controls how readonly (demo) keys are validated:
     #   static — keys are checked against KUBEINTELLECT_READONLY_KEYS (default)
@@ -802,8 +809,15 @@ class Settings(BaseSettings):
         return {k.strip() for k in self.KUBEINTELLECT_READONLY_KEYS.split(",") if k.strip()}
 
     @property
+    def dashboard_keys(self) -> set[str]:
+        return {k.strip() for k in self.KUBEINTELLECT_DASHBOARD_KEYS.split(",") if k.strip()}
+
+    @property
     def auth_enabled(self) -> bool:
-        return bool(self.superadmin_keys or self.admin_keys or self.operator_keys or self.readonly_keys or self.DEMO_KEY_HMAC_SECRET)
+        return bool(
+            self.superadmin_keys or self.admin_keys or self.operator_keys or self.readonly_keys
+            or self.dashboard_keys or self.DEMO_KEY_HMAC_SECRET
+        )
 
     @model_validator(mode="after")
     def _validate_provider(self) -> Settings:

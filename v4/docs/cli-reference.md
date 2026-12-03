@@ -565,7 +565,13 @@ all is not accused of shedding; absent is not zero.
 
 Between them, `sensorium`, `predictive` and `queue.shed_total` are three independent ways
 to be blind while looking connected, and the green *No findings* line is reachable only
-when all three are clear.
+when all three are clear. A connected sensorium can also have some watch streams down (pods
+watched, events refused, say); the command then prints **Part of the cluster is not being
+watched**, names those streams, and does not print the green line.
+
+It also prints every gap the server lists in `gaps`, including ones the other fields do
+not show, such as `SENSORIUM_WATCH_NAMESPACES` limiting what is watched. With any gap,
+the green line is not printed.
 
 The last two are why the old single line had to go: it said *"Sensorium is disabled
 on this server"*, which for a crashed sensorium is false — it was never disabled —

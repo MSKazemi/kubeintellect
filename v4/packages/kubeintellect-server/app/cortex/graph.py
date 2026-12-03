@@ -347,7 +347,7 @@ async def gather_tools(state: CortexState, config: RunnableConfig) -> dict:
         tool = _TOOLS_BY_NAME.get(name)
         if tool is None:
             failures.append(f"{name or '<unnamed>'}: unknown tool")
-            metrics.record_tool_call(name, "unknown_tool")
+            metrics.record_tool_call(metrics.UNKNOWN_TOOL, "unknown_tool")
             return ToolMessage(tool_call_id=tc.get("id", ""), name=name,
                                content=f"Unknown tool: {name}")
         started = time.perf_counter()

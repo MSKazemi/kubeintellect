@@ -18,6 +18,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   with the gathering model's own closing reply. The request now ends with a short user turn,
   which is not stored in the conversation. Every provider receives it.
 
+### Fixed — a partly connected sensorium no longer reads as complete
+
+- With one watch stream connected and another down, the sensorium reported `active`, `kq findings`
+  could print a green *No findings* and the digest could call the period quiet. Both now name the
+  streams that are down. `/v1/findings` gains `gaps` and `gap_count`, and `kq findings` prints
+  them: with any gap, such as a namespace scope, it no longer prints the green line.
+
+### Added — a key for dashboards
+
+- `KUBEINTELLECT_DASHBOARD_KEYS` (Helm: `secrets.dashboardApiKeys`), empty by default. Such a key
+  can only `GET` `/v1/findings`, `/v1/digest`, `/v1/v5/status` and `/v1/auth/whoami`. A tool that
+  stores a key for its viewers should hold this one: a `readonly` key can still start a chat turn.
+- Its viewers share it, so it has its own rate limit: `RATE_LIMIT_DASHBOARD_PER_MIN` (600) and
+  `RATE_LIMIT_DASHBOARD_BURST` (120). Other keys are unchanged.
+
+### Fixed — the default graph recorded no tool calls and no approval gates
+
+- `kubeintellect_tool_calls_total`, `kubeintellect_tool_duration_seconds` and
+  `kubeintellect_hitl_interrupts_total` were recorded only by the Cortex graph. On the default
+  ReAct graph, `/metrics` showed no tool running and the approval gate never firing. Both graphs
+  now record them. `outcome="ok"` means the tool returned, not that its command succeeded.
+- A call to a tool that does not exist is counted under `tool="<unknown>"`. The requested name is
+  written by the model, so as a label it was unbounded.
+
 ### Fixed — `config.watchtowerEnabled=false` did not switch the watchtower off
 
 - The Helm chart rendered `WATCHTOWER_ENABLED: "true"` whatever the value said, so automatic

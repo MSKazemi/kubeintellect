@@ -55,8 +55,8 @@ _Issue = namedtuple("_Issue", ["field", "level", "message", "fix"])
 _MASK_KEYS = frozenset({
     "OPENAI_API_KEY", "AZURE_OPENAI_API_KEY", "POSTGRES_PASSWORD",
     "KUBEINTELLECT_ADMIN_KEYS", "KUBEINTELLECT_OPERATOR_KEYS",
-    "KUBEINTELLECT_READONLY_KEYS", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY",
-    "DATABASE_URL",
+    "KUBEINTELLECT_READONLY_KEYS", "KUBEINTELLECT_DASHBOARD_KEYS",
+    "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "DATABASE_URL",
 })
 
 
@@ -200,6 +200,7 @@ def _print_config_summary(cfg: dict) -> None:
             "KUBEINTELLECT_ADMIN_KEYS",
             "KUBEINTELLECT_OPERATOR_KEYS",
             "KUBEINTELLECT_READONLY_KEYS",
+            "KUBEINTELLECT_DASHBOARD_KEYS",
         ]),
         ("Observability", [
             "PROMETHEUS_URL", "LOKI_URL",
@@ -1100,6 +1101,8 @@ def cmd_init(_args: argparse.Namespace) -> None:
 {_line("KUBEINTELLECT_OPERATOR_KEYS", "ki-op-...")}
 # Read-only — queries and describe only, no changes
 {_line("KUBEINTELLECT_READONLY_KEYS", "ki-ro-...")}
+# For a dashboard — can only read findings, digest, status and its own role
+{_line("KUBEINTELLECT_DASHBOARD_KEYS", "ki-dash-...")}
 
 # ── Observability (optional) ──────────────────────────────────────────────────
 # Set automatically by 'kubeintellect init' when observability stack is installed
@@ -1960,12 +1963,14 @@ def cmd_status(_args: argparse.Namespace) -> None:
     admin_keys = os.environ.get("KUBEINTELLECT_ADMIN_KEYS", "").strip()
     op_keys    = os.environ.get("KUBEINTELLECT_OPERATOR_KEYS", "").strip()
     ro_keys    = os.environ.get("KUBEINTELLECT_READONLY_KEYS", "").strip()
-    if any([admin_keys, op_keys, ro_keys]):
+    dash_keys  = os.environ.get("KUBEINTELLECT_DASHBOARD_KEYS", "").strip()
+    if any([admin_keys, op_keys, ro_keys, dash_keys]):
         print(f"  Auth:      {ok_}  enabled")
         for label, env_var, keys_str in (
             ("admin   ", "KUBEINTELLECT_ADMIN_KEYS", admin_keys),
             ("operator", "KUBEINTELLECT_OPERATOR_KEYS", op_keys),
             ("readonly", "KUBEINTELLECT_READONLY_KEYS", ro_keys),
+            ("dashboard", "KUBEINTELLECT_DASHBOARD_KEYS", dash_keys),
         ):
             for key in keys_str.split(","):
                 if key.strip():

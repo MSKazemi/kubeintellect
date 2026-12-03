@@ -207,6 +207,14 @@ def perception_gaps(state: PerceptionState) -> list[str]:
         gaps.append(
             f"no kubectl watch stream is connected (reconnecting: {reasons}) — "
             "detector findings are incomplete for this window")
+    elif state.sensorium == ACTIVE:
+        # `active` needs only one connected stream. Pods can be flowing while events are
+        # refused by RBAC, and every finding that needs an event is then silently impossible.
+        down = [s for s in state.streams if not s.get("connected")]
+        if down:
+            gaps.append(
+                f"{len(down)} of {len(state.streams)} kubectl watch streams are not connected "
+                f"({_stream_reasons(down)}) — findings that depend on them may be missing")
 
     if state.predictive == BLIND:
         gaps.append(

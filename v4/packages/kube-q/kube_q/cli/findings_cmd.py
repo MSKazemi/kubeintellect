@@ -13,6 +13,7 @@ import time
 import uuid
 
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from kube_q.core.config import load_config
@@ -109,6 +110,22 @@ def run(argv: list[str]) -> int:
             f"  [yellow]•[/yellow] {data.get('promql_error') or 'no reason recorded'}"
         )
 
+    # `active` needs only one connected stream. The others may be refused or still retrying.
+    down = (
+        [st for st in data.get("streams") or [] if not st.get("connected", True)]
+        if state == "active" else []
+    )
+    if down:
+        console.print(
+            f"[red]Part of the cluster is not being watched[/red] — {len(down)} watch "
+            "stream(s) are not connected, so findings may be missing."
+        )
+        for st in down:
+            console.print(
+                f"  [yellow]•[/yellow] {escape(str(st.get('name', '?')))}: "
+                f"{escape(str(st.get('last_error') or 'no reason recorded'))}"
+            )
+
     # A third, independent way to be blind while looking connected: the watch stream is up and
     # the queue behind it overflowed. `_enqueue` sheds the OLDEST observation rather than applying
     # backpressure to `kubectl`, so the loss is silent by design at the point it happens and
@@ -127,12 +144,22 @@ def run(argv: list[str]) -> int:
             f"{queue.get('high_water', 'not reported')}"
         )
 
+    # Everything else the server knows it cannot see. Some of it, a namespace scope for one,
+    # cannot be worked out from the fields above. Older servers do not send the list.
+    gaps = [str(g) for g in data.get("gaps") or []] if state == "active" else []
+    if gaps:
+        console.print("[yellow]The server reports gaps in detection[/yellow]:")
+        for gap in gaps:
+            console.print(f"  [yellow]•[/yellow] {escape(gap)}")
+
     findings = data.get("findings", [])
     if not findings:
         # One line, composed from every caveat that holds. The green all-clear is the ONLY
         # branch that claims nothing is wrong, so it must be unreachable whenever any of the
         # three blindnesses is in play — that is the invariant, not the wording.
         caveats = []
+        if down:
+            caveats.append(f"{len(down)} watch stream(s) are not connected")
         if predictive == "blind":
             caveats.append("predictive detection is blind")
         if promql == "blind":
@@ -141,6 +168,8 @@ def run(argv: list[str]) -> int:
             caveats.append("PromQL detection has not completed its first evaluation")
         if shed:
             caveats.append(f"{shed} observation(s) were dropped unseen")
+        if gaps and not caveats:
+            caveats.append(f"the server reports {len(gaps)} gap(s) in detection")
         if state == "active" and not caveats:
             console.print(
                 f"[green]No findings[/green] · {data.get('detectors', '?')} detectors watching"
