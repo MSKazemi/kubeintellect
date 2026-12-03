@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — the Cortex graph can answer on current Claude models
+
+- With `LLM_PROVIDER=anthropic` and the default models, an investigation failed at its final
+  answer with `400 This model does not support assistant message prefill`: the request ended
+  with the gathering model's own closing reply. The request now ends with a short user turn,
+  which is not stored in the conversation. Every provider receives it.
+
 ## [2.8.0] - 2026-12-03
 
 `kube-q` 1.7.0 and `ki-protocol` 1.2.0 are unchanged. Upgrading a Helm release that has no
