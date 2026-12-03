@@ -18,6 +18,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   missing, and the digest could report `0 autonomous investigation(s)`. It is now listed from the
   flight recorder with outcome `no_conclusion`.
 
+### Changed — a "no" at the approval gate is final for the turn
+
+- After a refused command the agent could ask for the same change again instead of answering, and
+  the only thing it was told was "Action cancelled by user." It is now told that nothing ran, and
+  further changes in that turn are refused without a second prompt; reading still works. Ask again
+  in a new message if you want a different change. Applies to both graphs.
+
 ### Fixed — the Cortex graph can answer on current Claude models
 
 - With `LLM_PROVIDER=anthropic` and the default models, an investigation failed at its final
@@ -513,7 +520,6 @@ Job printing SUCCESS and reported the failing Job fixed. Each change below stops
   requested hostname. #211's `kubectl get certificate,certificaterequest` step is deliberately
   **not** included: the shipped ClusterRole grants nothing under `cert-manager.io`, and widening
   it is a security decision, not a playbook detail. Renewal ownership stays as prose.
-
 
 ### Changed
 
@@ -4542,7 +4548,6 @@ Job printing SUCCESS and reported the failing Job fixed. Each change below stops
   optional `argv` so the behaviour is testable without touching `sys.argv`, and regression tests
   cover the flag, the version string, and that a bare invocation still exits 2.
 
-
 ## [2.3.1] – 2026-08-15
 
 ### Fixed
@@ -4554,7 +4559,6 @@ Job printing SUCCESS and reported the failing Job fixed. Each change below stops
   did not find expected '-' indicator"*. Reindented to the canonical form and checked by
   rendering the template with a stub helper, which reproduces the failure on the old file and
   parses on the new one. The v2.3.0 release assets themselves were fine.
-
 
 ## [2.3.0] – 2026-08-15
 
