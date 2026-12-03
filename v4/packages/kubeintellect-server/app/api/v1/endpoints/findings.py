@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query
 
-from app.detectors.perception import DISABLED, perception_state
+from app.detectors.perception import DISABLED, perception_gaps, perception_state
 from app.detectors.service import get_engine
 from app.sensorium.k8s_watcher import queue_stats
 
@@ -24,11 +24,17 @@ async def list_findings(
     """
     engine = get_engine()
     state = perception_state(engine)
+    # The same sentences the digest reports, so a client that only shows rows (a dashboard)
+    # can show why there may be none.
+    gaps = perception_gaps(state)
     if state.sensorium == DISABLED:
         return {"sensorium": DISABLED, "sensorium_reason": state.sensorium_reason,
+                "gaps": gaps, "gap_count": len(gaps),
                 "streams": [], "queue": queue_stats(), "findings": []}
 
     return {
+        "gaps": gaps,
+        "gap_count": len(gaps),
         "sensorium": state.sensorium,
         "sensorium_reason": state.sensorium_reason,
         "detectors": state.detectors,
