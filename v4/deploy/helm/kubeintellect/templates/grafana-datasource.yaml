@@ -1,0 +1,54 @@
+{{/*
+The Grafana datasource the overview dashboard reads the server through, as a Secret for the
+Grafana sidecar. Off by default.
+
+Checked against kube-prometheus-stack 94.4.1 (Grafana chart 14.7.1):
+  * the datasource sidecar loads ConfigMaps *and* Secrets labelled `grafana_datasource: "1"`;
+  * it looks only in Grafana's own namespace, hence `datasource.namespace`;
+  * the dashboard sidecar, by contrast, searches every namespace for `grafana_dashboard: "1"`.
+
+Only a key from `secrets.dashboardApiKeys` is accepted. Anyone who can view in Grafana can send
+requests of their own through a datasource, so a key with a role would hand them that role.
+*/}}
+{{- with (.Values.grafanaDashboard | default dict).datasource }}
+{{- if .enabled }}
+{{- /* A standby replica answers with no findings, and each panel is its own request. */}}
+{{- if gt (int ($.Values.replicaCount | default 1)) 1 }}
+{{- fail "grafanaDashboard.datasource needs replicaCount=1: standby replicas report no findings, and the Service would mix their answers with the leader's panel by panel" }}
+{{- end }}
+{{- $key := required "grafanaDashboard.datasource.key is empty: set it to one of secrets.dashboardApiKeys" .key }}
+{{- $allowed := list }}
+{{- range splitList "," ($.Values.secrets.dashboardApiKeys | default "") }}
+{{- $allowed = append $allowed (trim .) }}
+{{- end }}
+{{- if not (has $key $allowed) }}
+{{- fail "grafanaDashboard.datasource.key must be one of secrets.dashboardApiKeys: a key with a role must not be handed to Grafana" }}
+{{- end }}
+{{- $url := printf "http://%s.%s.svc:%v" (include "kubeintellect.fullname" $) ($.Values.namespace | default $.Release.Namespace) $.Values.service.port }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "kubeintellect.fullname" $ }}-grafana-datasource
+  namespace: {{ .namespace | default $.Values.networkPolicy.monitoringNamespace }}
+  labels:
+    {{- include "kubeintellect.labels" $ | nindent 4 }}
+    {{- toYaml (.labels | default (dict "grafana_datasource" "1")) | nindent 4 }}
+type: Opaque
+stringData:
+  kubeintellect-datasource.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: KubeIntellect
+        uid: kubeintellect-api
+        type: yesoreyeram-infinity-datasource
+        access: proxy
+        url: {{ $url | quote }}
+        editable: false
+        jsonData:
+          auth_method: bearerToken
+          allowedHosts: [{{ $url | quote }}]
+        secureJsonData:
+          {{/* Grafana expands $VARIABLES in provisioning files; $$ is a literal $. */}}
+          bearerToken: {{ $key | replace "$" "$$" | quote }}
+{{- end }}
+{{- end }}

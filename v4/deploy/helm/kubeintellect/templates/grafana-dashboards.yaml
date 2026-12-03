@@ -1,0 +1,28 @@
+{{/*
+The two KubeIntellect dashboards, for a Grafana whose sidecar loads labelled ConfigMaps
+(kube-prometheus-stack does). Off by default. The same JSON files can be imported by hand.
+
+The overview reads the server through the Infinity plugin, so that plugin must be installed in
+Grafana and a datasource for the server configured; see docs/dashboard.md.
+*/}}
+{{- /* `helm upgrade --reuse-values` from an older chart has none of these keys. */}}
+{{- $grafana := .Values.grafanaDashboard | default dict }}
+{{- if $grafana.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kubeintellect.fullname" . }}-grafana-dashboards
+  namespace: {{ $grafana.namespace | default .Values.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "kubeintellect.labels" . | nindent 4 }}
+    {{- toYaml ($grafana.labels | default (dict "grafana_dashboard" "1")) | nindent 4 }}
+data:
+{{- range $name := list "kubeintellect-overview.json" "kubeintellect-agent.json" }}
+  {{- $board := required (printf "dashboards/%s is missing from the chart" $name) ($.Files.Get (printf "dashboards/%s" $name)) }}
+  {{- with $grafana.headlampUrl }}
+  {{- $board = replace (quote "http://localhost:4466") (toJson .) $board }}
+  {{- end }}
+  {{ $name }}: |-
+    {{- $board | nindent 4 }}
+{{- end }}
+{{- end }}

@@ -34,6 +34,13 @@ spec:
   ingress:
     - from:
         {{- toYaml .Values.networkPolicy.ingressFrom | nindent 8 }}
+        {{- $datasource := (.Values.grafanaDashboard | default dict).datasource | default dict }}
+        {{- if $datasource.enabled }}
+        # Grafana calls the API for the overview dashboard.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $datasource.namespace | default .Values.networkPolicy.monitoringNamespace }}
+        {{- end }}
       ports:
         - port: 8000
           protocol: TCP

@@ -161,4 +161,5 @@ nav:
 
   - Operations:
     - Operations Guide: operations.md
+    - Dashboard (Grafana): dashboard.md
     - Upgrade & feature flags: upgrade.md
