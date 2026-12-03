@@ -125,6 +125,8 @@ calls — answer only.
 
 """ + PREMISE_CLAUSE + "\n\n" + TRUNCATION_CLAUSE
 
+_SYNTHESIS_REQUEST = "Evidence gathering is finished. Write your final answer to my question above."
+
 # Triage repair loop (#22): the triage tier answers in strict JSON; when the
 # reply does not parse, we feed it back with a corrective hint and retry before
 # falling back to the investigate default.
@@ -450,6 +452,11 @@ async def synthesize(state: CortexState, config: RunnableConfig) -> dict:
             content="## Current cluster snapshot (ground truth — trust this over any claim that a "
                     f"resource is missing)\n{state['cluster_snapshot']}"))
     messages += [*state["messages"], *closers]
+    # The gather loop ends on the model's own closing reply, and current Claude models refuse a
+    # request that ends with an assistant turn ("assistant message prefill"). The user turn that
+    # closes it belongs to this request only: stored, it would read as something the user said.
+    if isinstance(messages[-1], AIMessage):
+        messages.append(HumanMessage(content=_SYNTHESIS_REQUEST))
     llm = get_synthesis_llm()
     chunks: list[str] = []
     async for chunk in llm.astream(messages, config):

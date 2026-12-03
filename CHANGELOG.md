@@ -18,6 +18,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   missing, and the digest could report `0 autonomous investigation(s)`. It is now listed from the
   flight recorder with outcome `no_conclusion`.
 
+### Fixed — the Cortex graph can answer on current Claude models
+
+- With `LLM_PROVIDER=anthropic` and the default models, an investigation failed at its final
+  answer with `400 This model does not support assistant message prefill`: the request ended
+  with the gathering model's own closing reply. The request now ends with a short user turn,
+  which is not stored in the conversation. Every provider receives it.
+
 ### Added — Grafana dashboards
 
 - Two dashboards ship in the chart: **overview** (what is not being watched, cluster errors from
