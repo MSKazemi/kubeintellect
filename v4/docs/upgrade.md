@@ -158,6 +158,44 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.8.0 (from 2.7.2)
+
+These changes are in `CHANGELOG.md` under **[2.8.0]**. There is no database migration. One
+change can stop a Helm release from starting. `kube-q` stays at 1.7.0.
+
+### The Helm chart requires authentication
+
+`config.requireAuth` is now `true` by default. A release with no API keys exits at startup
+with `REQUIRE_AUTH=true but no API keys are configured`. Add a key to the upgrade command:
+
+```bash
+--set-string secrets.adminApiKeys="<a long random string>"
+```
+
+or set `config.requireAuth=false` if an open API is what you intend; every caller that
+reaches it is then `admin`. A release upgraded with `--reuse-values` keeps its old setting,
+so set it yourself. `kubeintellect serve` on your own machine still starts without keys.
+
+### `gpt-6-sol` and `gpt-6-luna` can be set as server models
+
+The default models are unchanged. OpenAI retires the dated `gpt-4o` and `gpt-4o-mini`
+snapshots on 2027-01-14; see [Configuration](configuration.md) before choosing a
+replacement. These two models have not been checked against the live service.
+
+### Deployment scripts need your host name
+
+`setup-nginx.sh` needs `DOMAIN`; `setup-tls.sh` needs `DOMAIN` and `CERT_EMAIL`.
+
+### If you copied a version from an example
+
+Until this release the AWS, GCP and production examples, the chart README, the Hetzner page
+and the checked-in `Chart.yaml` named releases older than 2.7.0, which
+[GHSA-m5p2-7hv8-hpvx](https://github.com/MSKazemi/kubeintellect/security/advisories/GHSA-m5p2-7hv8-hpvx)
+covers. Check what you are running and move to 2.7.0 or later. Published image tags have no
+`v`: the `v2.4.1` on the Hetzner page never existed.
+
+---
+
 ## Upgrading to 2.7.2 (from 2.7.1)
 
 These changes are in `CHANGELOG.md` under **[2.7.2]**. The server's behaviour, settings and

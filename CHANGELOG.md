@@ -11,6 +11,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-03
+
+`kube-q` 1.7.0 and `ki-protocol` 1.2.0 are unchanged. Upgrading a Helm release that has no
+API keys needs one of the two settings described below.
+
+### Fixed — examples and a clone install pinned releases with a security advisory
+
+- The AWS, GCP and production examples and the chart README named `2.2.0`; the checked-in
+  `Chart.yaml`, which decides what `helm install` from a clone runs, named `2.4.1`. Both are
+  covered by [GHSA-m5p2-7hv8-hpvx](https://github.com/MSKazemi/kubeintellect/security/advisories/GHSA-m5p2-7hv8-hpvx).
+  The Hetzner page set `image.tag="v2.4.1"`, a tag that was never published.
+- All now name this release, and `check_doc_claims.py` fails when any of them trails it.
+
+### Fixed — GPT-6 Sol and Luna as server models
+
+- Setting a model variable to `gpt-6-luna`, OpenAI's named replacement for the default models,
+  moved tool calls to the Responses API and the default graph failed on the reply. On OpenAI's
+  own API both `gpt-6-sol` and `gpt-6-luna` are now sent over Chat Completions with
+  `reasoning_effort="none"`. The default graph also reads a reply made of content blocks.
+  The default models are unchanged. Not checked against the live service.
+
 ### Changed — BREAKING: the Helm chart requires authentication
 
 - `config.requireAuth` is now `true` by default. A release with no API keys, installed or

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import BaseMessage, SystemMessage
 from langgraph.prebuilt import create_react_agent
 
 from app.agent.state import AgentFinding, SubagentInput
@@ -103,7 +103,8 @@ async def run_subagent(payload: SubagentInput) -> AgentFinding:
 
     # Extract the last AI message text as the finding JSON
     last_msg = result["messages"][-1]
-    raw_content = last_msg.content if hasattr(last_msg, "content") else str(last_msg)
+    # `.text`, not `.content`: a reply may arrive as a list of content blocks.
+    raw_content = str(last_msg.text) if isinstance(last_msg, BaseMessage) else str(last_msg)
 
     # LangGraph ends a loop that runs out of steps with a plain message rather than raising (see the coordinator's
     # `_ran_out_of_steps`). Say so, instead of reporting it as a finding that failed to parse.
