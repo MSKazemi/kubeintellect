@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed — the krew plugin is `kubeintellect`, and release archives carry the license (#318)
+
+- `.krew.yaml` names the plugin `kubeintellect` (it was `kq`), extracts `LICENSE` at install,
+  and no longer carries setup instructions in `caveats`. The `kq` command from PyPI and the
+  release archives is unchanged. The plugin is **not yet listed** in krew-index.
+- Each `kq_<os>_<arch>.tar.gz` now contains `LICENSE` beside the binary. A script that unpacks
+  an archive straight into a `bin` directory will get that file too.
+
 ### Changed — `kq` help names `kubectl kubeintellect` when run as a kubectl plugin (#319)
 
 - Installed as a kubectl plugin there is no `kq` on the `PATH`, so usage lines and hints now
