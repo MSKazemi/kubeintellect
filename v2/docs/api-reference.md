@@ -190,7 +190,7 @@ curl http://localhost:8000/v1/namespaces -H "Authorization: Bearer $KUBE_Q_API_K
 ## `POST /v1/auth/demo-keys`
 
 Mint a short-lived, **read-only** HMAC demo key (admin-gated). Used to hand out
-time-boxed access — e.g. for the public browser demo — without provisioning
+time-boxed access — e.g. a trial — without provisioning
 static keys. Requires `AUTH_BACKEND=hmac` and `DEMO_KEY_HMAC_SECRET` to be
 configured (see [Configuration](configuration.md)). Keys are validated
 statelessly and expire after their TTL.

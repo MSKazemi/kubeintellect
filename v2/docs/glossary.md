@@ -33,7 +33,7 @@ page where the concept is explained in depth.
 | **`ki_event`** | The side-channel message type on the SSE stream that carries progress (status, tool calls, tool results, plans) without disturbing OpenAI-compatible clients. See [API Reference](api-reference.md#post-v1chatcompletions). |
 | **Tool** | A capability the agent can invoke: `run_kubectl`, `run_helm` (read-only), `query_prometheus`, `query_loki`. |
 | **Role / RBAC tier** | The permission level of an API key: `readonly`, `operator`, `admin`, `superadmin` — determines which kubectl verbs the agent may run. See [Security](security.md). |
-| **Demo key** | A short-lived, read-only HMAC API key minted on demand for time-boxed access (e.g. the public browser demo). |
+| **Demo key** | A short-lived, read-only HMAC API key minted on demand for time-boxed access (e.g. a trial). |
 | **Checkpointer / thread** | LangGraph's state store. Each conversation (keyed by `X-Session-ID`) is a thread whose state is persisted so a paused HITL turn can resume. |
 | **`kq` / kube-q** | The command-line query client you talk to KubeIntellect with. Separate package (`kube-q`). See [CLI Reference](cli-reference.md#kq-query-client). |
 | **LangGraph** | The agent-orchestration framework KubeIntellect is built on — it defines the workflow graph (memory → context → coordinator → subagents → synthesis). |

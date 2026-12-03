@@ -1,53 +1,37 @@
 ---
 description: >-
-  No Kubernetes cluster, no Docker? Three paths: browser demo (zero install), kube-q CLI against our hosted server, or install Docker and create a local Kind cluster in minutes.
+  No Kubernetes cluster? Watch a recorded session, or install Docker and create a local Kind cluster in minutes. kq also connects to a server you already run.
 ---
 
 # Install: No Cluster, No Docker
 
-Three ways to try KubeIntellect without a cluster or Docker:
+No cluster of your own? Watch a recorded session, then run KubeIntellect on a local cluster.
 
-|  | Browser demo | Option A — kube-q CLI | Option B — Local cluster |
-|--|:------------:|:---------------------:|:------------------------:|
+|  | Recorded demo | Option A — kube-q CLI | Option B — Local cluster |
+|--|:-------------:|:---------------------:|:------------------------:|
 | **Setup** | None | ~2 min | ~5 min |
 | **Install** | Nothing | `kube-q` only | Docker + `kubeintellect` |
-| **Speed** | Slower† | Fast | Fast |
-| **Access** | Read-only | Read-only | Full (HITL-gated) |
-| **RCA scenarios** | Yes | Yes | Yes (if selected) |
-
-† The browser terminal shares a single backend instance — responses may be slower under load.
+| **Needs** | Nothing | A server you or your team already run | An LLM API key |
+| **Access** | Watch only | What your key's role allows | Full (HITL-gated) |
 
 ---
 
-## Try it in your browser (zero install)
+## See a recorded session (nothing to install)
 
-No install, no terminal. Open **[kubeintellect.com/demo](https://kubeintellect.com/demo)** and start querying immediately.
-
-!!! warning "Slower and limited"
-    The demo terminal shares a single hosted instance. Responses are slower under concurrent load,
-    and access is read-only — destructive operations (delete, restart, scale) are disabled.
+**[kubeintellect.com/demo](https://kubeintellect.com/demo)** shows a recorded session: a question,
+the root cause and a proposed fix, with the write held for approval. Nothing there runs against a
+cluster.
 
 ---
 
 ## Option A — kube-q CLI
 
-Install only the thin CLI client and connect it to our hosted KubeIntellect instance.
-`kq` already defaults to `https://api.kubeintellect.com`, so all you need is a personal API key.
+Install only the thin CLI client and connect it to a KubeIntellect server that you or your team
+host. The project's former hosted server is retired.
 
-**Requirements:** Python 3.12+
+**Requirements:** Python 3.12+, the server's address and an API key from whoever runs it.
 
-### 1. Get your personal API key
-
-Go to **[kubeintellect.com/demo](https://kubeintellect.com/demo)**, enter your email, and your key
-appears instantly on the page and is emailed to you. It looks like:
-
-```
-ki-ro-dXNlckBleGFtcGxlLmNvbQ.a1b2c3d4e5f6g7h8i9j0k1l2
-```
-
-Keys expire after 30 days — request a new one at any time from the same page.
-
-### 2. Install kube-q
+### 1. Install kube-q
 
 ```bash
 pip install kube-q
@@ -58,24 +42,19 @@ pip install kube-q
 > echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
 > ```
 
-### 3. Connect
+### 2. Connect
 
 ```bash
-kq --api-key ki-ro-dev
+kq --url http://HOST:8000 --api-key <your key>
 ```
 
-Or save it permanently so you never type it again:
+Or save both so you never type them again:
 
 ```bash
-mkdir -p ~/.kube-q
-echo "KUBE_Q_API_KEY=ki-ro-dev" >> ~/.kube-q/.env
+kq config set url=http://HOST:8000
+echo "KUBE_Q_API_KEY=<your key>" >> ~/.kube-q/.env
 kq
 ```
-
-!!! note "Read-only access"
-    The demo cluster is shared. Destructive operations (delete, restart, scale) are disabled.
-    For full access use [Option B](#option-b-local-cluster) or
-    [connect to your own cluster](existing-cluster.md).
 
 ---
 

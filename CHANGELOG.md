@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed — the v2 and v3 pages no longer offer the retired hosted server
+
+- The published documentation (built from `v2/docs`) and the `v2/` and `v3/` READMEs offered a
+  browser demo and `kq` with a shared key against the retired server. They now link the recorded
+  session and show how to connect `kq` to a server you run.
+- Their Helm examples and VM scripts name your host, as the `v4/` ones do.
+
 ### Changed — deployment examples name your host, not the retired one
 
 - The Helm `values-*.yaml.example` files use `kubeintellect.example.com`.

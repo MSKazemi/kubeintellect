@@ -7,7 +7,7 @@
   [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/)
   [![Docs](https://img.shields.io/badge/docs-mskazemi.github.io-0075C4?logo=materialformkdocs&logoColor=white)](https://mskazemi.github.io/kubeintellect/)
 
-  **[Website](https://kubeintellect.com/)** · **[Live Demo](https://kubeintellect.com/demo)** · **[Docs](https://mskazemi.github.io/kubeintellect/)** · **[v1 (LibreChat backend)](https://github.com/MSKazemi/kubeintellect/tree/v1-legacy)**
+  **[Website](https://kubeintellect.com/)** · **[Recorded demo](https://kubeintellect.com/demo)** · **[Docs](https://mskazemi.github.io/kubeintellect/)** · **[v1 (LibreChat backend)](https://github.com/MSKazemi/kubeintellect/tree/v1-legacy)**
 </div>
 
 Natural-language interface to diagnose faults, query cluster state, and execute remediation — with human approval gating all destructive actions.
@@ -18,8 +18,8 @@ Natural-language interface to diagnose faults, query cluster state, and execute 
 
 | Starting point | Path |
 |----------------|------|
-| Try it instantly — no install at all | [Browser demo](https://kubeintellect.com/demo) — open in browser, slower, read-only |
-| Try it fast — no Docker, no cluster | [A — kube-q CLI](#a--kube-q-cli-no-install-except-pip) (read-only, one `pip install`) |
+| See it without installing | [Recorded demo](https://kubeintellect.com/demo) — watch a recorded session |
+| A server is already running | [A — kube-q CLI](#a--kube-q-cli-for-a-server-you-already-run) (one `pip install`) |
 | Try it fast — no cluster, install Docker | [B — create local cluster](#b--create-local-cluster) (~5 min, all features) |
 | Have Docker, no cluster | [pip install + `kubeintellect init`](#c--local-install-have-docker-or-existing-cluster) |
 | Have an existing cluster | [pip install + `kubeintellect init`](#c--local-install-have-docker-or-existing-cluster) |
@@ -27,24 +27,24 @@ Natural-language interface to diagnose faults, query cluster state, and execute 
 
 ---
 
-### A — kube-q CLI (no install except pip)
+### A — kube-q CLI for a server you already run
 
-Install only the thin CLI. `kq` defaults to `https://api.kubeintellect.com` — no `--url` needed.
+Install only the thin CLI and point it at a KubeIntellect server that you or your team host.
+The project's former hosted server is retired.
 
 ```bash
 pip install kube-q
-kq --api-key ki-ro-dev
+kq --url http://HOST:8000 --api-key <your key>
 ```
 
-> Read-only — the demo cluster is shared. Destructive ops are disabled. For full access use path B.
+> No server yet? Use path B.
 
 ---
 
-### Browser demo (zero install)
+### Recorded demo (nothing to install)
 
-No terminal, no install. Open **[kubeintellect.com/demo](https://kubeintellect.com/demo)** directly.
-
-> Slower than the CLI — the browser terminal shares a single hosted instance. Read-only access.
+**[kubeintellect.com/demo](https://kubeintellect.com/demo)** shows a recorded session: a question,
+the root cause and a proposed fix, with the write held for approval.
 
 ---
 
