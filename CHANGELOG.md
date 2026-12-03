@@ -18,6 +18,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   with the gathering model's own closing reply. The request now ends with a short user turn,
   which is not stored in the conversation. Every provider receives it.
 
+### Added — Grafana dashboards
+
+- Two dashboards ship in the chart: **overview** (what is not being watched, cluster errors from
+  kube-state-metrics, recent detections with links into Headlamp, the digest, safety state) and
+  **agent metrics**. Set `grafanaDashboard.enabled=true`, or import the JSON by hand. The overview
+  needs the Infinity datasource plugin, and its datasource needs `replicaCount: 1`.
+
 ### Fixed — a partly connected sensorium no longer reads as complete
 
 - With one watch stream connected and another down, the sensorium reported `active`, `kq findings`
