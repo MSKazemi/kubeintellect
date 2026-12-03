@@ -66,7 +66,7 @@ config:
   # ── Auth — REQUIRED on this profile ──────────────────────────────────────
   # This ingress is on the public internet. With requireAuth false and no keys set,
   # the server resolves anonymous callers to `admin`. Both lines below are the fix;
-  # the chart refuses to render if this is true and no key tier is supplied.
+  # the pod refuses to start if this is true and no key tier is supplied.
   requireAuth: true
   allowedOrigins: "https://kubeintellect.com,https://www.kubeintellect.com"
 

@@ -68,9 +68,17 @@ async def lifespan(app: FastAPI):
             "  Without keys every unauthenticated caller is treated as `admin` — full "
             "HITL-gated write access to the cluster.\n"
             "  Fix: set KUBEINTELLECT_ADMIN_KEYS / _OPERATOR_KEYS / _READONLY_KEYS "
-            "(or DEMO_KEY_HMAC_SECRET), or unset REQUIRE_AUTH for local development."
+            "(or DEMO_KEY_HMAC_SECRET), or unset REQUIRE_AUTH for local development.\n"
+            "  Helm: --set secrets.adminApiKeys=<key>, or --set config.requireAuth=false on a "
+            "throwaway local cluster."
         )
         sys.exit(1)
+    if not settings.auth_enabled:
+        logger.warning(
+            "No API keys are configured: every caller that can reach this server is treated as "
+            "`admin`. On anything but your own machine, set KUBEINTELLECT_ADMIN_KEYS / "
+            "_OPERATOR_KEYS / _READONLY_KEYS and REQUIRE_AUTH=true."
+        )
     from app.agent.workflow import init_graph
     try:
         await init_graph()

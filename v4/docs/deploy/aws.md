@@ -119,6 +119,10 @@ cp deploy/helm/kubeintellect/values-aws.yaml.example \
 Edit `values-aws.yaml`: set `image.repository`, the ingress `hosts` (and ACM cert
 ARN annotation for TLS), and — if not using `.env` — `postgres.external.url`.
 
+The chart requires an API key. Set `KUBEINTELLECT_ADMIN_KEYS` (or the operator or
+read-only list) in `v4/.env`; the deploy target passes the keys from there, over
+anything under `secrets` in the values file.
+
 ## 5. Deploy
 
 ```bash

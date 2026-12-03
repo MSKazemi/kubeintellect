@@ -32,6 +32,19 @@ KUBE_Q_URL=http://localhost:8000 KUBE_Q_API_KEY=ki-admin-... kq
 To pin a specific chart version, add `--version 2.2.0`. `helm show values
 oci://ghcr.io/mskazemi/charts/kubeintellect` prints the full value list.
 
+### Authentication is required
+
+`config.requireAuth` is `true` by default. Pass at least one of
+`secrets.adminApiKeys`, `secrets.operatorApiKeys` or `secrets.readonlyApiKeys`,
+as above. For a throwaway cluster that nothing else can reach you may set
+`config.requireAuth=false`; every caller that reaches the API is then `admin`.
+
+**Upgrading a release that has no API keys:** releases up to 2.7.2 defaulted to
+`config.requireAuth=false`. After upgrading, the new pod exits at startup with
+`REQUIRE_AUTH=true but no API keys are configured`. Add a key to the upgrade
+command, or set `config.requireAuth=false` if the open API is intended. A release
+upgraded with `--reuse-values` keeps its old setting, so set it yourself.
+
 > **Keep `--namespace` and `namespace` in sync.** This chart writes an explicit
 > `metadata.namespace` from `.Values.namespace` (default `kubeintellect`) rather
 > than using the release namespace. Installing into a different namespace means
@@ -110,8 +123,8 @@ The chart ships closed by default, and the two controls are independent:
 - **Human-in-the-loop** gates every mutating action at request time, regardless
   of RBAC. Three API-key tiers: `adminApiKeys` (high + medium risk),
   `operatorApiKeys` (medium only — delete/drain blocked), `readonlyApiKeys`
-  (writes always rejected). Leaving all three empty disables auth entirely, so
-  set at least one on any cluster you care about.
+  (writes always rejected). The chart requires at least one (`config.requireAuth`,
+  on by default): the pod refuses to start without a key.
 
 `config.blockedNamespaces` and `config.blockedResources` are hard denies applied
 before either of the above — by default the agent can never read Secrets or

@@ -238,8 +238,11 @@ SSE client or your own tooling at `/v1/chat/completions`.
     ```bash
     # the chart is published as an OCI artifact — no `helm repo add` step
     helm install kubeintellect oci://ghcr.io/mskazemi/charts/kubeintellect \
-      --set llm.provider=openai \
-      --set llm.apiKey=<YOUR_KEY>
+      --namespace kubeintellect --create-namespace \
+      --set config.llmProvider=openai \
+      --set secrets.openaiApiKey=<YOUR_LLM_KEY> \
+      --set postgres.password="$(openssl rand -hex 16)" \
+      --set secrets.adminApiKeys="ki-admin-$(openssl rand -hex 12)"
     ```
 
 ---
