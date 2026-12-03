@@ -600,8 +600,10 @@ def _translate_raw_event(session_id: str, raw: dict) -> ToolCallEvent | ToolResu
 
     if kind == "on_chat_model_stream":
         chunk = raw.get("data", {}).get("chunk")
-        if chunk and hasattr(chunk, "content") and chunk.content:
-            return TokenEvent(content=chunk.content, session_id=session_id)
+        # `.text`, not `.content`: the Responses API streams a list of content blocks.
+        text = str(getattr(chunk, "text", "") or "")
+        if text:
+            return TokenEvent(content=text, session_id=session_id)
 
     if kind == "on_agent_budget_exhausted":
         limit = raw.get("data", {}).get("limit", 0)

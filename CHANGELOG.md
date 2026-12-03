@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — GPT-6 Sol and Luna as server models
+
+- Setting a model variable to `gpt-6-luna`, OpenAI's named replacement for the default models,
+  moved tool calls to the Responses API and the default graph failed on the reply. On OpenAI's
+  own API both `gpt-6-sol` and `gpt-6-luna` are now sent over Chat Completions with
+  `reasoning_effort="none"`. The default graph also reads a reply made of content blocks.
+  The default models are unchanged. Not checked against the live service.
+
 ### Changed — BREAKING: the Helm chart requires authentication
 
 - `config.requireAuth` is now `true` by default. A release with no API keys, installed or

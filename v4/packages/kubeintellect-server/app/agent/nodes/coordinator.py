@@ -855,7 +855,8 @@ async def coordinator(state: AgentState, config: Optional[RunnableConfig] = None
         )
         return {"messages": [AIMessage(content=error_text)]}
 
-    last = result["messages"][-1].content.strip()
+    # `.text`, not `.content`: a reply may arrive as a list of content blocks.
+    last = result["messages"][-1].text.strip()
     is_rca = last == "RCA_REQUIRED"
     targeted_match = _TARGETED_RE.search(last) if not is_rca else None
     route = "RCA" if is_rca else "TARGETED" if targeted_match else "direct"
