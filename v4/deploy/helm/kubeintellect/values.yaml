@@ -195,13 +195,13 @@ config:
   clusterId: ""
   llmProvider: openai         # openai | azure | qwen | anthropic | local (anthropic needs cortexV4Enabled: true — the pod refuses to start otherwise; local = self-hosted OpenAI-compatible server, see docs/local-llm.md)
   azureApiVersion: "2024-02-01"
-  # Reject unauthenticated callers. Leave false ONLY for a cluster-local or firewalled
-  # deployment. On any internet-reachable ingress set this true and supply at least one
-  # key below, because the default is not "deny": with no keys configured the server
+  # Reject unauthenticated callers. On by default: without it, a server with no keys
   # resolves every anonymous caller to `admin` — HITL-gated, but with write access to the
   # cluster. That is not hypothetical; it was live on the public API until 2026-09.
-  # The pod refuses to start if this is true and no key tier is set, so it cannot half-apply.
-  requireAuth: false
+  # Supply at least one key under `secrets` below; the pod refuses to start without one.
+  # Set false ONLY for a throwaway local cluster that nothing else can reach (the
+  # values-kind.yaml and values-local.yaml profiles do).
+  requireAuth: true
   # Serve /docs, /redoc, and /openapi.json. Those routes mount unauthenticated by construction
   # (FastAPI wires them before any dependency runs), so on an internet-reachable ingress they
   # hand out the full route map — including that POST /v1/auth/demo-keys exists and what it

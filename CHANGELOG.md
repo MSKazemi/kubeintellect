@@ -11,6 +11,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed — BREAKING: the Helm chart requires authentication
+
+- `config.requireAuth` is now `true` by default. A release with no API keys, installed or
+  upgraded without that setting, exits at startup instead of treating every caller as `admin`.
+  Set `secrets.adminApiKeys` (or the operator or read-only list), or `config.requireAuth=false`
+  for a throwaway local cluster. The local Kind profiles set it to `false`.
+- The server logs a warning at startup whenever no API keys are configured.
+  `kubeintellect serve` on your own machine still starts without keys.
+- The Helm quickstart on the documentation home page set two values the chart does not have;
+  it now matches the chart README.
+
 ### Fixed — the default graph recorded no tool calls and no approval gates
 
 - `kubeintellect_tool_calls_total`, `kubeintellect_tool_duration_seconds` and

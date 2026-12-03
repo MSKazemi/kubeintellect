@@ -156,6 +156,7 @@ injecting credentials as secrets — e.g. IRSA on EKS:
 
 ```bash
 helm install kubeintellect ./deploy/helm/kubeintellect \
+  --set secrets.adminApiKeys="ki-admin-$(openssl rand -hex 12)" \
   --set serviceAccount.annotations."eks\.amazonaws\.com/role-arn"=arn:aws:iam::<account>:role/<role>
 ```
 
