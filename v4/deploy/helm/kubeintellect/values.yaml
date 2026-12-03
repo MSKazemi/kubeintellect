@@ -102,6 +102,15 @@ networkPolicy:
 # ── Metrics scraping ──────────────────────────────────────────────────────────
 # Requires the Prometheus Operator CRDs; installing the ServiceMonitor without them fails the
 # release outright, so this stays off unless the cluster runs the operator.
+# KubeIntellect's two Grafana dashboards as a ConfigMap, for a Grafana sidecar that loads
+# labelled ConfigMaps (kube-prometheus-stack). See docs/dashboard.md.
+grafanaDashboard:
+  enabled: false
+  namespace: ""            # empty means the namespace the chart installs into
+  labels:
+    grafana_dashboard: "1"
+  headlampUrl: ""          # e.g. https://headlamp.example.com — used by the links on detections
+
 serviceMonitor:
   enabled: false
   interval: 30s
