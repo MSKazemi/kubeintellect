@@ -37,6 +37,9 @@ hotReload:
   hostPath: /mnt/code/app
 
 config:
+  # Local Kind only: lets the cluster come up with no API keys, so every caller is `admin`.
+  # Keys from .env are still enforced when set. Never copy this to a shared cluster.
+  requireAuth: false
   logLevel: DEBUG
   prometheusUrl: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090"
   lokiUrl: "http://loki.monitoring.svc.cluster.local:3100"

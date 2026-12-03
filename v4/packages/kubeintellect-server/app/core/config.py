@@ -762,16 +762,16 @@ class Settings(BaseSettings):
     # catastrophic in a data centre: full HITL-gated write access to the cluster, granted
     # silently, with nothing in the product looking wrong.
     #
-    # REQUIRE_AUTH converts that silent grant into a loud startup failure. Off by default so the
-    # local quickstart is unchanged; the chart turns it on for any deployment that sets keys.
+    # REQUIRE_AUTH converts that silent grant into a loud startup failure. Off by default here so
+    # the local quickstart is unchanged; the Helm chart turns it on (config.requireAuth).
     REQUIRE_AUTH: bool = False
 
     # /docs, /redoc, and /openapi.json are unauthenticated by construction (FastAPI mounts them
     # before any dependency runs) and hand an attacker the full route map — including that
     # POST /v1/auth/demo-keys exists and what it needs — before they've made a single
     # authenticated call. The routes themselves still reject every unauthenticated request, so
-    # this is reconnaissance hardening, not an auth fix. Off by default so the local quickstart
-    # keeps interactive docs; the chart turns it on for any deployment that sets REQUIRE_AUTH.
+    # this is reconnaissance hardening, not an auth fix. Off by default, here and in the chart
+    # (config.disableApiDocs), so the local quickstart keeps interactive docs.
     DISABLE_API_DOCS: bool = False
 
     # ── Self-observability ────────────────────────────────────────────────────
