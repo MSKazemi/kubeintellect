@@ -22,13 +22,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - With one watch stream connected and another down, the sensorium reported `active`, `kq findings`
   could print a green *No findings* and the digest could call the period quiet. Both now name the
-  streams that are down. `/v1/findings` gains `gaps` and `gap_count`.
+  streams that are down. `/v1/findings` gains `gaps` and `gap_count`, and `kq findings` prints
+  them: with any gap, such as a namespace scope, it no longer prints the green line.
 
 ### Added — a key for dashboards
 
 - `KUBEINTELLECT_DASHBOARD_KEYS` (Helm: `secrets.dashboardApiKeys`), empty by default. Such a key
   can only `GET` `/v1/findings`, `/v1/digest`, `/v1/v5/status` and `/v1/auth/whoami`. A tool that
   stores a key for its viewers should hold this one: a `readonly` key can still start a chat turn.
+- Its viewers share it, so it has its own rate limit: `RATE_LIMIT_DASHBOARD_PER_MIN` (600) and
+  `RATE_LIMIT_DASHBOARD_BURST` (120). Other keys are unchanged.
+
+## [2.8.0] - 2026-12-03
+
+`kube-q` 1.7.0 and `ki-protocol` 1.2.0 are unchanged. Upgrading a Helm release that has no
+API keys needs one of the two settings described below.
+
+### Fixed — examples and a clone install pinned releases with a security advisory
+
+- The AWS, GCP and production examples and the chart README named `2.2.0`; the checked-in
+  `Chart.yaml`, which decides what `helm install` from a clone runs, named `2.4.1`. Both are
+  covered by [GHSA-m5p2-7hv8-hpvx](https://github.com/MSKazemi/kubeintellect/security/advisories/GHSA-m5p2-7hv8-hpvx).
+  The Hetzner page set `image.tag="v2.4.1"`, a tag that was never published.
+- All now name this release, and `check_doc_claims.py` fails when any of them trails it.
 
 ### Fixed — GPT-6 Sol and Luna as server models
 

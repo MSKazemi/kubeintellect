@@ -144,6 +144,14 @@ def run(argv: list[str]) -> int:
             f"{queue.get('high_water', 'not reported')}"
         )
 
+    # Everything else the server knows it cannot see. Some of it, a namespace scope for one,
+    # cannot be worked out from the fields above. Older servers do not send the list.
+    gaps = [str(g) for g in data.get("gaps") or []] if state == "active" else []
+    if gaps:
+        console.print("[yellow]The server reports gaps in detection[/yellow]:")
+        for gap in gaps:
+            console.print(f"  [yellow]•[/yellow] {escape(gap)}")
+
     findings = data.get("findings", [])
     if not findings:
         # One line, composed from every caveat that holds. The green all-clear is the ONLY
@@ -160,6 +168,8 @@ def run(argv: list[str]) -> int:
             caveats.append("PromQL detection has not completed its first evaluation")
         if shed:
             caveats.append(f"{shed} observation(s) were dropped unseen")
+        if gaps and not caveats:
+            caveats.append(f"the server reports {len(gaps)} gap(s) in detection")
         if state == "active" and not caveats:
             console.print(
                 f"[green]No findings[/green] · {data.get('detectors', '?')} detectors watching"

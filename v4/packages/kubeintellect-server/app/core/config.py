@@ -492,6 +492,10 @@ class Settings(BaseSettings):
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_PER_MIN: int = 120         # sustained requests per minute, per caller
     RATE_LIMIT_BURST: int = 30            # bucket capacity — how much idle allowance accrues
+    # A dashboard key is shared by everyone viewing the dashboard and each load of the overview
+    # is one request per panel, so it has its own bucket size. It can only read four endpoints.
+    RATE_LIMIT_DASHBOARD_PER_MIN: int = 600
+    RATE_LIMIT_DASHBOARD_BURST: int = 120
     RATE_LIMIT_MAX_TRACKED: int = 10000   # bucket-table cap; least-recently-seen is evicted
     # How many proxies sit in front of this server. 0 (the default) means `X-Forwarded-For` is
     # ignored entirely, which is the only safe default: the header is written by the client and

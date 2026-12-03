@@ -1,6 +1,6 @@
 [project]
 name = "kubeintellect"
-version = "2.7.2"
+version = "2.8.0"
 description = "AI-powered Kubernetes management — local server and CLI"
 readme = "README.md"
 license = "MIT"
