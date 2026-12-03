@@ -274,3 +274,31 @@ def test_every_line_of_panels_is_full_width(uid):
     for panel in _panels(uid):
         lines[panel["gridPos"]["y"]] = lines.get(panel["gridPos"]["y"], 0) + panel["gridPos"]["w"]
     assert set(lines.values()) == {24}, lines
+
+
+# ── `helm upgrade --reuse-values` keeps the old release's values, without the new defaults ──
+
+def test_an_upgrade_that_reuses_older_values_still_renders():
+    documents = _render("grafanaDashboard=null", "secrets.dashboardApiKeys=null", "networkPolicy.enabled=true")
+    assert documents
+    assert _dashboard_maps(documents) == []
+
+
+def test_turning_it_on_over_older_values_keeps_the_sidecar_labels():
+    """Without the label the sidecar ignores the object, and nothing says why."""
+    documents = _render(
+        # helm cannot null a block and set inside it, so remove the defaults an old release lacks
+        "grafanaDashboard.labels=null",
+        "grafanaDashboard.datasource.labels=null",
+        "grafanaDashboard.enabled=true",
+        "grafanaDashboard.datasource.enabled=true",
+        "grafanaDashboard.datasource.key=dash",
+        "secrets.dashboardApiKeys=dash",
+    )
+    (board,) = _dashboard_maps(documents)
+    assert board["metadata"]["labels"]["grafana_dashboard"] == "1"
+    (source,) = [
+        d for d in documents
+        if d["kind"] == "Secret" and d["metadata"]["name"].endswith("-grafana-datasource")
+    ]
+    assert source["metadata"]["labels"]["grafana_datasource"] == "1"

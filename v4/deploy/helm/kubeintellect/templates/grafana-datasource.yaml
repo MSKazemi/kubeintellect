@@ -10,7 +10,7 @@ Checked against kube-prometheus-stack 94.4.1 (Grafana chart 14.7.1):
 Only a key from `secrets.dashboardApiKeys` is accepted. Anyone who can view in Grafana can send
 requests of their own through a datasource, so a key with a role would hand them that role.
 */}}
-{{- with .Values.grafanaDashboard.datasource }}
+{{- with (.Values.grafanaDashboard | default dict).datasource }}
 {{- if .enabled }}
 {{- $key := required "grafanaDashboard.datasource.key is empty: set it to one of secrets.dashboardApiKeys" .key }}
 {{- $allowed := list }}
@@ -28,7 +28,7 @@ metadata:
   namespace: {{ .namespace | default $.Values.networkPolicy.monitoringNamespace }}
   labels:
     {{- include "kubeintellect.labels" $ | nindent 4 }}
-    {{- toYaml .labels | nindent 4 }}
+    {{- toYaml (.labels | default (dict "grafana_datasource" "1")) | nindent 4 }}
 type: Opaque
 stringData:
   kubeintellect-datasource.yaml: |
