@@ -158,6 +158,45 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.9.0 (from 2.8.0)
+
+These changes are in `CHANGELOG.md` under **[2.9.0]**. There is no database migration. `kube-q`
+moves to 1.8.0; `ki-protocol` stays at 1.2.0.
+
+### If you set `config.watchtowerEnabled=false`
+
+Until this release the Helm chart ignored it and automatic investigations kept running. After
+the upgrade the watchtower is off. Detections and the digest are unaffected. Check that off is
+still what you want.
+
+### A "no" at the approval gate is final for the turn
+
+Further changes requested in the same turn are refused without a second prompt. Reading the
+cluster still works. Send a new message to ask for a different change. A script that denies one
+command and expects a second prompt in the same turn will not get one.
+
+### The digest and `kq findings` report more
+
+- Automatic investigations that recorded no conclusion are now listed, with outcome
+  `no_conclusion`, so investigation counts can be higher than before.
+- With only some watch streams connected, or a namespace scope, `kq findings` names the gap and
+  no longer prints the green *No findings* line.
+
+### Optional: Grafana dashboards
+
+Set `grafanaDashboard.enabled=true`, or import the JSON by hand. The overview dashboard reads the
+server with a dashboard key (`secrets.dashboardApiKeys`) through the Infinity datasource plugin,
+and that datasource needs `replicaCount: 1`. Do not give Grafana a `readonly` key: anyone who can
+view the dashboard could start a chat turn with it. See [Dashboard](dashboard.md).
+
+### Cortex graph (`CORTEX_V4_ENABLED=true`)
+
+- An approved change could run a second time when one model reply held several changes. Fixed.
+- With `LLM_PROVIDER=anthropic` and the default models, investigations failed at the final
+  answer. Fixed.
+
+---
+
 ## Upgrading to 2.8.0 (from 2.7.2)
 
 These changes are in `CHANGELOG.md` under **[2.8.0]**. There is no database migration. One

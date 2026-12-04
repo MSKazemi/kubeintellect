@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-04
+
 ### Fixed — the Cortex graph could run an approved change twice
 
 - When one model reply held several changes, approving a later one repeated an earlier one that

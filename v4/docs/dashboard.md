@@ -13,8 +13,8 @@ Everything here only reads. Approving or running a change stays in
 [`kq`](cli-reference.md).
 
 !!! note "Chart version"
-    The `grafanaDashboard` values arrive with the release after 2.8.0. Until then,
-    install the chart from a checkout (`v4/deploy/helm/kubeintellect`).
+    The `grafanaDashboard` values arrive with chart 2.9.0. Earlier charts do not
+    have them.
 
 Tested together on a Kind cluster: kube-prometheus-stack 94.4.1 (Grafana
 13.3.2), the Infinity datasource plugin 4.1.8 and Headlamp 0.46.0.
