@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — a disruption budget of `0` was replaced
+
+- The Helm chart rendered `podDisruptionBudget.maxUnavailable: 0` as `1`, so one pod could still
+  be evicted, and ignored `minAvailable: 0`. Both are now rendered as set. **If you set
+  `maxUnavailable: 0` earlier, after upgrading node drains will not evict these pods.**
+
 ## [2.9.0] - 2026-12-04
 
 ### Fixed — the Cortex graph could run an approved change twice
