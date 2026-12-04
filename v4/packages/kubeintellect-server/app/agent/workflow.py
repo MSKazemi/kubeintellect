@@ -439,6 +439,36 @@ async def invoke(
     return result
 
 
+def _pending_approvals(graph_state: Any) -> list[Any]:
+    """The approval interrupts the thread is paused on, in checkpoint order. The first is the one shown."""
+    return [
+        intr
+        for task in (getattr(graph_state, "tasks", None) or ())
+        for intr in task.interrupts
+        if isinstance(getattr(intr, "value", intr), dict) and getattr(intr, "value", intr).get("type") == "hitl"
+    ]
+
+
+def _resume_for(approved: bool, graph_state: Any) -> Any:
+    """What to resume a paused thread with, given the user's answer.
+
+    On the default graph each tool call of one model reply pauses on its own, so several approvals can be waiting
+    while the user has seen only one. A single resume value is then rejected by LangGraph, so it is addressed by id:
+    a yes goes to the shown command only (the next one is asked afterwards), anything else refuses all of them.
+    """
+    from app.tools import effect_guard  # lazy: keeps tool modules out of this module's import
+
+    # ADR-008: an approval of an effect-guarded call carries the single-use token the
+    # interrupt was raised with. With SELF_GOVERN_ENABLED off this is `approved` unchanged.
+    value = effect_guard.resume_value(approved, graph_state)
+    pending = _pending_approvals(graph_state)
+    if len(pending) < 2:
+        return value
+    if not approved:
+        return {intr.id: False for intr in pending}
+    return {pending[0].id: value}
+
+
 async def stream_events(
     user_message: str,
     session_id: str,
@@ -522,9 +552,7 @@ async def stream_events(
                 f"stream_events: HITL reply not recognised as approval, cancelling "
                 f"thread={session_id} reply={user_message[:80]!r}"
             )
-        # ADR-008: an approval of an effect-guarded call carries the single-use token the
-        # interrupt was raised with. With SELF_GOVERN_ENABLED off this is `approved` unchanged.
-        input_data = Command(resume=effect_guard.resume_value(approved, graph_state))
+        input_data = Command(resume=_resume_for(approved, graph_state))
         logger.info(f"stream_events: resuming HITL thread={session_id} approved={approved}")
     else:
         input_data = _fresh_turn_state(
@@ -562,14 +590,9 @@ async def stream_events(
         return
 
     # After the stream ends, check for a newly created interrupt and surface it
-    new_state = await graph.aget_state(config)
-    if new_state.tasks:
-        for task in new_state.tasks:
-            for intr in task.interrupts:
-                val = intr.value if hasattr(intr, "value") else intr
-                if isinstance(val, dict) and val.get("type") == "hitl":
-                    yield {"event": "on_hitl_interrupt", "data": val}
-                    return
+    pending = _pending_approvals(await graph.aget_state(config))
+    if pending:
+        yield {"event": "on_hitl_interrupt", "data": getattr(pending[0], "value", pending[0])}
 
 
 # ── Typed-event translation ───────────────────────────────────────────────────

@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — two changes requested at once left a session unable to continue
+
+- On the default graph, when one model reply asked for several changes, only one approval was shown
+  and every answer, including `no` and any later message, failed with `multiple pending interrupts`.
+  Nothing ran, but the session could not be used again. Now `yes` approves only the command shown
+  and the next one is asked separately; any other reply refuses all of them. A session already stuck
+  this way continues on its next message.
+
 ## [2.9.0] - 2026-12-04
 
 ### Fixed — the Cortex graph could run an approved change twice
