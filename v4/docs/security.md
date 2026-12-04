@@ -389,6 +389,12 @@ approval phrase "no"… it is simply not an approval, and so it cancels.
 
 The graph is frozen in the checkpoint store (PostgreSQL or SQLite) during the wait. No timeout — the approval can come hours later.
 
+### Several changes in one step
+
+If the agent asks for more than one change at once, you are asked about them **one at a time**.
+`yes` approves only the command in front of you. Any other reply refuses that command **and every
+other change still waiting**.
+
 ### A refusal is final for that turn
 
 After a command is refused, the agent is told that it did not run, and any further change it
