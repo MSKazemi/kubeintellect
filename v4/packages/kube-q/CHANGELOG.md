@@ -4,6 +4,8 @@ All notable changes to kube-q will be documented here.
 
 ## [Unreleased]
 
+## [1.8.0] — 2026-12-04
+
 ### Fixed — `kq findings` printed the green all-clear with a watch stream down
 - when some watch streams are connected and others are not, it now names the ones that are down,
   and an empty list says it is not an all-clear.
