@@ -19,6 +19,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   a new one. Affects `CORTEX_V4_ENABLED=true` with `SELF_GOVERN_ENABLED` off, both off or on by
   choice; the default graph was not affected in the same test.
 
+### Fixed — the digest left out automatic investigations that recorded no conclusion
+
+- The digest took investigations from stored episodes, which are written only when a turn ends in a
+  root-cause analysis or a change. A watchtower turn that read the cluster and simply answered was
+  missing, and the digest could report `0 autonomous investigation(s)`. It is now listed from the
+  flight recorder with outcome `no_conclusion`.
+
 ### Changed — a "no" at the approval gate is final for the turn
 
 - After a refused command the agent could ask for the same change again instead of answering, and
@@ -521,7 +528,6 @@ Job printing SUCCESS and reported the failing Job fixed. Each change below stops
   requested hostname. #211's `kubectl get certificate,certificaterequest` step is deliberately
   **not** included: the shipped ClusterRole grants nothing under `cert-manager.io`, and widening
   it is a security decision, not a playbook detail. Renewal ownership stays as prose.
-
 
 ### Changed
 
@@ -4550,7 +4556,6 @@ Job printing SUCCESS and reported the failing Job fixed. Each change below stops
   optional `argv` so the behaviour is testable without touching `sys.argv`, and regression tests
   cover the flag, the version string, and that a bare invocation still exits 2.
 
-
 ## [2.3.1] – 2026-08-15
 
 ### Fixed
@@ -4562,7 +4567,6 @@ Job printing SUCCESS and reported the failing Job fixed. Each change below stops
   did not find expected '-' indicator"*. Reindented to the canonical form and checked by
   rendering the template with a stub helper, which reproduces the failure on the old file and
   parses on the new one. The v2.3.0 release assets themselves were fine.
-
 
 ## [2.3.0] – 2026-08-15
 
