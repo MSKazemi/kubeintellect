@@ -158,6 +158,31 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.9.1 (from 2.9.0)
+
+These changes are in `CHANGELOG.md` under **[2.9.1]**. There is no database migration. `kube-q`
+stays at 1.8.0 and `ki-protocol` at 1.2.0.
+
+### Two changes requested at once
+
+On the default graph, this left a session unable to continue: every reply failed with
+`multiple pending interrupts`. Nothing ran. Now you approve the changes one at a time, and any
+reply other than an approval refuses all of those still waiting.
+
+A session already stuck this way continues on its next message: an approval applies to the command
+that was shown.
+
+### A Helm disruption budget of `0` now takes effect
+
+Check your values if you set either of these and run more than one replica:
+
+- `podDisruptionBudget.maxUnavailable: 0` used to render as `1`. Now no pod may be evicted, so
+  node drains wait on these pods.
+- `podDisruptionBudget.minAvailable: 0` used to be ignored, leaving the `maxUnavailable` budget.
+  Now it replaces that budget, so every pod may be evicted at once.
+
+---
+
 ## Upgrading to 2.9.0 (from 2.8.0)
 
 These changes are in `CHANGELOG.md` under **[2.9.0]**. There is no database migration. `kube-q`
