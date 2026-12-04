@@ -18,10 +18,15 @@ metadata:
   labels:
     {{- include "kubeintellect.labels" . | nindent 4 }}
 spec:
-  {{- if .Values.podDisruptionBudget.minAvailable }}
-  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  {{- /* NOT `if` / `default`: both treat 0 as unset, and 0 is a real budget. */}}
+  {{- $min := .Values.podDisruptionBudget.minAvailable }}
+  {{- $max := .Values.podDisruptionBudget.maxUnavailable }}
+  {{- if not (or (kindIs "invalid" $min) (eq (toString $min) "")) }}
+  minAvailable: {{ $min }}
+  {{- else if or (kindIs "invalid" $max) (eq (toString $max) "") }}
+  maxUnavailable: 1
   {{- else }}
-  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable | default 1 }}
+  maxUnavailable: {{ $max }}
   {{- end }}
   selector:
     matchLabels:
