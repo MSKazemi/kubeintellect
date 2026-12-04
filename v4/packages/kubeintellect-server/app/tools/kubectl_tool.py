@@ -28,6 +28,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolArg, tool
 from langgraph.types import interrupt
 
+from app.agent import change_marker
 from app.agent import refusal as turn_refusal
 from app.core.config import settings
 from app.tools import kubectl_errors, session_identity
@@ -2880,6 +2881,8 @@ def run_kubectl(
         # Counted before it runs: a write that times out may still have reached the cluster (third review pass).
         with _guard_lock:
             _guard_session(thread_id)["executed"] += 1
+    if is_write and not _is_dry_run(args):
+        change_marker.record_change(cmd)  # before it runs: a write that times out may still have landed
     try:
         # Decode free-form content lossily to survive non-ASCII log lines;
         # decode identifiers and structured output strictly to avoid plausible wrong answers.

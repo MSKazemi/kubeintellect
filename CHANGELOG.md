@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — the Cortex graph could run an approved change twice
+
+- When one model reply held several changes, approving a later one repeated an earlier one that
+  had already run, including one run under auto-approve: `[scale, rollout restart]` scaled twice.
+  A step now ends as soon as a call has changed the cluster, and the rest of the batch continues in
+  a new one. Affects `CORTEX_V4_ENABLED=true` with `SELF_GOVERN_ENABLED` off, both off or on by
+  choice; the default graph was not affected in the same test.
+
 ### Fixed — the digest left out automatic investigations that recorded no conclusion
 
 - The digest took investigations from stored episodes, which are written only when a turn ends in a

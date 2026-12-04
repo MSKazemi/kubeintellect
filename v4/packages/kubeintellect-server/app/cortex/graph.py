@@ -6,7 +6,7 @@ Topology:
         triage(mode=chat)        → synthesize
         triage(mode=investigate) → gather_llm
     gather_llm  → gather_tools (when the model called tools) | synthesize
-    gather_tools → gather_llm   (bounded loop)
+    gather_tools → gather_tools (rest of a batch, after a change) | gather_llm (bounded loop)
     synthesize  → remember → END
     (SELF_GOVERN_ENABLED: synthesize → ground_check → remember — ADR-009)
 
@@ -38,7 +38,7 @@ from langchain_core.messages import (
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 
-from app.agent import refusal
+from app.agent import change_marker, refusal
 from app.agent.nodes.context_fetcher import context_fetcher
 from app.agent.nodes.memory_loader import memory_loader
 from app.agent.state import AgentState, PlanStep
@@ -329,18 +329,18 @@ def _bound_tool_content(content: str) -> str:
 
 
 async def gather_tools(state: CortexState, config: RunnableConfig) -> dict:
-    """Hand-rolled tool executor: parallel calls, exact ToolMessages, plan
+    """Hand-rolled tool executor: one call at a time, exact ToolMessages, plan
     cursor advance. HITL interrupts fire inside tool coroutines; on resume
-    LangGraph re-runs only this node."""
+    LangGraph re-runs this whole node, so it ends as soon as a call has changed
+    the cluster and `route_tools` comes back for the rest of the batch."""
     session_id = state["session_id"]
-    last = state["messages"][-1]
-    tool_calls = getattr(last, "tool_calls", None) or []
+    tool_calls, done = _current_batch(state.get("messages") or [])
 
     # Which calls in this batch produced no usable result. `_run_one` deliberately turns a
     # tool exception into an ordinary ToolMessage so the model can react to it — which means
     # the batch returns normally whether every tool worked or every tool failed, and the plan
     # transition below cannot tell those apart without being told.
-    failures: list[str] = []
+    failures: list[str] = [f"{m.name}: {m.content}" for m in done if m.status == "error"]
     refused = refusal.refused_this_turn(state.get("messages") or [])
 
     async def _run_one(tc: dict) -> ToolMessage:
@@ -351,9 +351,10 @@ async def gather_tools(state: CortexState, config: RunnableConfig) -> dict:
         if tool is None:
             failures.append(f"{name or '<unnamed>'}: unknown tool")
             metrics.record_tool_call(metrics.UNKNOWN_TOOL, "unknown_tool")
-            return ToolMessage(tool_call_id=tc.get("id", ""), name=name,
+            return ToolMessage(tool_call_id=tc.get("id", ""), name=name, status="error",
                                content=f"Unknown tool: {name}")
         started = time.perf_counter()
+        status = "success"
         try:
             with refusal.blocking_changes(refused):
                 result = await tool.ainvoke(args, config)
@@ -373,8 +374,10 @@ async def gather_tools(state: CortexState, config: RunnableConfig) -> dict:
                 raise
             metrics.record_tool_call(name, "error", time.perf_counter() - started)
             failures.append(f"{name}: {exc}")
-            content = f"Tool error: {exc}"
-        return ToolMessage(tool_call_id=tc.get("id", ""), name=name, content=_bound_tool_content(str(content)))
+            status, content = "error", f"Tool error: {exc}"
+        return ToolMessage(
+            tool_call_id=tc.get("id", ""), name=name, status=status, content=_bound_tool_content(str(content)),
+        )
 
     # Responsiveness (P2): tool execution is the slowest, most silent phase — emit a progress
     # heartbeat while it runs so the SSE stream never goes quiet (REQ-developer-19). No-op off.
@@ -387,8 +390,13 @@ async def gather_tools(state: CortexState, config: RunnableConfig) -> dict:
                 session_id, "investigating", "Still gathering evidence…",
                 interval=settings.KI_V5_HEARTBEAT_SECONDS,
             ))
-        for tc in tool_calls:
-            results.append(await _run_one(tc))  # sequential: keeps HITL resume deterministic
+        with change_marker.watching_for_changes() as changes:
+            for tc in tool_calls[len(done):]:
+                results.append(await _run_one(tc))  # sequential: keeps HITL resume deterministic
+                if changes:
+                    break  # saved before anything else can interrupt, so it is never run again
+    if len(done) + len(results) < len(tool_calls):
+        return {"messages": results}
 
     # Plan transition: one tool batch advances the cursor.
     plan = list(state.get("investigation_plan") or [])
@@ -726,6 +734,21 @@ def route_triage(state: CortexState) -> str:
     return "synthesize" if state.get("triage_mode") == "chat" else "gather_llm"
 
 
+def _current_batch(messages: list) -> tuple[list, list[ToolMessage]]:
+    """The tool calls of the model reply being executed, and the results they already have."""
+    done: list[ToolMessage] = []
+    for message in reversed(messages):
+        if not isinstance(message, ToolMessage):
+            return list(getattr(message, "tool_calls", None) or []), done[::-1]
+        done.append(message)
+    return [], []
+
+
+def route_tools(state: CortexState) -> str:
+    calls, done = _current_batch(state["messages"])
+    return "gather_tools" if len(done) < len(calls) else "gather_llm"
+
+
 def route_gather(state: CortexState) -> str:
     last = state["messages"][-1]
     has_calls = bool(getattr(last, "tool_calls", None))
@@ -749,7 +772,7 @@ def build_cortex_graph() -> StateGraph:
     builder.add_edge("context_fetcher", "triage")
     builder.add_conditional_edges("triage", route_triage)
     builder.add_conditional_edges("gather_llm", route_gather)
-    builder.add_edge("gather_tools", "gather_llm")
+    builder.add_conditional_edges("gather_tools", route_tools, ["gather_tools", "gather_llm"])
     if settings.SELF_GOVERN_ENABLED:
         # ADR-009: the critique sub-stage sits between the answer and the episode write, so
         # `remember` stores the grounded copy. Flag off ⇒ the topology is unchanged.
