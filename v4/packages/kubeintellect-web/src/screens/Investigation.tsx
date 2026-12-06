@@ -68,7 +68,7 @@ function ConclusionBody({ conclusion }: { conclusion: Conclusion }) {
           {conclusion.redactionChanged && <p className="text-sm text-warning">Some text was removed to protect secrets.</p>}
           {conclusion.question && (
             <details>
-              <summary className="flex min-h-11 cursor-pointer items-center font-medium">What was asked</summary>
+              <summary className="min-h-11 cursor-pointer py-3 font-medium">What was asked</summary>
               <p className="output">{conclusion.question}</p>
             </details>
           )}

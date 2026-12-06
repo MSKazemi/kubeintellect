@@ -16,3 +16,11 @@ test("a link shows where it goes and a javascript: link goes nowhere", () => {
   expect(container.querySelectorAll("a")).toHaveLength(1);
   expect(container.innerHTML).not.toContain("javascript:");
 });
+
+test("an address the server removed is not offered as a link", () => {
+  const { container } = render(<SafeText markdown={"See [the guide](https://<redacted-host>/guide) ![g](https://<redacted-host>/g.png) or [docs](https://%3Credacted-host%3E/d)"} />);
+  expect(container.querySelector("a")).toBeNull();
+  expect(container.textContent).toContain("docs (address removed)");
+  expect(container.textContent).toContain("[image not loaded: address removed]");
+  expect(container.textContent).not.toContain("%3C");
+});

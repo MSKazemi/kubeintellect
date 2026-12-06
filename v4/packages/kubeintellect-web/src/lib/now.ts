@@ -124,10 +124,10 @@ function memory(health: Health | undefined): CoverageRow {
   const label = "Memory";
   const status = health?.memory;
   if (!status) return row(label, "Unknown", "unknown");
-  // `enabled` only says a database answered; `healthy` says memory is doing its work.
-  if (status.healthy) return row(label, "Working", "ok");
-  if (status.enabled) return row(label, "Not working as expected", "attention");
-  return row(label, `Off (${status.state})`, "unknown");
+  // `enabled` only says a database answered; `healthy` says nothing is observably wrong, which the
+  // server also reports for a memory that is switched off. Working needs both.
+  if (status.enabled) return status.healthy ? row(label, "Working", "ok") : row(label, "Not working as expected", "attention");
+  return status.healthy ? row(label, `Off (${status.state})`, "unknown") : row(label, `Not running (${status.state})`, "attention");
 }
 
 export function coverage(findings: Read<FindingsResponse>, _digest: Read<Digest>, health: Read<Health>): CoverageRow[] {

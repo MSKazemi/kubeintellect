@@ -1,5 +1,8 @@
 import Markdown from "react-markdown";
 
+/** The server replaces the host of every address it reads back; what is left leads nowhere. */
+const usable = (address: unknown): address is string => typeof address === "string" && address !== "" && !/(<|%3C)redacted/i.test(address);
+
 /**
  * Model answers carry cluster output, so they are untrusted. Raw HTML stays text, no image is ever
  * fetched, and a link says where it leads. `react-markdown` already drops `javascript:` addresses.
@@ -9,9 +12,9 @@ export function SafeText({ markdown }: { markdown: string }) {
     <div className="answer">
       <Markdown
         components={{
-          img: ({ src }) => <span>[image not loaded: {typeof src === "string" && src ? src : "address removed"}]</span>,
+          img: ({ src }) => <span>[image not loaded: {usable(src) ? src : "address removed"}]</span>,
           a: ({ href, children }) =>
-            href ? (
+            usable(href) ? (
               <>
                 <a href={href} target="_blank" rel="noopener noreferrer">
                   {children}
@@ -19,7 +22,7 @@ export function SafeText({ markdown }: { markdown: string }) {
                 ({href})
               </>
             ) : (
-              <>{children}</>
+              <>{children} (address removed)</>
             ),
         }}
       >

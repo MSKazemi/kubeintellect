@@ -27,6 +27,10 @@
     font-size: 15px;
     line-height: 1.5;
   }
+  /* What react-aria would otherwise inject as an inline <style>; see index.html. */
+  [data-react-aria-pressable] {
+    touch-action: pan-x pan-y pinch-zoom;
+  }
   :focus-visible {
     outline: 3px solid var(--color-accent);
     outline-offset: 2px;

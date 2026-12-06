@@ -72,6 +72,14 @@ describe("coverage", () => {
     expect(coverage(read(quiet), read(digest), read(health))).toContainEqual({ label: "Memory", value: "Not working as expected", level: "attention" });
   });
 
+  test.each([
+    [{ enabled: false, healthy: true, state: "sqlite" }, "Off (sqlite)", "unknown"],
+    [{ enabled: false, healthy: false, state: "connecting" }, "Not running (connecting)", "attention"],
+    [{ enabled: true, healthy: true, state: "ready" }, "Working", "ok"],
+  ])("memory %j reads as %s", (status, value, level) => {
+    expect(coverage(read(quiet), read(digest), read({ ...health, memory: status }))).toContainEqual({ label: "Memory", value, level });
+  });
+
   test("a stale read says nothing is known rather than repeating the last good value", () => {
     const rows = coverage({ ...read(quiet), error: "timeout" }, read(digest), { ...read(health), error: "timeout" });
     expect(rows.filter((r) => r.level === "ok")).toEqual([]);
