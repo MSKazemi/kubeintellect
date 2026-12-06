@@ -3,6 +3,7 @@
 With POSTMORTEM_LLM_NARRATIVE on, reading a postmortem calls a model. A screen that shows an
 investigation's stored conclusion needs the deterministic fields only.
 """
+
 from unittest.mock import AsyncMock
 
 import pytest
@@ -15,10 +16,18 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture()
 def recorded(monkeypatch):
-    row = {"seq": 0, "kind": "tool_call", "payload": {"command": "kubectl get pods"}, "created_at": 1.0}
+    row = {
+        "seq": 0,
+        "kind": "tool_call",
+        "payload": {"command": "kubectl get pods"},
+        "created_at": 1.0,
+    }
     monkeypatch.setattr(flight_recorder, "fetch_episode", AsyncMock(return_value=[row]))
-    monkeypatch.setattr(flight_recorder, "verify_episode",
-                        AsyncMock(return_value=flight_recorder.ChainVerdict(True, True)))
+    monkeypatch.setattr(
+        flight_recorder,
+        "verify_episode",
+        AsyncMock(return_value=flight_recorder.ChainVerdict(True, True)),
+    )
     monkeypatch.setattr(settings, "POSTMORTEM_LLM_NARRATIVE", True)
     model = AsyncMock(return_value=None)
     monkeypatch.setattr(postmortem, "synthesize_narrative", model)
