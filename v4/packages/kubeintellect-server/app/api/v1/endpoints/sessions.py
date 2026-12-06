@@ -24,7 +24,7 @@ router = APIRouter()
 
 class SessionAnswer(BaseModel):
     session_id: str
-    status: Literal["answered", "no_answer", "awaiting_approval"]
+    status: Literal["answered", "no_answer", "awaiting_approval", "unfinished"]
     question: str | None = None
     answer: str | None = None
     redaction_changed: bool = False
@@ -54,6 +54,8 @@ async def get_session_answer(session_id: str) -> SessionAnswer:
             detail=f"this server has no stored conversation for session '{session_id}'",
         )
     stored = read_stored_answer(
-        values.get("messages") or [], bool(_pending_approvals(snapshot))
+        values.get("messages") or [],
+        awaiting_approval=bool(_pending_approvals(snapshot)),
+        unfinished=bool(getattr(snapshot, "next", None)),
     )
     return SessionAnswer(session_id=session_id, **asdict(stored))

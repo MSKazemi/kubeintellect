@@ -5,7 +5,7 @@ import type { Digest, FindingsResponse, Health, Investigation, RollbackPoint } f
 import { useRead } from "../api/useRead";
 import { useAuth } from "../auth/context";
 import { Block, Empty } from "../components/Block";
-import { coverage, type CoverageRow, type DetectionRow, groupDetections, headline } from "../lib/now";
+import { coverage, type CoverageRow, type DetectionRow, groupDetections, headline, recorderGaps } from "../lib/now";
 import { when } from "../lib/time";
 
 const SEVERITY: Record<string, { word: string; tone: string }> = {
@@ -20,7 +20,8 @@ const outcomeText = (outcome: string | null) =>
   outcome === "no_conclusion" ? "No conclusion recorded" : outcome ? sentence(outcome) : "Outcome not recorded";
 
 const verifiedText = (verified: boolean | null) =>
-  verified === true ? "Verified" : verified === false ? "Not verified" : "Verification not recorded";
+  // `false` is a re-check that ran and still found problems; one that did not run is `null`.
+  verified === true ? "Verified" : verified === false ? "Checked after the change: problems still seen" : "Verification not recorded";
 
 const restoreText = (restorable: boolean | null) =>
   restorable === true ? "Restorable" : restorable === false ? "Not restorable" : "Restorability unknown";
@@ -45,7 +46,7 @@ function Detection({ row }: { row: DetectionRow }) {
         </p>
         <p className="font-mono text-sm">{row.evidence}</p>
       </div>
-      <Link to={`/investigations/${encodeURIComponent(`auto-${row.latestId}`)}`} className="button-quiet">
+      <Link to={`/investigations/${encodeURIComponent(`auto-${row.investigationId}`)}`} className="button-quiet">
         Look up investigation
       </Link>
     </li>
@@ -93,15 +94,19 @@ export function Now() {
   const findings = useRead<FindingsResponse>(["findings"], (s) => getJson("/v1/findings?limit=500", key, s), 15_000);
   const digest = useRead<Digest>(["digest"], (s) => getJson("/v1/digest?hours=24", key, s), 60_000);
   const health = useRead<Health>(["health"], (s) => getJson("/healthz", key, s), 30_000);
-  const top = headline(findings, digest);
-  const recordHasGaps = !!digest.error || (digest.data?.degraded_reasons.length ?? 0) > 0;
+  const top = headline(findings, digest, health);
+  const recordHasGaps = !!digest.error || (digest.data?.degraded_reasons.length ?? 0) > 0 || recorderGaps(health).length > 0;
+  const named = new Set(digest.data?.auto_investigations.flatMap((item) => item.session_id ?? []));
   const nothingRecorded = (what: string) =>
     recordHasGaps ? `None recorded, but the record has gaps (see above): this does not show that ${what}.` : "None recorded in the last 24 hours.";
 
   return (
     <div className="mx-auto flex max-w-[1392px] flex-wrap items-start gap-6 px-4 py-8 sm:px-6">
       <main className="flex min-w-0 flex-[999_1_600px] flex-col gap-6">
-        <h1 className="max-w-[26ch] text-3xl leading-tight font-semibold">{top.text}</h1>
+        {/* Announced when a re-read changes it: a screen-reader user must hear "incomplete" too. */}
+        <h1 aria-live="polite" aria-atomic="true" className="max-w-[26ch] text-3xl leading-tight font-semibold">
+          {top.text}
+        </h1>
         {top.reasons.length > 0 && (
           <div className="rounded-lg border-2 border-ink bg-attention px-5 py-4">
             <h2 className="font-semibold">Why the picture is incomplete</h2>
@@ -116,7 +121,7 @@ export function Now() {
 
         <Block title="Recent detections" read={findings} note="Held in memory: a server restart empties this list.">
           {(data) => {
-            const rows = groupDetections(data.findings);
+            const rows = groupDetections(data.findings, named);
             if (rows.length === 0) return <Empty>No detections held. The coverage panel shows what could be seen.</Empty>;
             return (
               <ul>

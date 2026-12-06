@@ -16,6 +16,14 @@ describe("isSessionId", () => {
   test.each(["auto-fnd-1.v2", "my session 1"])("%j is one", (id) => expect(isSessionId(id)).toBe(true));
 });
 
+describe("an unfinished turn", () => {
+  test("is said to be unfinished, and no older summary stands in for it", async () => {
+    fetch.mockResolvedValueOnce(res(200, { status: "unfinished", question: "q", answer: null }));
+    expect(await loadConclusion("s1", null)).toEqual({ kind: "unfinished" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("loadReplay", () => {
   test.each([
     [{ chain_verified: true, chain_valid: true }, "valid"],

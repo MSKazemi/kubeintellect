@@ -108,6 +108,7 @@ export function evidenceFrom(frames: Frame[], role: string): Evidence[] {
 export type Conclusion =
   | { kind: "answer"; text: string; question: string | null; redactionChanged: boolean }
   | { kind: "waiting" }
+  | { kind: "unfinished" }
   | { kind: "summary"; text: string }
   | { kind: "nothing" }
   | { kind: "unreadable" };
@@ -118,6 +119,7 @@ export async function loadConclusion(id: string, key: string | null, signal?: Ab
   try {
     const stored = await getJson<StoredAnswer>(`/v1/sessions/${path}/answer`, key, signal);
     if (stored.status === "awaiting_approval") return { kind: "waiting" };
+    if (stored.status === "unfinished") return { kind: "unfinished" };
     if (stored.status === "answered" && stored.answer) {
       return { kind: "answer", text: stored.answer, question: stored.question ?? null, redactionChanged: !!stored.redaction_changed };
     }

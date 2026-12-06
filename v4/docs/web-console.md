@@ -51,9 +51,9 @@ read from the API with your key. Use HTTPS whenever the server is not on your ow
 
 | Block | What it shows | What it cannot show |
 |---|---|---|
-| Headline | How many detections there are, and whether the picture is complete | Whether a problem is solved: the server keeps no resolved state |
+| Headline | How many detections there are, and whether the picture is complete: not if a source cannot be read, reports a gap, or the flight recorder is off or has lost events | Whether a problem is solved: the server keeps no resolved state |
 | Recent detections | What the detectors found; repeats of one problem on one object are one row | Anything from before a server restart: the list is held in memory |
-| Automatic investigations | Investigations of the last 24 hours and their outcome | Investigations that were not recorded |
+| Automatic investigations | Investigations of the last 24 hours, their outcome, and what a check after a change found | Investigations that were not recorded |
 | State captured before changes | What was saved before a change, and whether it can be restored | Who approved it, or whether the change ran or worked |
 | What can be seen right now | Whether the cluster is watched, and the state of predictions, metric queries, the flight recorder and memory | Logs: they are listed as **Not checked** |
 
@@ -65,16 +65,22 @@ Changes waiting for approval are not listed. Use `kq` for them.
 
 ## Investigation
 
-Open one from a detection, from an investigation, or by typing a session id.
+Open one from a detection, from an investigation, or by typing a session id. A problem that repeats
+within 30 minutes is investigated once, so a repeated detection leads to that investigation.
 
 - **Evidence** lists the tool calls and their results in order. Results may be shortened.
   It says where it comes from: the durable record (with the result of the integrity check), or
   only this server's memory. A durable record needs Postgres; see
   [Flight recorder](flight-recorder.md).
 - **Conclusion** is the agent's answer, read from the stored conversation. It is not part of the
-  tamper-evident record. Secrets are removed before it is sent, and so is the host of every web
-  address, so links in an answer cannot be followed. If there is no stored answer, a short
-  recorded summary is shown, labelled as such.
+  tamper-evident record. While an investigation is running, or after one that stopped early, no
+  answer is shown. If there is no stored answer, a short recorded summary is shown, labelled as
+  such.
+- Secrets are removed from the answer before it is sent. This is cautious: a line that only
+  *mentions* a secret, token or password can be removed whole (shown as
+  **[line removed to protect secrets]**), so a diagnosis about a missing Secret or an expired token
+  may lose its key line. The host of every `http://` and `https://` address is removed too, and
+  such a link is shown as **(address removed)**. Other links stay, with their address shown.
 
 "No record was found", "the records were removed" and "it cannot be told" are different answers,
 and the page keeps them apart.

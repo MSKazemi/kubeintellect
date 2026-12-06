@@ -337,7 +337,8 @@ curl http://localhost:8000/v1/sessions/demo-1/answer \
 | `status` | Meaning |
 |---|---|
 | `answered` | `answer` is the reply that ended the last turn. |
-| `no_answer` | The last turn has no reply (still running, or it ended without one). An earlier turn's answer is never returned in its place. |
+| `no_answer` | The last turn ended without a reply. An earlier turn's answer is never returned in its place. |
+| `unfinished` | The last turn still has work to do: it is running, or it stopped early. `answer` is `null`. |
 | `awaiting_approval` | The session is paused on a change waiting for approval. `answer` is `null` and the change is not returned here. |
 
 `question` and `answer` are always redacted; `redaction_changed: true` means text was removed or

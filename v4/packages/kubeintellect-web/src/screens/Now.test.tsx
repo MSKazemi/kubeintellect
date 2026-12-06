@@ -73,9 +73,9 @@ describe("Now", () => {
     expect(block("Recent detections").queryByText(/No detections held/)).toBeNull();
   });
 
-  test("a detection leads to its latest session", async () => {
+  test("a repeated detection leads to the investigation that was opened for it", async () => {
     await show();
-    expect(block("Recent detections").getByRole("link")).toHaveAttribute("href", "/ui/investigations/auto-b");
+    expect(block("Recent detections").getByRole("link")).toHaveAttribute("href", "/ui/investigations/auto-a");
     expect(block("Recent detections").getByText("Held in memory: a server restart empties this list.")).toBeVisible();
   });
 
@@ -94,7 +94,7 @@ describe("Now", () => {
 
   test.each([
     [true, "Verified"],
-    [false, "Not verified"],
+    [false, "Checked after the change: problems still seen"],
     [null, "Verification not recorded"],
   ])("verified %s reads as %s", async (verified, words) => {
     digest = { ...digest, auto_investigations: [investigation({ verified })] };
@@ -123,5 +123,32 @@ describe("Now", () => {
     await show();
     expect(screen.getByText("Changes waiting for approval are not listed here yet.")).toBeVisible();
     expect(document.body.textContent).not.toMatch(/all clear|open problem|healthy/i);
+  });
+
+  test("an investigation the digest names is the one a detection leads to", async () => {
+    digest = { degraded_reasons: [], rollback_points: [], auto_investigations: [investigation({ session_id: "auto-b" })] };
+    await show();
+    expect(await block("Recent detections").findByRole("link")).toHaveAttribute("href", "/ui/investigations/auto-b");
+  });
+
+  test("a change that was checked and did not hold is not called merely unverified", async () => {
+    digest = { degraded_reasons: [], rollback_points: [], auto_investigations: [investigation({ outcome: "partial", verified: false })] };
+    await show();
+    expect(await block("Automatic investigations").findByText("Checked after the change: problems still seen")).toBeVisible();
+  });
+
+  test("a lost record is never reported as nothing having happened", async () => {
+    fetch.mockImplementation(async (url: string) => {
+      if (url.startsWith("/v1/findings")) return new Response(JSON.stringify(findings));
+      if (url.startsWith("/v1/digest")) return new Response(JSON.stringify(digest));
+      return new Response(JSON.stringify({ recorder: { enabled: true, state: "ready", lost_while_down: 2 } }));
+    });
+    await show();
+    expect(await block("Automatic investigations").findByText(/this does not show that none ran/)).toBeVisible();
+  });
+
+  test("a change of the headline is announced without moving focus", async () => {
+    await show();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAttribute("aria-live", "polite");
   });
 });

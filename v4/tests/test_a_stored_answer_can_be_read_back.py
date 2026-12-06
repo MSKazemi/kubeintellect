@@ -48,6 +48,13 @@ def test_a_paused_session_returns_neither_answer_nor_command():
     assert (got.status, got.answer) == ("awaiting_approval", None)
 
 
+def test_a_turn_that_has_not_finished_has_no_answer_yet():
+    # On the Cortex graph the gather loop ends on a text reply before the answer is written.
+    messages = [*TURN[:3], AIMessage("I have what I need; let me now summarise.")]
+    got = read_stored_answer(messages, awaiting_approval=False, unfinished=True)
+    assert (got.status, got.answer) == ("unfinished", None)
+
+
 def test_secrets_are_redacted_and_the_change_is_reported():
     messages = [HumanMessage("q"), AIMessage("password: sample-not-a-real-password")]
     got = read_stored_answer(messages, awaiting_approval=False)
@@ -97,6 +104,15 @@ def test_the_route_answers(monkeypatch):
         and r.json()["status"] == "answered"
         and r.json()["session_id"] == "s1"
     )
+
+
+def test_the_route_sees_a_turn_that_still_has_work_to_do(monkeypatch):
+    # Running, or failed part way: the stored conversation cannot tell which.
+    snapshot = SimpleNamespace(
+        values={"messages": TURN}, tasks=(), next=("synthesize",)
+    )
+    r = _get(monkeypatch, _graph(snapshot))
+    assert (r.json()["status"], r.json()["answer"]) == ("unfinished", None)
 
 
 def test_the_route_sees_a_waiting_approval(monkeypatch):

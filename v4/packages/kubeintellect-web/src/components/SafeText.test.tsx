@@ -24,3 +24,10 @@ test("an address the server removed is not offered as a link", () => {
   expect(container.textContent).toContain("[image not loaded: address removed]");
   expect(container.textContent).not.toContain("%3C");
 });
+
+test("a line the server removed reads as removed, not as a heading", () => {
+  const { container } = render(<SafeText markdown={"The cause:\n# <redacted-line>\n# <redacted-line>\nRestart it."} />);
+  expect(container.querySelector("h1")).toBeNull();
+  expect(container.textContent).toContain("[line removed to protect secrets]");
+  expect(container.textContent).not.toContain("redacted-line");
+});

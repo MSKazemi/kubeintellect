@@ -19,7 +19,7 @@ from app.utils.redact import redact_secrets
 
 @dataclass(frozen=True)
 class StoredAnswer:
-    status: Literal["answered", "no_answer", "awaiting_approval"]
+    status: Literal["answered", "no_answer", "awaiting_approval", "unfinished"]
     question: str | None
     answer: str | None
     redaction_changed: bool
@@ -33,13 +33,14 @@ def _redacted(text: str | None) -> tuple[str | None, bool]:
 
 
 def read_stored_answer(
-    messages: Sequence[BaseMessage], awaiting_approval: bool
+    messages: Sequence[BaseMessage], awaiting_approval: bool, unfinished: bool = False
 ) -> StoredAnswer:
     """The last turn's question and answer.
 
     Only messages after the last question count: an earlier turn's answer is never offered as the
     answer to a later one. A turn paused on an approval has no answer, and the pending call is not
-    returned here.
+    returned here. Nor has a turn that still has work to do (running, or stopped by a failure):
+    its latest text may be a remark made on the way, before the answer was written or checked.
     """
     asked = next(
         (i for i in range(len(messages) - 1, -1, -1) if messages[i].type == "human"),
@@ -50,6 +51,8 @@ def read_stored_answer(
     )
     if awaiting_approval:
         return StoredAnswer("awaiting_approval", question, None, question_changed)
+    if unfinished:
+        return StoredAnswer("unfinished", question, None, question_changed)
     replies = () if asked is None else messages[asked + 1 :]
     text = next(
         (

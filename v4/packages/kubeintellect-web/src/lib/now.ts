@@ -13,11 +13,28 @@ export interface DetectionRow {
   firstSeen: number;
   lastSeen: number;
   latestId: string;
+  /** The firing whose session holds the investigation; a repeat soon after opens none. */
+  investigationId: string;
   evidence: string;
   etaMinutes: number | null;
 }
 
-export function groupDetections(findings: Finding[]): DetectionRow[] {
+/** The watchtower opens one investigation per problem and object in this long (watchtower.py). */
+const INVESTIGATION_COOLDOWN_SECONDS = 1800;
+
+/** The newest firing that the digest names as investigated, or that the cooldown let through. */
+function investigated(inOrder: Finding[], named: ReadonlySet<string>): string {
+  let openedAt = -Infinity;
+  let found = inOrder[0].id;
+  for (const finding of inOrder) {
+    const opens = finding.fired_at - openedAt >= INVESTIGATION_COOLDOWN_SECONDS;
+    if (opens) openedAt = finding.fired_at;
+    if (opens || named.has(`auto-${finding.id}`)) found = finding.id;
+  }
+  return found;
+}
+
+export function groupDetections(findings: Finding[], named: ReadonlySet<string> = new Set()): DetectionRow[] {
   const groups = new Map<string, Finding[]>();
   for (const finding of findings) {
     const key = JSON.stringify([finding.playbook, finding.namespace, finding.object]);
@@ -40,6 +57,7 @@ export function groupDetections(findings: Finding[]): DetectionRow[] {
         firstSeen: Math.min(...group.map((f) => f.first_seen)),
         lastSeen: latest.fired_at,
         latestId: latest.id,
+        investigationId: investigated(inOrder, named),
         evidence: shown.evidence,
         etaMinutes: happened ? null : (latest.eta_minutes ?? null),
       };
@@ -47,7 +65,18 @@ export function groupDetections(findings: Finding[]): DetectionRow[] {
     .sort((a, b) => b.lastSeen - a.lastSeen);
 }
 
-export function headline(findings: Read<FindingsResponse>, digest: Read<Digest>) {
+/** Why the flight recorder's record of what happened may have holes. */
+export function recorderGaps(health: Read<Health>): string[] {
+  const reasons: string[] = [];
+  if (health.error) reasons.push(`Server status could not be ${health.data ? "refreshed" : "read"}: ${health.error}`);
+  if (!health.data) return reasons;
+  const recorder = health.data.recorder;
+  if (recorder?.state !== "ready") reasons.push(`The flight recorder is not recording (${recorder?.state ?? "not reported"}).`);
+  else if (recorder.lost_while_down) reasons.push(`The flight recorder lost ${recorder.lost_while_down} events while it was down.`);
+  return reasons;
+}
+
+export function headline(findings: Read<FindingsResponse>, digest: Read<Digest>, health: Read<Health>) {
   const reasons: string[] = [];
   const held = findings.data;
   if (held) {
@@ -60,14 +89,16 @@ export function headline(findings: Read<FindingsResponse>, digest: Read<Digest>)
   if (digest.error) {
     reasons.push(`The record of the last 24 hours could not be ${digest.data ? "refreshed" : "read"}: ${digest.error}`);
   }
+  const serverGaps = recorderGaps(health);
+  reasons.push(...serverGaps);
   const unique = [...new Set(reasons)];
 
   if (!held && findings.error) return { text: "Detections could not be read", complete: false, reasons: unique };
-  if (!held || (!digest.data && !digest.error)) return { text: "Reading…", complete: false, reasons: unique };
+  if (!held || (!digest.data && !digest.error) || (!health.data && !health.error)) return { text: "Reading…", complete: false, reasons: unique };
 
   const complete =
     !findings.error && !digest.error && held.sensorium === "active" && held.gap_count === 0 &&
-    digest.data?.degraded_reasons.length === 0;
+    digest.data?.degraded_reasons.length === 0 && serverGaps.length === 0;
   const count = groupDetections(held.findings).length;
   const counted = `${count} ${count === 1 ? "detection" : "detections"}`;
   const text = complete

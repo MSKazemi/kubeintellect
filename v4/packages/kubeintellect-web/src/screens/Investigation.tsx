@@ -9,6 +9,7 @@ import { useAuth } from "../auth/context";
 import { Block, Empty } from "../components/Block";
 import { SafeText } from "../components/SafeText";
 import { type Conclusion, evidenceFrom, isSessionId, loadConclusion, loadReplay, type Replay } from "../lib/investigation";
+import { plainMarkers } from "../lib/text";
 
 const NOT_AN_ID = "That is not a session id.";
 
@@ -69,7 +70,7 @@ function ConclusionBody({ conclusion }: { conclusion: Conclusion }) {
           {conclusion.question && (
             <details>
               <summary className="min-h-11 cursor-pointer py-3 font-medium">What was asked</summary>
-              <p className="output">{conclusion.question}</p>
+              <p className="output">{plainMarkers(conclusion.question)}</p>
             </details>
           )}
           <SafeText markdown={conclusion.text} />
@@ -84,6 +85,8 @@ function ConclusionBody({ conclusion }: { conclusion: Conclusion }) {
       );
     case "waiting":
       return <Line>This investigation stopped at a change waiting for approval.</Line>;
+    case "unfinished":
+      return <Line>This investigation has not finished: it is still running, or it stopped early. No answer is shown.</Line>;
     case "nothing":
       return <Line>No answer text is stored for this investigation.</Line>;
     case "unreadable":

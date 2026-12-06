@@ -56,7 +56,7 @@ export interface Health {
 }
 
 export interface StoredAnswer {
-  status: "answered" | "no_answer" | "awaiting_approval";
+  status: "answered" | "no_answer" | "awaiting_approval" | "unfinished";
   question?: string | null;
   answer?: string | null;
   redaction_changed?: boolean;

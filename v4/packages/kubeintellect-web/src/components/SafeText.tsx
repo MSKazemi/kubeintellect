@@ -1,5 +1,7 @@
 import Markdown from "react-markdown";
 
+import { plainMarkers } from "../lib/text";
+
 /** The server replaces the host of every address it reads back; what is left leads nowhere. */
 const usable = (address: unknown): address is string => typeof address === "string" && address !== "" && !/(<|%3C)redacted/i.test(address);
 
@@ -26,7 +28,7 @@ export function SafeText({ markdown }: { markdown: string }) {
             ),
         }}
       >
-        {markdown}
+        {plainMarkers(markdown)}
       </Markdown>
     </div>
   );
