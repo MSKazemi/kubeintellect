@@ -353,6 +353,18 @@ jobs:
         working-directory: v4
         run: uv lock --check
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: v4/packages/kubeintellect-web/package-lock.json
+
+      - name: Build the web console
+        working-directory: v4/packages/kubeintellect-web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
       - name: Build workspace distributions
         working-directory: v4
         run: |
@@ -360,6 +372,11 @@ jobs:
           uv build --package kube-q       -o dist
           uv build --package kubeintellect -o dist
           ls -l dist
+
+      # A wheel without the console installs cleanly and answers 503 on /ui/.
+      - name: The server wheel carries the web console
+        working-directory: v4
+        run: python -m zipfile -l dist/kubeintellect-*.whl | grep 'app/web_dist/index.html'
 
       - name: Install into a clean environment
         working-directory: v4
@@ -407,7 +424,9 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: v4/packages/kube-q/web/package-lock.json
+          cache-dependency-path: |
+            v4/packages/kube-q/web/package-lock.json
+            v4/packages/kubeintellect-web/package-lock.json
 
       - name: Install (lockfile must match the manifest)
         run: npm ci --no-audit --no-fund
@@ -417,6 +436,33 @@ jobs:
 
       - name: next build
         run: npm run build
+
+      # The web console the server serves at /ui/. Its browser tests start a real server.
+      - uses: ./.github/actions/setup-uv
+        with:
+          python-version: "3.12"
+          uv-version: ${{ env.UV_VERSION }}
+
+      - name: Console server dependencies
+        working-directory: v4
+        run: uv sync --locked
+
+      - name: Console install (lockfile must match the manifest)
+        working-directory: v4/packages/kubeintellect-web
+        run: npm ci --no-audit --no-fund
+
+      - name: Console lint, tests and build
+        working-directory: v4/packages/kubeintellect-web
+        run: |
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Console browser tests
+        working-directory: v4/packages/kubeintellect-web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
   image:
     name: Container image (build + serve)
     runs-on: ubuntu-latest
@@ -460,6 +506,7 @@ jobs:
             -e AZURE_OPENAI_API_KEY=dummy \
             -e OPENAI_API_KEY=dummy \
             -e POSTGRES_HOST=kipg \
+            -e WEB_CONSOLE_ENABLED=true \
             kubeintellect:ci
           for _ in $(seq 1 45); do
             if [ "$(curl -s -o /tmp/hz.json -w '%{http_code}' http://127.0.0.1:8000/healthz)" = "200" ]; then
@@ -471,3 +518,12 @@ jobs:
           echo "::error::the container never served /healthz"
           docker logs kiapp 2>&1 | tail -40
           exit 1
+
+      - name: The image serves the web console
+        run: |
+          code=$(curl -s -o /tmp/ui.html -w '%{http_code}' http://127.0.0.1:8000/ui/)
+          if [ "$code" != "200" ] || ! grep -q 'id="root"' /tmp/ui.html; then
+            echo "::error::/ui/ answered $code"
+            docker logs kiapp 2>&1 | tail -40
+            exit 1
+          fi
