@@ -182,6 +182,7 @@ async def build_digest(hours: float = 24.0) -> dict:
                 "outcome": ep["outcome"],
                 "verified": ep["verified"],
                 "playbooks": list(ep["playbooks"] or []),
+                "session_id": ep.get("request_id"),
             })
 
     # An episode is written only when a turn ends in a root-cause analysis or in a change. A watchtower
@@ -199,6 +200,7 @@ async def build_digest(hours: float = 24.0) -> dict:
             "outcome": "no_conclusion",
             "verified": None,
             "playbooks": [finding["playbook"]] if finding.get("playbook") else [],
+            "session_id": session_id,
         })
     digest["auto_investigations"].sort(key=lambda a: a["at"])
 
