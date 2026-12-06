@@ -518,6 +518,8 @@ rollback points. Each entry in `rollback_points` carries `restorable` — `false
 captured YAML was redacted or truncated and must not be applied, and a missing field means the
 capture predates the check. See
 [Flight Recorder → Restorable vs recorded](flight-recorder.md#restorable-vs-recorded).
+The `command` of each rollback point goes only to `superadmin`, `admin` and `operator` keys; any
+other key gets `Not shown to a read-only key.` in its place.
 
 | Query param | Default | Meaning |
 |---|---|---|

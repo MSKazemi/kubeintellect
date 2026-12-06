@@ -49,3 +49,14 @@ def for_role(frames: list[dict], role: str) -> list[dict]:
             frame["command"] = WITHHELD
         out.append(frame)
     return out
+
+
+def digest_for_role(digest: dict, role: str) -> dict:
+    """The morning digest as `role` may read it: a captured change's command is a change's command too."""
+    if role in DECIDERS:
+        return digest
+    out = dict(digest)
+    out["rollback_points"] = [
+        {**point, "command": WITHHELD} for point in digest.get("rollback_points", [])
+    ]
+    return out

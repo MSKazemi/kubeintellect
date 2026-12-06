@@ -134,3 +134,54 @@ def test_the_stored_frames_are_not_changed_for_the_next_reader():
 def test_a_call_that_only_looks_like_the_change_is_still_shown_when_nothing_asked():
     frames = [{"type": "tool_call", "tool": "run_kubectl", "command": CHANGE}]
     assert change_details.for_role(frames, "readonly") == frames
+
+
+# The morning digest lists the state captured before each change, with the command.
+def _digest(monkeypatch, key, fmt="json"):
+    from app.api.v1.endpoints import digest as digest_api
+
+    async def fake(hours=24.0):
+        return {
+            "rollback_points": [
+                {
+                    "rollback_id": "rb1",
+                    "command": CHANGE,
+                    "restorable": True,
+                    "capture_notes": [],
+                }
+            ],
+            "findings": [],
+        }
+
+    monkeypatch.setattr(digest_api, "build_digest", fake)
+    monkeypatch.setattr(
+        digest_api,
+        "render_markdown",
+        lambda d: "\n".join(r["command"] for r in d["rollback_points"]),
+    )
+    return TestClient(app).get(
+        f"/v1/digest?format={fmt}", headers={"Authorization": f"Bearer {key}"}
+    )
+
+
+@pytest.mark.parametrize("fmt", ["json", "markdown"])
+def test_the_digest_does_not_hand_a_read_only_key_the_command_of_a_change(
+    monkeypatch, fmt
+):
+    r = _digest(monkeypatch, "ki-ro", fmt)
+    assert r.status_code == 200 and "apply -f" not in r.text
+    if fmt == "json":
+        point = r.json()["rollback_points"][0]
+        assert point["command"] == change_details.WITHHELD
+        assert point["rollback_id"] == "rb1" and point["restorable"] is True
+
+
+@pytest.mark.parametrize("key", ["ki-op", "ki-admin", "ki-super"])
+def test_the_digest_still_gives_a_deciding_key_the_command(monkeypatch, key):
+    assert _digest(monkeypatch, key).json()["rollback_points"][0]["command"] == CHANGE
+
+
+def test_filtering_the_digest_does_not_change_the_one_that_was_built():
+    built = {"rollback_points": [{"command": CHANGE}]}
+    change_details.digest_for_role(built, "readonly")
+    assert built["rollback_points"][0]["command"] == CHANGE

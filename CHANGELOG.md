@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 - Both replay routes (`/v1/events/replay/{session_id}` and `/v1/episodes/{episode_id}/replay`) now give an approval request's `command` and `stdin_yaml`, and the tool call and captured state that name the same command, only to `superadmin`, `admin` and `operator` keys. Other keys, and roles the server does not know, see that an approval was asked for and at what risk.
+- `GET /v1/digest` gives the `command` of each captured change (`rollback_points`) only to the same keys; others see a short notice in its place.
 
 ## [2.9.1] - 2026-12-04
 
