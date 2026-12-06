@@ -158,6 +158,23 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.9.2 (from 2.9.1)
+
+These changes are in `CHANGELOG.md` under **[2.9.2]**. There is no database migration. `kube-q`
+stays at 1.8.0 and `ki-protocol` at 1.2.0.
+
+### Read-only keys no longer see the command of a waiting change
+
+The two replay routes and `GET /v1/digest` now give a change's `command` and `stdin_yaml` only to
+`superadmin`, `admin` and `operator` keys. A read-only key gets `Not shown to a read-only key.`
+instead, and still sees that an approval was asked for and at what risk.
+
+If you use `kq replay`, a dashboard or a script with a `readonly` key and it printed those
+commands, it will now print the notice. Use an `operator` or `admin` key to read them. Nothing
+else changes: who may run, approve or refuse a change is not touched.
+
+---
+
 ## Upgrading to 2.9.1 (from 2.9.0)
 
 These changes are in `CHANGELOG.md` under **[2.9.1]**. There is no database migration. `kube-q`

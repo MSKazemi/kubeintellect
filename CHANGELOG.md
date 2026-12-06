@@ -11,9 +11,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-### Changed
-- Both replay routes (`/v1/events/replay/{session_id}` and `/v1/episodes/{episode_id}/replay`) now give an approval request's `command` and `stdin_yaml`, and the tool call and captured state that name the same command, only to `superadmin`, `admin` and `operator` keys. Other keys, and roles the server does not know, see that an approval was asked for and at what risk.
-- `GET /v1/digest` gives the `command` of each captured change (`rollback_points`) only to the same keys; others see a short notice in its place.
+## [2.9.2] - 2026-12-06
+
+### Fixed — a read-only key could read the command and YAML of a change waiting for approval
+
+- Any valid key, `readonly` included, could read what an operator was being asked to approve:
+  the stored request for approval holds the command and, for `apply`, the whole manifest, and
+  the replay routes returned it as recorded. Now `GET /v1/events/replay/{session_id}`,
+  `GET /v1/episodes/{episode_id}/replay` and the `rollback_points` in `GET /v1/digest` give a
+  change's `command` and `stdin_yaml` only to `superadmin`, `admin` and `operator` keys. Any
+  other key, and any role the server does not know, still sees that an approval was asked for,
+  its `risk_level` and `action_id`, with a short notice in place of the command. The tool call
+  and captured state that name the same command are held back too.
+- This changes only what is shown. Who may run, approve or refuse a change is not touched.
+  Versions before 2.9.2 are affected.
 
 ## [2.9.1] - 2026-12-04
 
