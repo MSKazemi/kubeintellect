@@ -77,9 +77,14 @@ all = [
 [project.scripts]
 kubeintellect = "app.cli:main"
 
+[tool.hatch.build]
+# The built web console is gitignored; without this neither the sdist nor the wheel carries it.
+artifacts = ["app/web_dist/**"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["app"]
-artifacts = ["app/db/schema.sql"]
+# A target's list replaces the one above, so both are named.
+artifacts = ["app/db/schema.sql", "app/web_dist/**"]
 
 # Pre-existing V2 style in files the P4 cortex rebuild will replace — scoped
 # ignores instead of churn. New V4 code gets no exemptions.

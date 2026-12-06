@@ -54,8 +54,12 @@ def _summarize(kind: str, p: dict) -> str:
     return summarise_record(kind, p)
 
 
-async def build_postmortem(episode_id: str) -> dict:
-    """Reconstruct a grounded postmortem for one episode from the decision_log."""
+async def build_postmortem(episode_id: str, narrative: bool = True) -> dict:
+    """Reconstruct a grounded postmortem for one episode from the decision_log.
+
+    ``narrative=False`` skips the optional model narrative whatever `POSTMORTEM_LLM_NARRATIVE`
+    says, for a reader that wants the recorded fields and must not spend tokens to get them.
+    """
     pm: dict = {
         "episode_id": episode_id,
         "generated_at": time.time(),
@@ -192,13 +196,13 @@ async def build_postmortem(episode_id: str) -> dict:
         f"point(s) · {len(pm['errors'])} error(s) · audit chain {chain}."
     )
     try:
-        narrative = await synthesize_narrative(pm)
+        written = await synthesize_narrative(pm) if narrative else None
     except _NarrativeFailed as exc:
-        narrative = None
+        written = None
         pm["enrichment_failed"].append(f"narrative ({exc})")
-    if narrative:
+    if written:
         try:
-            apply_grounding_gate(pm, narrative)
+            apply_grounding_gate(pm, written)
         except Exception as exc:
             # Fail CLOSED for the narrative, open for the request: an unchecked narrative is
             # never attached, and the deterministic postmortem is still returned.

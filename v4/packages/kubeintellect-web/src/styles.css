@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+/* Colours are CSS variables, so a second theme can replace them later. */
+@theme {
+  --color-ground: #eef1f4;
+  --color-surface: #ffffff;
+  --color-ink: #14212e;
+  --color-ink-soft: #2d4054;
+  --color-ink-line: #36495e;
+  --color-on-ink: #c3cfdc;
+  --color-accent: #2347c5;
+  --color-attention: #ffc247;
+  --color-ok: #0f6b47;
+  --color-ok-on-ink: #9fe0c2;
+  --color-warning: #8a4b00;
+  --color-warning-on-ink: #ffd27a;
+  --color-critical: #a61b24;
+  --color-line: #d3dbe4;
+  --color-muted: #4a5968;
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-ground font-sans text-ink antialiased;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  /* What react-aria would otherwise inject as an inline <style>; see index.html. */
+  [data-react-aria-pressable] {
+    touch-action: pan-x pan-y pinch-zoom;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Every control is at least 44 px high. */
+@layer components {
+  .button-primary {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md bg-ink px-5 font-semibold text-white disabled:cursor-default disabled:opacity-50;
+  }
+  .button-quiet {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-accent bg-surface px-4 text-accent;
+  }
+  .field {
+    @apply min-h-11 rounded-md border border-muted bg-surface px-3 font-mono;
+  }
+  .panel {
+    @apply rounded-lg border border-line bg-surface;
+  }
+  .output {
+    @apply max-h-96 overflow-auto rounded-md bg-ground p-3 font-mono text-sm break-words whitespace-pre-wrap;
+  }
+  /* Rendered answers: the base reset removes the defaults a reader needs. */
+  .answer {
+    @apply flex flex-col gap-3 break-words;
+  }
+  .answer :is(h1, h2, h3, h4) {
+    @apply font-semibold;
+  }
+  .answer ul {
+    @apply list-disc pl-5;
+  }
+  .answer ol {
+    @apply list-decimal pl-5;
+  }
+  .answer code {
+    @apply font-mono text-sm;
+  }
+  .answer pre {
+    @apply overflow-auto rounded-md bg-ground p-3;
+  }
+  .answer a {
+    @apply text-accent underline;
+  }
+}

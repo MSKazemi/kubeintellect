@@ -26,6 +26,7 @@ from app.api.v1.endpoints.health import router as health_router
 from app.api.v1.endpoints.namespaces import router as namespaces_router
 from app.api.v1.endpoints.postmortem import router as postmortem_router
 from app.api.v1.endpoints.preferences import router as preferences_router
+from app.api.v1.endpoints.sessions import router as sessions_router
 from app.api.v1.endpoints.v5_status import router as v5_status_router
 
 def require_authenticated(request: Request) -> str:
@@ -55,5 +56,6 @@ api_router.include_router(detectors_router)
 api_router.include_router(digest_router)
 api_router.include_router(postmortem_router)
 api_router.include_router(preferences_router)
+api_router.include_router(sessions_router)
 api_router.include_router(v5_status_router)
 api_router.include_router(auth_router)

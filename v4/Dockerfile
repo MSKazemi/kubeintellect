@@ -63,6 +63,17 @@ COPY packages/kubeintellect-server/app packages/kubeintellect-server/app
 COPY packages/kube-q/kube_q packages/kube-q/kube_q
 COPY packages/ki-protocol/ki_protocol packages/ki-protocol/ki_protocol
 
+# ── Web console builder (Node never enters the runtime image) ─────────────────
+FROM node:24-bookworm-slim AS web
+
+# The same layout as the repository: the build writes into the server package beside it.
+WORKDIR /build/packages/kubeintellect-web
+COPY packages/kubeintellect-web/package.json packages/kubeintellect-web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --no-audit --no-fund --ignore-scripts
+COPY packages/kubeintellect-web/ ./
+RUN npm run build
+
 # ── Stage 2: kubectl fetcher (curl never enters the runtime image) ─────────────
 FROM debian:bookworm-slim AS kubectl-fetcher
 
@@ -115,6 +126,8 @@ RUN chown app:app /app
 # Modules resolve from the working directory (/app), not from site-packages.
 COPY --from=builder --chown=app:app /build/.venv /app/.venv
 COPY --from=builder --chown=app:app /build/packages/kubeintellect-server/app ./app
+# Served at /ui/ only when WEB_CONSOLE_ENABLED=true.
+COPY --from=web --chown=app:app /build/packages/kubeintellect-server/app/web_dist ./app/web_dist
 COPY --from=builder --chown=app:app /build/packages/ki-protocol/ki_protocol  ./ki_protocol
 COPY --from=builder --chown=app:app /build/packages/kube-q/kube_q            ./kube_q
 

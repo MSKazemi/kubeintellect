@@ -12,6 +12,7 @@ from app.api.rate_limit import RateLimitMiddleware
 from app.api.v1.router import api_router, public_router
 from app.core.config import settings
 from app.utils.logger import logger, setup_logging
+from app.web_console import mount_console
 
 # Configure logging before anything else so uvicorn handlers are patched early.
 setup_logging()
@@ -335,3 +336,5 @@ from app.api.v1.endpoints.health import router as health_router
 app.include_router(health_router)          # /healthz — probe path (no version prefix)
 app.include_router(public_router, prefix=settings.API_V1_STR)  # /v1/healthz, /v1/readyz
 app.include_router(api_router, prefix=settings.API_V1_STR)
+if settings.WEB_CONSOLE_ENABLED:
+    mount_console(app)                     # static pages under /ui/; no data, no auth

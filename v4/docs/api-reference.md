@@ -319,6 +319,34 @@ endpoint, rendering the events as a table with a chain-integrity verdict.
 
 ---
 
+## `GET /v1/sessions/{session_id}/answer`
+
+What the session's last turn answered, read from the stored conversation (Postgres or SQLite). The
+flight recorder does not keep streamed text, so a replay alone cannot show it. This is **not** part of
+the tamper-evident record.
+
+```bash
+curl http://localhost:8000/v1/sessions/demo-1/answer \
+  -H "Authorization: Bearer $KUBE_Q_API_KEY"
+```
+
+```json
+{"session_id": "demo-1", "status": "answered", "question": "…", "answer": "…", "redaction_changed": false}
+```
+
+| `status` | Meaning |
+|---|---|
+| `answered` | `answer` is the reply that ended the last turn. |
+| `no_answer` | The last turn ended without a reply. An earlier turn's answer is never returned in its place. |
+| `unfinished` | The last turn still has work to do: it is running, or it stopped early. `answer` is `null`. |
+| `awaiting_approval` | The session is paused on a change waiting for approval. `answer` is `null` and the change is not returned here. |
+
+`question` and `answer` are always redacted; `redaction_changed: true` means text was removed or
+replaced, possibly whole lines. `404` means this server has no stored conversation for the session;
+`503` means the store could not be read, which is not the same thing. A dashboard key gets `403`.
+
+---
+
 ## `GET /v1/findings`
 
 Recent detector firings — produced without any LLM calls by the detector
@@ -597,6 +625,7 @@ any events for this episode — intact and complete are different claims. Requir
 | Query param | Default | Meaning |
 |---|---|---|
 | `format` | `json` | `json` (structured) or `markdown` (rendered, seq-cited). |
+| `narrative` | `true` | `false` never calls a model, whatever `POSTMORTEM_LLM_NARRATIVE` says; `narrative` is then `null`. |
 
 ```json
 {

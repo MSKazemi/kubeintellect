@@ -11,6 +11,12 @@
 # ── Claude Code artifacts ──────────────────────────────────────────────────────
 .claude/
 
+# ── Web console — the image installs and builds its own ───────────────────────
+**/node_modules/
+packages/kubeintellect-server/app/web_dist/
+packages/kubeintellect-web/test-results/
+packages/kubeintellect-web/playwright-report/
+
 # ── Python build / cache ───────────────────────────────────────────────────────
 .venv/
 __pycache__/

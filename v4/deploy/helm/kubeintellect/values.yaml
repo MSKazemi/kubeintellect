@@ -119,6 +119,10 @@ grafanaDashboard:
     labels:
       grafana_datasource: "1"
 
+# The read-only web console, served by the server itself under /ui/. See docs/web-console.md.
+webConsole:
+  enabled: false
+
 serviceMonitor:
   enabled: false
   interval: 30s

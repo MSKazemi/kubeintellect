@@ -99,3 +99,22 @@ async def test_a_person_s_session_is_not_an_investigation(mocker):
     digest = await _digest(mocker, _Pool(_turn("sess-1")))
     assert digest["auto_investigations"] == []
     assert digest["user_sessions"] == 1
+
+
+# ── A row can be opened: each investigation names its session ────────────────
+
+
+@pytest.mark.asyncio
+async def test_a_turn_without_an_episode_carries_its_session_id(mocker):
+    digest = await _digest(mocker, _Pool([_finding(), *_turn()]))
+    assert digest["auto_investigations"][0]["session_id"] == "auto-fnd-1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("request_id", ["auto-fnd-2", None])
+async def test_an_episode_carries_its_request_id(mocker, request_id):
+    episode = {"trigger_kind": "detector", "trigger_detail": "autonomous investigation", "summary": "s",
+               "outcome": "report_only", "verified": None, "namespace": "shop", "playbooks": [],
+               "started_at": datetime.now(tz=UTC), "request_id": request_id}
+    digest = await _digest(mocker, _Pool([], [episode]))
+    assert digest["auto_investigations"][0]["session_id"] == request_id
