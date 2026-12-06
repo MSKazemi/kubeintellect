@@ -12,6 +12,8 @@ export class ApiError extends Error {
   }
 }
 
+export const errorText = (error: unknown) => (error instanceof ApiError ? error.detail : "No answer from the server.");
+
 export type Frame = { type: string } & Record<string, unknown>;
 
 /** A read with no limit can hang forever, and polling waits for it: the page would keep looking current. */

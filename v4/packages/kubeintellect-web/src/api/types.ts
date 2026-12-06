@@ -54,3 +54,17 @@ export interface Health {
   recorder?: { enabled: boolean; state: string; lost_while_down?: number };
   memory?: { enabled: boolean; healthy?: boolean; state: string };
 }
+
+export interface StoredAnswer {
+  status: "answered" | "no_answer" | "awaiting_approval";
+  question?: string | null;
+  answer?: string | null;
+  redaction_changed?: boolean;
+}
+
+export interface Postmortem {
+  root_cause?: string | null;
+  worked?: string[];
+  recorder_available?: boolean;
+  enrichment_failed?: string[];
+}

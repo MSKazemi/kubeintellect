@@ -5,6 +5,7 @@ import { BrowserRouter, NavLink, Route, Routes } from "react-router";
 
 import { createQueryClient } from "./api/queryClient";
 import { AuthGate, useAuth } from "./auth/AuthGate";
+import { Investigation } from "./screens/Investigation";
 import { Now } from "./screens/Now";
 
 const tab = ({ isActive }: { isActive: boolean }) =>
@@ -33,9 +34,9 @@ function Header() {
   );
 }
 
-const Soon = ({ title }: { title: string }) => (
+const NoSuchPage = () => (
   <main className="mx-auto max-w-5xl px-6 py-8">
-    <h1 className="text-3xl font-semibold">{title}</h1>
+    <h1 className="text-3xl font-semibold">No such page</h1>
   </main>
 );
 
@@ -48,9 +49,9 @@ export function App() {
           <Header />
           <Routes>
             <Route path="/" element={<Now />} />
-            <Route path="/investigations" element={<Soon title="Investigation" />} />
-            <Route path="/investigations/:sessionId" element={<Soon title="Investigation" />} />
-            <Route path="*" element={<Soon title="No such page" />} />
+            <Route path="/investigations" element={<Investigation />} />
+            <Route path="/investigations/:sessionId" element={<Investigation />} />
+            <Route path="*" element={<NoSuchPage />} />
           </Routes>
         </AuthGate>
       </BrowserRouter>

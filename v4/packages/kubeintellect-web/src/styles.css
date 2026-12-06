@@ -47,4 +47,29 @@
   .panel {
     @apply rounded-lg border border-line bg-surface;
   }
+  .output {
+    @apply max-h-96 overflow-auto rounded-md bg-ground p-3 font-mono text-sm break-words whitespace-pre-wrap;
+  }
+  /* Rendered answers: the base reset removes the defaults a reader needs. */
+  .answer {
+    @apply flex flex-col gap-3 break-words;
+  }
+  .answer :is(h1, h2, h3, h4) {
+    @apply font-semibold;
+  }
+  .answer ul {
+    @apply list-disc pl-5;
+  }
+  .answer ol {
+    @apply list-decimal pl-5;
+  }
+  .answer code {
+    @apply font-mono text-sm;
+  }
+  .answer pre {
+    @apply overflow-auto rounded-md bg-ground p-3;
+  }
+  .answer a {
+    @apply text-accent underline;
+  }
 }

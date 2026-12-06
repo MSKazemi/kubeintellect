@@ -1,9 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import type { Read } from "../lib/now";
-import { ApiError } from "./client";
-
-export const errorText = (error: unknown) => (error instanceof ApiError ? error.detail : "No answer from the server.");
+import { errorText } from "./client";
 
 /** A query as what it is: data (maybe old), when it was read, and why the last read failed. */
 export function useRead<T>(queryKey: readonly unknown[], read: (signal: AbortSignal) => Promise<T>, every?: number): Read<T> {

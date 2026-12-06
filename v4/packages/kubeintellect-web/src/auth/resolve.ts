@@ -1,4 +1,4 @@
-import { ApiError, getJson } from "../api/client";
+import { ApiError, errorText, getJson } from "../api/client";
 import type { WhoAmI } from "../api/types";
 
 export type Auth =
@@ -12,7 +12,7 @@ const REFUSED: Auth = { mode: "signed-out", error: "That key was not accepted." 
 const whoami = (key: string | null) => getJson<WhoAmI>("/v1/auth/whoami", key);
 
 function unreachable(error: unknown): Auth {
-  return { mode: "unreachable", detail: error instanceof ApiError ? error.detail : "No answer from the server." };
+  return { mode: "unreachable", detail: errorText(error) };
 }
 
 /** Asked without a key first: a server that answers that has no keys, whatever the tab remembers. */
