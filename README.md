@@ -67,11 +67,11 @@ KubeIntellect is self-hosted: to ask about a cluster, run your own server, then 
 ```bash
 docker run --rm -p 8000:8000 \
   -e LLM_PROVIDER=openai -e OPENAI_API_KEY=sk-... -e USE_SQLITE=true \
-  ghcr.io/mskazemi/kubeintellect:2.9.1
+  ghcr.io/mskazemi/kubeintellect:2.9.2
 curl localhost:8000/healthz          # {"status":"ok","arm":"v4",...}
 ```
 
-The same image is also mirrored to Docker Hub as `kazemi/kubeintellect:2.9.1`, if you'd rather
+The same image is also mirrored to Docker Hub as `kazemi/kubeintellect:2.9.2`, if you'd rather
 not use GHCR. Both carry a sigstore build-provenance attestation and an SBOM, and you can check
 them before you run anything — see
 **[what is signed, and how to check it](v4/docs/security.md#what-is-signed-and-how-to-check-it)**.

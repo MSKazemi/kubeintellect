@@ -239,6 +239,12 @@ with `records: 0`, which is a different answer on purpose.
 | `200` | This process has a history for the session. `records` may be `0`. |
 | `404` | This process has no history for it. Not a statement about the session. |
 
+**Who sees what a change is.** A request for approval holds the command and, for `apply`, the
+YAML. Keys with the `superadmin`, `admin` or `operator` role get both. Any other key gets the
+request with `command` and `stdin_yaml` replaced by `Not shown to a read-only key.`, and the same
+for the tool call and captured state that name the same command. The risk level and `action_id`
+stay.
+
 For an answer that survives restarts and replicas, read
 [`GET /v1/episodes/{episode_id}/replay`](#get-v1episodesepisode_idreplay) instead — episode IDs
 equal session IDs.
@@ -250,7 +256,8 @@ equal session IDs.
 Replay a recorded episode from the **flight recorder** — the durable,
 hash-chained decision log (episode IDs equal session IDs). Unlike
 `GET /v1/events/replay/{session_id}` (in-memory, lost on restart), this reads
-persisted records and verifies chain integrity before streaming.
+persisted records and verifies chain integrity before streaming. Approval requests are
+shown to read-only keys without their command and YAML, as described above.
 
 The response is an SSE stream. The **first frame is a meta record**, followed
 by each recorded event payload in sequence order, then `[DONE]`:
@@ -511,6 +518,8 @@ rollback points. Each entry in `rollback_points` carries `restorable` — `false
 captured YAML was redacted or truncated and must not be applied, and a missing field means the
 capture predates the check. See
 [Flight Recorder → Restorable vs recorded](flight-recorder.md#restorable-vs-recorded).
+The `command` of each rollback point goes only to `superadmin`, `admin` and `operator` keys; any
+other key gets `Not shown to a read-only key.` in its place.
 
 | Query param | Default | Meaning |
 |---|---|---|

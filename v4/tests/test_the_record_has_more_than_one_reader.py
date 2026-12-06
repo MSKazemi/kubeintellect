@@ -220,7 +220,7 @@ class TestTheStreamCarriesTheKind:
     @staticmethod
     async def _frames(rows: list[dict]) -> list[dict]:
         from app.api.v1.endpoints import episodes
-        response = await episodes.replay_episode("ep1")
+        response = await episodes.replay_episode("ep1", object())
         out = []
         async for chunk in response.body_iterator:
             body = chunk.removeprefix("data: ").strip()

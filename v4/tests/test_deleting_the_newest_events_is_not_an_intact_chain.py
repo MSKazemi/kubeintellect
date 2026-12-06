@@ -201,7 +201,7 @@ class TestTheReplayEndpointStopsLaunderingIt:
         async def fake(eid, *a, **k): return []
         monkeypatch.setattr(episodes_api, "fetch_episode", fake)
         with pytest.raises(episodes_api.HTTPException) as ei:
-            await episodes_api.replay_episode("ep-1")
+            await episodes_api.replay_episode("ep-1", object())
         assert ei.value.status_code == 409
         assert "removed" in ei.value.detail
         assert "never existing" in ei.value.detail
@@ -213,7 +213,7 @@ class TestTheReplayEndpointStopsLaunderingIt:
         async def fake(eid, *a, **k): return []
         monkeypatch.setattr(episodes_api, "fetch_episode", fake)
         with pytest.raises(episodes_api.HTTPException) as ei:
-            await episodes_api.replay_episode("ep-1")
+            await episodes_api.replay_episode("ep-1", object())
         assert ei.value.status_code == 404
 
 

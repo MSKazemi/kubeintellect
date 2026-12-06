@@ -3,16 +3,18 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from app.api.v1.auth import get_user_role
+from app.api.v1.change_details import for_role
 from app.streaming.emitter import get_history, has_history
 
 router = APIRouter()
 
 
 @router.get("/events/replay/{session_id}")
-async def replay_events(session_id: str):
+async def replay_events(session_id: str, request: Request):
     """
     Stream all events recorded for *session_id* as SSE, then send [DONE].
 
@@ -38,7 +40,8 @@ async def replay_events(session_id: str):
             ),
         )
 
-    history = get_history(session_id)
+    # What a waiting change is stays with the keys that can decide it (see change_details).
+    history = for_role(get_history(session_id), get_user_role(request))
     # A meta frame first, as the episode replay does. Without it a zero-event replay is a bare
     # `[DONE]`, and the client cannot tell "this session emitted nothing" from "I got cut off
     # before the first frame". `durable: false` names what this stream is worth.
