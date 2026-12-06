@@ -144,7 +144,7 @@ async def _replay_meta(monkeypatch, rows, pool):
     monkeypatch.setattr(episodes_api, "fetch_episode",
                         lambda _eid: _async(rows), raising=True)
     fr._pool = pool
-    response = await episodes_api.replay_episode("ep-1")
+    response = await episodes_api.replay_episode("ep-1", object())
     frames = []
     async for chunk in response.body_iterator:
         for line in chunk.splitlines():
@@ -176,7 +176,7 @@ class TestTheWireCarriesTheThirdState:
         monkeypatch.setattr(episodes_api, "fetch_episode", lambda _eid: _async([]))
         fr._pool = HeadBoom()
         with pytest.raises(HTTPException) as excinfo:
-            await episodes_api.replay_episode("ep-1")
+            await episodes_api.replay_episode("ep-1", object())
         assert excinfo.value.status_code == 503
         assert "cannot be told apart" in excinfo.value.detail
 
@@ -185,7 +185,7 @@ class TestTheWireCarriesTheThirdState:
         monkeypatch.setattr(episodes_api, "fetch_episode", lambda _eid: _async([]))
         fr._pool = Head(None)
         with pytest.raises(HTTPException) as excinfo:
-            await episodes_api.replay_episode("ep-1")
+            await episodes_api.replay_episode("ep-1", object())
         assert excinfo.value.status_code == 404
 
     async def test_a_totally_truncated_episode_still_409s(self, monkeypatch):
@@ -194,7 +194,7 @@ class TestTheWireCarriesTheThirdState:
         monkeypatch.setattr(episodes_api, "fetch_episode", lambda _eid: _async([]))
         fr._pool = anchor(full)
         with pytest.raises(HTTPException) as excinfo:
-            await episodes_api.replay_episode("ep-1")
+            await episodes_api.replay_episode("ep-1", object())
         assert excinfo.value.status_code == 409
 
 

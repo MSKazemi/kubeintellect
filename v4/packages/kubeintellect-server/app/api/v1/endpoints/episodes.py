@@ -12,16 +12,19 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from app.api.v1.auth import get_user_role
+from app.api.v1.change_details import for_role
 from app.db.flight_recorder import RecorderUnavailable, fetch_episode, verify_episode
 
 router = APIRouter()
 
 
 @router.get("/episodes/{episode_id}/replay")
-async def replay_episode(episode_id: str):
+async def replay_episode(episode_id: str, request: Request):
+    role = get_user_role(request)
     try:
         rows = await fetch_episode(episode_id)
     except RecorderUnavailable as exc:
@@ -66,20 +69,27 @@ async def replay_episode(episode_id: str):
         "chain_verified": verdict.verified,
     }
 
+    # The whole episode is read first: whether a command was the subject of an approval request
+    # is only known once the request has been seen (see change_details).
+    frames = []
+    for row in rows:
+        payload = row["payload"]
+        if isinstance(payload, str):
+            payload = json.loads(payload)
+        if not isinstance(payload, dict):   # never happens; a raise here would truncate
+            payload = {"value": payload}    # the stream mid-episode, so do not risk it
+        # The row's `kind` is authoritative, and is what the client renders in the
+        # `type` column. Most payloads happen to repeat it (every wire event does, and
+        # `finding`/`rollback_point`/`recorder_gap` set it by hand) — but a `ki_otel_span`
+        # payload never had one, so those rows replayed as type `?`. The kind is in the
+        # row; there is no reason to make the client depend on the payload echoing it.
+        frames.append({**payload, "type": row["kind"]})
+    frames = for_role(frames, role)
+
     async def _gen():
         yield f"data: {json.dumps(meta)}\n\n"
-        for row in rows:
-            payload = row["payload"]
-            if isinstance(payload, str):
-                payload = json.loads(payload)
-            if not isinstance(payload, dict):   # never happens; a raise here would truncate
-                payload = {"value": payload}    # the stream mid-episode, so do not risk it
-            # The row's `kind` is authoritative, and is what the client renders in the
-            # `type` column. Most payloads happen to repeat it (every wire event does, and
-            # `finding`/`rollback_point`/`recorder_gap` set it by hand) — but a `ki_otel_span`
-            # payload never had one, so those rows replayed as type `?`. The kind is in the
-            # row; there is no reason to make the client depend on the payload echoing it.
-            yield f"data: {json.dumps({**payload, 'type': row['kind']}, default=str)}\n\n"
+        for frame in frames:
+            yield f"data: {json.dumps(frame, default=str)}\n\n"
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(

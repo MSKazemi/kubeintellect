@@ -78,12 +78,12 @@ class TestTheRecorderSaysWhenItCannotAnswer:
 class TestTheEndpointDoesNotClaimAbsence:
     async def test_it_answers_503_not_404(self, no_pool):
         with pytest.raises(HTTPException) as caught:
-            await episodes.replay_episode("ep-1")
+            await episodes.replay_episode("ep-1", object())
         assert caught.value.status_code == 503, "404 is a positive claim that it does not exist"
 
     async def test_and_says_which_it_is(self, no_pool):
         with pytest.raises(HTTPException) as caught:
-            await episodes.replay_episode("ep-1")
+            await episodes.replay_episode("ep-1", object())
         detail = str(caught.value.detail)
         assert "not the same as" in detail
         assert "ep-1" in detail
@@ -91,13 +91,13 @@ class TestTheEndpointDoesNotClaimAbsence:
     async def test_a_genuinely_missing_episode_is_still_404(self, empty_pool):
         """The other direction: 404 must keep working, or the fix has only moved the lie."""
         with pytest.raises(HTTPException) as caught:
-            await episodes.replay_episode("ep-1")
+            await episodes.replay_episode("ep-1", object())
         assert caught.value.status_code == 404
         assert "no recorded episode" in str(caught.value.detail)
 
     async def test_an_unreachable_database_is_503_too(self, dead_pool):
         with pytest.raises(HTTPException) as caught:
-            await episodes.replay_episode("ep-1")
+            await episodes.replay_episode("ep-1", object())
         assert caught.value.status_code == 503
 
 
