@@ -32,9 +32,11 @@ limits what a key may do. **You host it yourself.**
 
 ## What this Space is
 
-An **incident replay**. It walks through 24 synthetic incidents from the
+An **incident replay**. It walks through 26 synthetic incidents: 24 from the
 [`kubeintellect-synthetic-incidents`](https://huggingface.co/datasets/mskazemi/kubeintellect-synthetic-incidents)
-dataset: the question, the read-only evidence, the diagnosis and the proposed fix.
+dataset and two hand-authored Space extensions (DNS policy mismatch and RBAC denied). Each shows
+read-only evidence, a diagnosis and a proposed fix. The new cases also show their initial state
+and a read-only verification step. The bundled extensions are not yet a claim about the Hub dataset.
 
 The incidents are hand-templated. Nothing here runs against a cluster, asks a model or collects
 what you type, and a replay is not a sample of the product's answers. For a recording of a real

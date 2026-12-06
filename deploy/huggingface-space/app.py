@@ -79,9 +79,11 @@ HEADER = f"""
 """
 
 INTRO = (
-    "Pick an incident. Each one is **synthetic**, hand-templated for the "
-    "[incident dataset](https://huggingface.co/datasets/mskazemi/kubeintellect-synthetic-incidents): "
-    "nothing here runs against a cluster or asks a model."
+    "Pick an incident. Each one is **synthetic**: the original cases come from the "
+    "[incident dataset](https://huggingface.co/datasets/mskazemi/kubeintellect-synthetic-incidents), "
+    "with additional hand-written DNS and RBAC examples bundled here. "
+    "Nothing here runs against a cluster or asks a model. "
+    "The first replay is already open; use the Incident picker to try DNS or RBAC."
 )
 
 FOOTER = """
@@ -90,7 +92,11 @@ FOOTER = """
   <p><code>pip install kubeintellect</code> · <code>kubeintellect init</code> ·
      <code>kubeintellect serve</code>, then <code>kq</code> in a second terminal.</p>
   <p><a href="https://github.com/MSKazemi/kubeintellect#quick-start" target="_blank"
-        rel="noopener">Quick start</a> · built by
+        rel="noopener">Quick start / installation</a> ·
+     <a href="https://github.com/MSKazemi/kubeintellect" target="_blank" rel="noopener">Source</a> ·
+     <a href="https://github.com/MSKazemi/kubeintellect/tree/main/v4/docs" target="_blank"
+        rel="noopener">Documentation</a> ·
+     <a href="https://doi.org/10.1007/s10723-026-09837-6" target="_blank" rel="noopener">Paper</a> · built by
      <a href="https://github.com/MSKazemi" target="_blank" rel="noopener">Mohsen Seyedkazemi Ardebili</a></p>
 </div>
 """
@@ -112,6 +118,13 @@ footer { display: none !important; }
 
 .ki-footer { margin-top: 14px; font-size: 0.82rem; opacity: 0.78; line-height: 1.5; }
 .ki-footer p { margin: 0 0 6px; }
+@media (max-width: 480px) {
+  .ki-brand { align-items: flex-start; gap: 8px; }
+  .ki-brand h1 { font-size: 1.5rem; }
+  .ki-brand svg { flex-shrink: 0; width: 40px; height: 40px; }
+  .ki-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .ki-footer code { overflow-wrap: anywhere; }
+}
 """
 
 with gr.Blocks(title="KubeIntellect — AI SRE for Kubernetes", fill_height=False) as demo:
@@ -122,7 +135,7 @@ with gr.Blocks(title="KubeIntellect — AI SRE for Kubernetes", fill_height=Fals
     else:
         _choices = playground.choices(_REPLAY_ROWS)
         picker = gr.Dropdown(_choices, value=_choices[0][1], label="Incident", interactive=True)
-        replay_out = gr.Markdown(playground.render_replay(_REPLAY_ROWS[0]))
+        replay_out = gr.Markdown(playground.render_replay(_REPLAY_ROWS[0]), sanitize_html=True)
         picker.change(replay_view, picker, replay_out, queue=False)
     gr.HTML(FOOTER)
 

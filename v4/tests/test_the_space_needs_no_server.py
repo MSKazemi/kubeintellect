@@ -91,7 +91,35 @@ class TestAReplayCannotPassForTheRealThing:
             out = playground.render_replay(row)
             assert out.startswith("> **SYNTHETIC REPLAY**")
             assert "Not executed" in out
-            assert row["root_cause"] in out
+            assert playground._plain(row["root_cause"]) in out
+
+    def test_dns_and_rbac_replays_have_evidence_and_readonly_verification(self, playground, rows):
+        for fault in ("dns_policy_mismatch", "rbac_denied"):
+            row = next(row for row in rows if row["fault_class"] == fault)
+            assert row["initial_state"] and row["provenance"] and len(row["evidence"]) >= 3
+            out = playground.render_replay(row)
+            assert "### Initial state" in out
+            assert "Proposed verification (read-only; not executed)" in out
+            assert row["verification"]["query"] in out
+            assert "**Provenance:**" in out
+            words = row["verification"]["query"].split()
+            assert words[:2] == ["kubectl", "get"] or words[:3] == ["kubectl", "auth", "can-i"]
+        rbac = next(row for row in rows if row["fault_class"] == "rbac_denied")
+        assert "--role=inventory-reader" in rbac["proposed_fix"]["command"]
+        assert "clusterrolebinding" not in rbac["proposed_fix"]["command"]
+
+    def test_untrusted_incident_text_cannot_escape_the_replay(self, playground, rows):
+        row = dict(rows[0], question="[click](javascript:alert(1)) <script>alert(1)</script>")
+        row["root_cause"] = "Example\n# Fake diagnosis"
+        row["evidence"] = [{"tool": "kubectl", "query": "kubectl get pods",
+                            "output": "log\n```\n# Fake diagnosis"}]
+        out = playground.render_replay(row)
+        assert "[click](javascript:" not in out
+        assert "<script>" not in out
+        assert "&lt;script&gt;" in out
+        assert "Example \\# Fake diagnosis" in out
+        assert playground._plain("it's safe") == "it's safe"
+        assert "````text\nlog\n```\n# Fake diagnosis\n````" in out
 
     def test_every_record_is_synthetic_and_its_fix_waits_for_approval(self, rows):
         for row in rows:

@@ -6,10 +6,12 @@ cluster nor a model answer.
 """
 from __future__ import annotations
 
+import html
 import json
+import re
 from pathlib import Path
 
-# The Hub dataset `mskazemi/kubeintellect-synthetic-incidents`, shipped beside this file.
+# The Hub dataset plus hand-authored Space extensions, shipped beside this file.
 DATA = Path(__file__).parent / "incidents.jsonl"
 
 BANNER = (
@@ -41,21 +43,43 @@ def choices(rows: list[dict]) -> list[tuple[str, str]]:
     ]
 
 
+def _plain(value: str) -> str:
+    """Render incident prose as literal text, never as Markdown or HTML instructions."""
+    escaped = html.escape(" ".join(value.splitlines()), quote=False)
+    return "".join("\\" + char if char in r"\`*_{}[]()#+.!|~-" else char for char in escaped)
+
+
+def _code(language: str, value: str) -> list[str]:
+    """Keep arbitrary log and command text inside a literal fenced block."""
+    longest = max((len(run) for run in re.findall("`+", value)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return [f"{fence}{language}", value, fence]
+
+
 def render_replay(row: dict) -> str:
     """Markdown transcript of one incident: question, evidence, diagnosis, gated fix."""
-    parts = [BANNER, "", f"**Question:** {row['question']}", "", "### Evidence gathered (read-only)"]
+    parts = [BANNER, "", f"**Question:** {_plain(row['question'])}", ""]
+    if "initial_state" in row:
+        parts += ["### Initial state", _plain(row["initial_state"]), ""]
+    parts.append("### Evidence gathered (read-only)")
     for ev in row["evidence"]:
         label = {"kubectl": "kubectl", "promql": "Prometheus", "logql": "Loki"}[ev["tool"]]
-        parts += [f"**{label}**", f"```{_FENCE[ev['tool']]}", ev["query"], "```",
-                  "```text", ev["output"], "```"]
+        parts += [f"**{label}**", *_code(_FENCE[ev["tool"]], ev["query"]),
+                  *_code("text", ev["output"])]
     fix = row["proposed_fix"]
     parts += [
-        "### Diagnosis", row["root_cause"], "",
+        "### Diagnosis", _plain(row["root_cause"]), "",
         "### Proposed fix (a change to the cluster)",
-        f"{fix['action']}:", "```console", fix["command"], "```",
+        f"{_plain(fix['action'])}:", *_code("console", fix["command"]),
         "_Not executed. On a real deployment a `readonly` key cannot run it, and other roles "
         "are asked to approve it unless auto-approval is turned on._",
     ]
+    if "verification" in row:
+        verification = row["verification"]
+        parts += ["", "### Proposed verification (read-only; not executed)",
+                  *_code("console", verification["query"]), _plain(verification["expected"])]
+    if "provenance" in row:
+        parts += ["", f"**Provenance:** {_plain(row['provenance'])}"]
     return "\n".join(parts)
 
 
