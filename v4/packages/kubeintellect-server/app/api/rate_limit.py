@@ -64,6 +64,7 @@ from starlette.responses import JSONResponse, Response
 from app.api.v1.auth import is_dashboard_key
 from app.core.config import settings
 from app.utils.logger import get_logger
+from app.web_console import is_console_asset
 
 logger = get_logger(__name__)
 
@@ -171,7 +172,12 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             )
 
     async def dispatch(self, request: Request, call_next) -> Response:
-        if not settings.RATE_LIMIT_ENABLED or request.url.path in EXEMPT_PATHS:
+        # The path the router will match, not one rebuilt from the Host header.
+        path = request.scope["path"]
+        if not settings.RATE_LIMIT_ENABLED or path in EXEMPT_PATHS or (
+            # The console's own files: one page load is more requests than the burst allows.
+            settings.WEB_CONSOLE_ENABLED and is_console_asset(request.method, path)
+        ):
             return await call_next(request)
 
         per_min, burst = budget_for(request)

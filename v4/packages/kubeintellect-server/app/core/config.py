@@ -481,6 +481,11 @@ class Settings(BaseSettings):
     # NOT prune the samples the A3 statistical brake demotes on.
     MEMORY_RETENTION_DAYS: int = 0
 
+    # ── Web console ────────────────────────────────────────────────────────────
+    # Read-only browser screens served by this server under /ui/. Off by default: nothing is
+    # mounted. The files hold no data; every read goes through the authenticated /v1 API.
+    WEB_CONSOLE_ENABLED: bool = False
+
     # ── API rate limiting (enterprise A16) ────────────────────────────────────
     # Per-caller token bucket, keyed by a hash of the bearer token (never the key itself).
     # ON by default: a limiter that ships off is not a limiter, and 120/min per key is far above
