@@ -27,6 +27,20 @@ describe("getJson", () => {
   });
 });
 
+describe("time limit", () => {
+  test("a read that gets no answer fails instead of leaving old data looking current", async () => {
+    vi.useFakeTimers();
+    fetch.mockImplementationOnce(
+      (_url: string, init: { signal: AbortSignal }) =>
+        new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason))),
+    );
+    const pending = expect(getJson("/v1/x", null)).rejects.toThrow(/did not answer in time/);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await pending;
+    vi.useRealTimers();
+  });
+});
+
 describe("getReplay", () => {
   test("returns the frames before [DONE]", async () => {
     fetch.mockResolvedValueOnce(new Response('data: {"type":"replay_meta"}\n\ndata: {"type":"tool_call"}\n\ndata: [DONE]\n\n'));

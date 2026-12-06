@@ -5,6 +5,7 @@ import { BrowserRouter, NavLink, Route, Routes } from "react-router";
 
 import { createQueryClient } from "./api/queryClient";
 import { AuthGate, useAuth } from "./auth/AuthGate";
+import { Now } from "./screens/Now";
 
 const tab = ({ isActive }: { isActive: boolean }) =>
   `inline-flex min-h-11 items-center rounded-md px-4 ${isActive ? "bg-ink-soft text-white" : "text-on-ink"}`;
@@ -46,7 +47,7 @@ export function App() {
         <AuthGate>
           <Header />
           <Routes>
-            <Route path="/" element={<Soon title="Now" />} />
+            <Route path="/" element={<Now />} />
             <Route path="/investigations" element={<Soon title="Investigation" />} />
             <Route path="/investigations/:sessionId" element={<Soon title="Investigation" />} />
             <Route path="*" element={<Soon title="No such page" />} />
