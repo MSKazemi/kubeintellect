@@ -59,6 +59,10 @@ pip-delete-this-directory.txt
 
 # ── Node / Next.js (v4/packages/kube-q/web — the browser demo front-end) ─────
 node_modules/
+# Web console: build output (built into the server package) and browser-test results
+v4/packages/kubeintellect-server/app/web_dist/
+test-results/
+playwright-report/
 .next/
 out/
 .turbo/

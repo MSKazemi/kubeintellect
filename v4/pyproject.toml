@@ -6,6 +6,8 @@
 
 [tool.uv.workspace]
 members = ["packages/*"]
+# The web console is a Node package; its build output ships inside the server package.
+exclude = ["packages/kubeintellect-web"]
 
 [dependency-groups]
 dev = [
