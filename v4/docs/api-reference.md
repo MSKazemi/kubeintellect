@@ -597,6 +597,7 @@ any events for this episode — intact and complete are different claims. Requir
 | Query param | Default | Meaning |
 |---|---|---|
 | `format` | `json` | `json` (structured) or `markdown` (rendered, seq-cited). |
+| `narrative` | `true` | `false` never calls a model, whatever `POSTMORTEM_LLM_NARRATIVE` says; `narrative` is then `null`. |
 
 ```json
 {

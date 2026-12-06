@@ -114,7 +114,7 @@ class TestTheVerdictArrivesAsData:
         that field to False instead, the same response would carry a prose banner saying intact
         and a datum that makes the CLI exit 4 NOT VERIFIED. One episode, one verdict.
         """
-        async def _legacy(_episode_id):
+        async def _legacy(_episode_id, **_options):
             return {"episode_id": "ep-1", "chain_valid": True, "timeline": [], "summary": "s"}
         mocker.patch("app.api.v1.endpoints.postmortem.build_postmortem", side_effect=_legacy)
         body = await _get({"format": "markdown"})

@@ -13,10 +13,11 @@ router = APIRouter()
 async def get_postmortem(
     episode_id: str,
     format: str = Query(default="json", pattern="^(json|markdown)$"),
+    narrative: bool = Query(default=True),
 ):
     if not settings.POSTMORTEM_ENABLED:
         raise HTTPException(status_code=404, detail="Postmortems are disabled.")
-    pm = await build_postmortem(episode_id)
+    pm = await build_postmortem(episode_id, narrative=narrative)
     if format == "markdown":
         # The verdict fields ride ALONGSIDE the prose, not instead of it. `format=markdown` used
         # to return `{"markdown": ...}` only, so the audit-chain verdict reached the caller as
