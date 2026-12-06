@@ -64,7 +64,7 @@ COPY packages/kube-q/kube_q packages/kube-q/kube_q
 COPY packages/ki-protocol/ki_protocol packages/ki-protocol/ki_protocol
 
 # ── Web console builder (Node never enters the runtime image) ─────────────────
-FROM node:24-bookworm-slim AS web
+FROM node:26-bookworm-slim AS web
 
 # The same layout as the repository: the build writes into the server package beside it.
 WORKDIR /build/packages/kubeintellect-web
