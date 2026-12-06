@@ -1,0 +1,92 @@
+# Web console
+
+A read-only web page for the person on call: what was detected, what the agent looked at, and
+what is not being watched. The KubeIntellect server serves it itself, so there is nothing else to
+run. It is **off by default**.
+
+Charts stay in [Grafana](dashboard.md). Questions to the agent and approvals of changes stay in
+[`kq`](cli-reference.md).
+
+## Switch it on
+
+With pip or a container image, set one variable and restart the server:
+
+```bash
+WEB_CONSOLE_ENABLED=true
+```
+
+With Helm:
+
+```bash
+helm upgrade kubeintellect oci://ghcr.io/mskazemi/charts/kubeintellect \
+  --namespace kubeintellect --reuse-values --set webConsole.enabled=true
+kubectl -n kubeintellect port-forward svc/kubeintellect 8000:8000
+```
+
+Then open <http://localhost:8000/ui/>.
+
+The released packages and images carry the built pages. From a source checkout, build them first:
+
+```bash
+cd v4/packages/kubeintellect-web
+npm ci
+npm run build
+```
+
+If the pages are missing, `/ui/` answers 503 and says so. The API starts either way.
+
+## Sign in
+
+Paste an API key. It is kept in this browser tab only (`sessionStorage`), sent only to the
+KubeIntellect server, and forgotten when the tab closes or you choose **Sign out**. The page shows
+the role of the key.
+
+A server with no API keys lets you in without one and shows a warning, because anyone who can
+reach it has admin access. A dashboard key can read the **Now** screen but not investigations.
+
+The page files themselves are served without a key; they contain no data. Every piece of data is
+read from the API with your key. Use HTTPS whenever the server is not on your own machine.
+
+## Now
+
+| Block | What it shows | What it cannot show |
+|---|---|---|
+| Headline | How many detections there are, and whether the picture is complete | Whether a problem is solved: the server keeps no resolved state |
+| Recent detections | What the detectors found; repeats of one problem on one object are one row | Anything from before a server restart: the list is held in memory |
+| Automatic investigations | Investigations of the last 24 hours and their outcome | Investigations that were not recorded |
+| State captured before changes | What was saved before a change, and whether it can be restored | Who approved it, or whether the change ran or worked |
+| What can be seen right now | Whether the cluster is watched, and the state of predictions, metric queries, the flight recorder and memory | Logs: they are listed as **Not checked** |
+
+An empty block does not mean all is well. When a source cannot be read, or the server reports a
+gap, the headline says the picture is incomplete and names the reason. A block that cannot be
+refreshed keeps its last content and says when it was read.
+
+Changes waiting for approval are not listed. Use `kq` for them.
+
+## Investigation
+
+Open one from a detection, from an investigation, or by typing a session id.
+
+- **Evidence** lists the tool calls and their results in order. Results may be shortened.
+  It says where it comes from: the durable record (with the result of the integrity check), or
+  only this server's memory. A durable record needs Postgres; see
+  [Flight recorder](flight-recorder.md).
+- **Conclusion** is the agent's answer, read from the stored conversation. It is not part of the
+  tamper-evident record. Secrets are removed before it is sent, and so is the host of every web
+  address, so links in an answer cannot be followed. If there is no stored answer, a short
+  recorded summary is shown, labelled as such.
+
+"No record was found", "the records were removed" and "it cannot be told" are different answers,
+and the page keeps them apart.
+
+## Safety
+
+- Read-only: the console sends no question to the agent and no approval.
+- Text from the cluster or the model is shown as text: no raw HTML, and no image is loaded.
+- The browser is told to load nothing from any other site.
+
+## Limits
+
+- Run one server replica. Detections, and evidence that is only in memory, live in one process.
+- **Now** reads again by itself: detections every 15 seconds, automatic investigations every
+  minute. On an investigation, **Read again** asks again.

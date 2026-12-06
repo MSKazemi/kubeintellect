@@ -101,6 +101,13 @@ All off (or at the server's default) unless set; each value maps 1:1 to the sett
 | `config.postmortemMinGrounding` | `0.9` | `POSTMORTEM_MIN_GROUNDING` (0.0–1.0) |
 | `config.localLlmProbeTimeoutSeconds` | `180` | `LOCAL_LLM_PROBE_TIMEOUT_SECONDS` |
 
+## Web console
+
+`webConsole.enabled=true` serves a read-only web console at `/ui/` on the same service
+as the API: recent detections, automatic investigations and what is being watched. Sign
+in with an API key. Keep `replicaCount: 1`, because detections are held in one pod's
+memory. See [Web console](../../../docs/web-console.md).
+
 ## Grafana dashboards
 
 `grafanaDashboard.enabled=true` adds two dashboards to a Grafana whose sidecar
@@ -150,6 +157,7 @@ ServiceAccounts, or touch `kube-system`.
 | `terminationGracePeriodSeconds` | `45` | Total shutdown budget. **Must be at least `drainSeconds` + 15**, and the chart refuses to render otherwise: the preStop sleep is spent inside this budget, so a smaller value means Kubernetes SIGKILLs the pod mid-drain and drops exactly the in-flight requests the hook exists to protect. The remaining 15s is for those requests and for closing the Postgres pools. |
 | `service.type` / `service.port` | `ClusterIP` / `8000` | How the API is exposed. |
 | `ingress.enabled` | `false` | Ingress with `ingress.className`, `hosts`, `tls`. |
+| `webConsole.enabled` | `false` | Serve the read-only web console at `/ui/`. |
 | `config.prometheusUrl` / `config.lokiUrl` | `""` | Enables metric and log questions. Empty still allows kubectl-based work. |
 | `config.autonomyLevel` | `A1` | Autonomy ladder. A1 investigates but never auto-fixes. |
 | `config.cortexV4Enabled` | `false` | The V4 tiered reasoning graph instead of the V2 coordinator. |

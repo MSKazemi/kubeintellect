@@ -23,6 +23,8 @@ data:
   # an absent key reads as "not configured" when what an operator needs during an incident is
   # whether the route map is public.
   DISABLE_API_DOCS: {{ .Values.config.disableApiDocs | default false | toString | quote }}
+  # The web console under /ui/. `default dict`: an upgrade with --reuse-values has no webConsole key.
+  WEB_CONSOLE_ENABLED: {{ (.Values.webConsole | default dict).enabled | default false | toString | quote }}
   # CORS. Empty falls through to the app default (http://localhost:3080).
   {{- if .Values.config.allowedOrigins }}
   ALLOWED_ORIGINS: {{ .Values.config.allowedOrigins | quote }}

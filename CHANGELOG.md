@@ -11,6 +11,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added — a read-only web console (off by default)
+
+- With `WEB_CONSOLE_ENABLED=true` (Helm: `webConsole.enabled`), the server serves a web console at
+  `/ui/`: recent detections, automatic investigations, state captured before changes, what is and
+  is not being watched, and each investigation's evidence and answer. It asks nothing of the agent
+  and approves nothing. See `v4/docs/web-console.md`.
+- `GET /v1/sessions/{session_id}/answer` returns a session's stored answer, with secrets removed.
+- Each automatic investigation in `GET /v1/digest` now names its `session_id`.
+- `GET /v1/episodes/{id}/postmortem?narrative=false` returns the report without a model call.
+
 ## [2.9.2] - 2026-12-06
 
 ### Fixed — a read-only key could read the command and YAML of a change waiting for approval
