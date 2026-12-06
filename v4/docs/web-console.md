@@ -97,3 +97,8 @@ and the page keeps them apart.
 - Run one server replica. Detections, and evidence that is only in memory, live in one process.
 - **Now** reads again by itself: detections every 15 seconds, automatic investigations every
   minute. On an investigation, **Read again** asks again.
+- The console must be served at the root of its address. Behind an ingress that adds a path prefix, it does not work.
+- The key stays in this browser tab until you sign out or close the tab. The API documentation page (`/docs`) on the same address loads scripts from a public CDN; set `DISABLE_API_DOCS=true` if you do not want that page next to the console.
+- The files under `/ui/` are served without a key and without the request limit, which is why the console is off by default. A wrong key is slowed only by the server's general request limit.
+- Text that mentions a secret, token or password has that whole line replaced by a notice before it is shown. A diagnosis about a missing Secret or an expired token can lose the line that names it. Read the full record with `kq replay` or the API when that happens.
+- Where a removed address was a link, the console shows "(address removed)" and no link.
