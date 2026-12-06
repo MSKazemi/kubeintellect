@@ -158,6 +158,27 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.10.0 (from 2.9.2)
+
+These changes are in `CHANGELOG.md` under **[2.10.0]**. There is no database migration. `kube-q`
+stays at 1.8.0 and `ki-protocol` at 1.2.0.
+
+### A read-only web console, off by default
+
+Nothing changes until you switch it on. With `WEB_CONSOLE_ENABLED=true` (Helm:
+`--set webConsole.enabled=true`) the server serves a read-only page at `/ui/`. It asks nothing of
+the agent and approves nothing. How to switch it on, sign in and what it shows are in
+[Web console](web-console.md).
+
+The wheel and the container image now carry the built pages. If you run from a source checkout,
+build them first (see the same page); without them `/ui/` answers 503 and the API still starts.
+
+Three small API additions come with it, all read-only: `GET /v1/sessions/{session_id}/answer`,
+a `session_id` on each automatic investigation in `GET /v1/digest`, and
+`GET /v1/episodes/{id}/postmortem?narrative=false`.
+
+---
+
 ## Upgrading to 2.9.2 (from 2.9.1)
 
 These changes are in `CHANGELOG.md` under **[2.9.2]**. There is no database migration. `kube-q`
