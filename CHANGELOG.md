@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-07
+
 ### Added — a read-only web console (off by default)
 
 - With `WEB_CONSOLE_ENABLED=true` (Helm: `webConsole.enabled`), the server serves a web console at
