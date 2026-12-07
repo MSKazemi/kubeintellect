@@ -158,6 +158,25 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.10.2 (from 2.10.1)
+
+These changes are in `CHANGELOG.md` under **[2.10.2]**. There is no database migration. `kube-q`
+stays at 1.8.0 and `ki-protocol` at 1.2.0. **Upgrade if you hand out `readonly` keys.**
+
+### A read-only key can no longer write into an operator's session
+
+`POST /v1/chat/completions` now answers a `readonly` key with `403` where it used to run a turn.
+If something of yours relied on that, check it:
+
+- A session that a `superadmin`, `admin` or `operator` key has written in is closed to `readonly`
+  keys, as is every `auto-` session.
+- **Conversations stored before the upgrade are closed to `readonly` keys**, including ones a
+  `readonly` key started: nothing says who wrote in them. Start a new session.
+
+Reading by session id is unchanged. See [who can write](security.md#who-can-write).
+
+---
+
 ## Upgrading to 2.10.1 (from 2.10.0)
 
 These changes are in `CHANGELOG.md` under **[2.10.1]**. There is no database migration. `kube-q`
@@ -173,8 +192,8 @@ stays at 1.8.0 and `ki-protocol` at 1.2.0. **Upgrade if you hand out `readonly` 
   `readonly` key now gets `Not shown to a read-only key.` Use an `operator` or `admin` key to read
   them.
 
-A `readonly` key can still start a chat turn in a session that is not waiting, and the model then
-has that session's history. See [who can answer](security.md#who-can-answer).
+In 2.10.1 a `readonly` key could still start a chat turn in a session that was not waiting; 2.10.2
+closes that. See [who can answer](security.md#who-can-answer).
 
 ---
 

@@ -14,6 +14,7 @@ pinned in `packages/kube-q/tests/test_transport.py`.
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -36,13 +37,12 @@ async def _collect(monkeypatch) -> list[dict]:
         raise RuntimeError("connection to Postgres lost")
 
     monkeypatch.setattr(chat_completions, "emitter_stream", _boom)
-    monkeypatch.setattr(chat_completions, "prepare_session", lambda *_a, **_k: None)
 
     async def _noop_session(*_a, **_k):
         return None
 
     monkeypatch.setattr(chat_completions, "run_session", _noop_session)
-    return _frames([c async for c in chat_completions._stream("q", "sess", "u", "admin")])
+    return _frames([c async for c in chat_completions._stream("q", "sess", "u", "admin", asyncio.Queue())])
 
 
 @pytest.mark.asyncio
@@ -76,9 +76,8 @@ async def test_the_stream_still_terminates_cleanly(monkeypatch):
     def _boom(*_a, **_k):
         raise RuntimeError("connection to Postgres lost")
     monkeypatch.setattr(chat_completions, "emitter_stream", _boom)
-    monkeypatch.setattr(chat_completions, "prepare_session", lambda *_a, **_k: None)
     async def _noop_session(*_a, **_k):
         return None
     monkeypatch.setattr(chat_completions, "run_session", _noop_session)
-    raw = [c async for c in chat_completions._stream("q", "sess", "u", "admin")]
+    raw = [c async for c in chat_completions._stream("q", "sess", "u", "admin", asyncio.Queue())]
     assert raw[-1].strip().endswith("[DONE]")

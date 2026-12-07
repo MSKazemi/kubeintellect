@@ -11,6 +11,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — a read-only key could write into an operator's session and take over its reply
+
+- `POST /v1/chat/completions` ran a turn for a `readonly` key in any session whose id it sent. The model
+  answered it from that session's history, and what it wrote was given to the model on the operator's
+  next turn. Approval of changes still applied.
+- While an operator's turn was running, such a request took over its event queue: the `readonly` key
+  received the approval request with the command, and the operator's reply did not finish. This got
+  around the 2.10.1 fix.
+- Needs the session id. An automatic investigation's id (`auto-<finding id>`) can be worked out from
+  `GET /v1/findings`.
+- Now a `readonly` key gets `403` for a session an `operator`, `admin` or `superadmin` key has written
+  in, for every `auto-` session, and for conversations stored before the upgrade. It keeps its own.
+
 ## [2.10.1] - 2026-12-07
 
 ### Fixed — a read-only key could cancel a change waiting for approval, and read its command

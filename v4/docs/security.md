@@ -392,13 +392,30 @@ The graph is frozen in the checkpoint store (PostgreSQL or SQLite) during the wa
 ### Who can answer {#who-can-answer}
 
 Only a `superadmin`, `admin` or `operator` key can answer an approval. The next message into a session that is waiting
-is its answer, so a `readonly` key's message to such a session is not passed to the agent at all: nothing is cancelled,
-the command is not shown, and the change keeps waiting for a key that can decide it. The reply says only that something
-is waiting. See `tests/test_a_read_only_key_cannot_answer_a_waiting_change.py`.
+is its answer, so a `readonly` key's message to such a session is not passed to the agent: nothing is cancelled, the
+command is not shown, and the change keeps waiting for a key that can decide it. See
+`tests/test_a_read_only_key_cannot_answer_a_waiting_change.py`.
 
-This check applies while a change is waiting. A `readonly` key can still start a chat turn in any session whose id it
-knows, and an automatic investigation's id (`auto-<finding id>`) is not secret. Do not hand `readonly` keys to people
-who must not read what a session has already done.
+### Who can write into a session {#who-can-write}
+
+A session id is a header the client sends, so it is not a secret that protects anything. `POST /v1/chat/completions`
+answers a `readonly` key with `403`, and sends nothing to the agent, when:
+
+- a `superadmin`, `admin` or `operator` key has written in the session;
+- the id starts with `auto-` (an automatic investigation; the id can be worked out from `GET /v1/findings`);
+- the conversation was stored before the server recorded who wrote in it.
+
+A `readonly` key can continue a session that only `readonly` keys have written in. See
+`tests/test_a_read_only_key_cannot_write_into_an_operators_session.py`.
+
+What this does not cover:
+
+- `readonly` keys are not separated from each other: one can continue another's session if it knows the id.
+- An operator who continues a `readonly` session gives the model whatever was written there before.
+- Reading by session id is unchanged: a `readonly` key can read a session's last question and answer, its replay and
+  its postmortem. Commands are withheld there, but prose written by a person or the model is shown.
+- The id of a conversation that is being started right now is known to one server process only until it is stored. With
+  several replicas, do not publish session ids.
 
 ### Several changes in one step
 

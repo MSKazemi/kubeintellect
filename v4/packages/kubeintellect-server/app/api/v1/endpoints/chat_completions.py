@@ -30,6 +30,7 @@ from pydantic import BaseModel
 from app.agent.workflow import run_session
 from app.core.usage import start_request_meter
 from app.api.v1.auth import get_user_role
+from app.api.v1.session_access import SESSION_CLOSED_MESSAGE, may_write
 from app.db.audit import log_request as _audit_log
 from app.streaming.emitter import PROTOCOL_VERSION, prepare_session
 from app.streaming.emitter import stream as emitter_stream
@@ -202,9 +203,16 @@ async def chat_completions(request: Request, body: ChatCompletionRequest):
     if not body.stream:
         raise HTTPException(status_code=422, detail="Only stream=true is supported")
 
+    if not await may_write(session_id, user_role):
+        logger.warning(f"chat_completions: role={user_role} may not write into session={session_id}")
+        raise HTTPException(status_code=403, detail=SESSION_CLOSED_MESSAGE)
+    # Reset the session queue for this turn (keeps accumulated history). Here, with no await after the check above,
+    # so that no other request can come between the two.
+    queue = prepare_session(session_id)
+
     t0 = time.monotonic()
     return StreamingResponse(
-        _stream(user_message, session_id, user_id, user_role, body.auto_approve,
+        _stream(user_message, session_id, user_id, user_role, queue, body.auto_approve,
                 audit_meta=(req_id, session_id, user_id, user_role,
                             str(request.url.path), request.method, t0)),
         media_type="text/event-stream",
@@ -220,13 +228,11 @@ async def _stream(
     session_id: str,
     user_id: str,
     user_role: str,
+    queue: asyncio.Queue,
     auto_approve: bool = False,
     audit_meta: tuple | None = None,
 ) -> AsyncIterator[str]:
     completion_id = f"chatcmpl-{uuid.uuid4().hex[:12]}"
-
-    # Reset the session queue for this turn (keeps accumulated history).
-    prepare_session(session_id)
 
     # ── Protocol handshake (first frame) ──────────────────────────────────────
     yield f"data: {json.dumps({'protocol_version': PROTOCOL_VERSION, 'object': 'stream.start', 'session_id': session_id})}\n\n"
@@ -242,7 +248,7 @@ async def _stream(
     )
 
     try:
-        async for event_dict in emitter_stream(session_id, heartbeat_interval=15.0):
+        async for event_dict in emitter_stream(session_id, heartbeat_interval=15.0, queue=queue):
             if event_dict is None:
                 # Queue was silent for 15 s — emit SSE keepalive comment.
                 yield ": heartbeat\n\n"
