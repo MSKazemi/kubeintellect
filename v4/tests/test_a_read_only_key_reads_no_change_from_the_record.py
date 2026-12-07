@@ -27,7 +27,7 @@ from app.db import flight_recorder
 from app.main import app
 from fastapi.testclient import TestClient
 
-ASKED = """kubectl patch deployment web -n shop -p '{"spec": {"replicas": 99}}'"""
+ASKED = """kubectl patch deployment web -n shop -p '{"metadata": {"labels": {"x": "zq-only-in-the-change"}}}'"""
 RECORDED = " ".join(shlex.split(ASKED))  # what a rollback point stores
 STATE = "kind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: 2\n"
 FRAMES = [
@@ -37,7 +37,8 @@ FRAMES = [
     {"type": "rollback_point", "rollback_id": "rb1", "command": RECORDED, "pre_state": [STATE], "restorable": True},
 ]
 KEYS = {"ki-super": "superadmin", "ki-admin": "admin", "ki-op": "operator", "ki-ro": "readonly"}
-CHANGE_MARKS = ("patch deployment", "99", "replicas: 2")
+# No mark may be a number: the postmortem carries `generated_at`, and its digits would match now and then.
+CHANGE_MARKS = ("patch deployment", "zq-only-in-the-change", "replicas: 2")
 
 
 @pytest.fixture(autouse=True)
@@ -131,6 +132,6 @@ async def test_an_automatic_outcome_does_not_name_the_change_left_waiting(monkey
     [shown] = change_details.for_role([outcome], "readonly")
     [full] = change_details.for_role([outcome], "operator")
 
-    assert "patch deployment" not in json.dumps(shown) and "99" not in json.dumps(shown)
+    assert [mark for mark in CHANGE_MARKS if mark in json.dumps(shown)] == []
     assert shown["outcome"] == outcome["outcome"] and shown["object"] == "web"
     assert full == outcome
