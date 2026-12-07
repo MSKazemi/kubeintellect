@@ -1,12 +1,14 @@
 """A read-only key could still read a change from the flight record after 2.9.2.
 
-Three ways, found 2026-12-07:
+Four ways, found 2026-12-07:
 
 * `GET /v1/episodes/{id}/postmortem` had no role filter, and put each approval request and rollback
   point, command included, into `timeline` and `tried`.
 * The command stored on a rollback point is rebuilt from the split arguments, so a quoted one
   (`-p '{...}'`) no longer matched the request word for word and replay sent it in full.
 * The manifests captured before a change (`pre_state`) were never withheld.
+* An automatic investigation's outcome record names the change it left waiting (`pending_command`
+  when the workload turned out healthy), and no filter looked at that field.
 """
 
 from __future__ import annotations
@@ -14,10 +16,12 @@ from __future__ import annotations
 import json
 import shlex
 from types import SimpleNamespace
+from unittest import mock
 
 import pytest
 from app.api.v1 import change_details
 from app.api.v1.endpoints import episodes
+from app.autonomy import verify, watchtower
 from app.core import config
 from app.db import flight_recorder
 from app.main import app
@@ -104,3 +108,29 @@ def test_the_stored_frames_are_not_changed_for_the_next_reader():
     change_details.for_role(FRAMES, "readonly")
 
     assert json.dumps(FRAMES) == original
+
+
+async def _recorded_outcome(monkeypatch, health: str) -> dict:
+    """The record the watchtower itself writes when an unattended turn stops at an approval prompt."""
+    written: list[dict] = []
+    monkeypatch.setattr(flight_recorder, "record", lambda _sid, _kind, payload: written.append(payload))
+    monkeypatch.setattr(verify, "verify", mock.AsyncMock(return_value=health))
+    monkeypatch.setattr(watchtower, "_schedule_lesson", lambda *a: None)
+    finding = SimpleNamespace(id="f1", playbook="OOMKilled", namespace="shop", object_name="web")
+    pending = {"command": ASKED, "risk_level": "high", "always_confirm": False}
+    await watchtower._conclude_pending(finding, None, "auto-f1", pending)
+    [payload] = written
+    return payload
+
+
+@pytest.mark.parametrize("health", ["fixed", "not_fixed"])
+async def test_an_automatic_outcome_does_not_name_the_change_left_waiting(monkeypatch, health):
+    outcome = await _recorded_outcome(monkeypatch, health)
+    assert "patch deployment" in json.dumps(outcome)  # the record does hold it
+
+    [shown] = change_details.for_role([outcome], "readonly")
+    [full] = change_details.for_role([outcome], "operator")
+
+    assert "patch deployment" not in json.dumps(shown) and "99" not in json.dumps(shown)
+    assert shown["outcome"] == outcome["outcome"] and shown["object"] == "web"
+    assert full == outcome

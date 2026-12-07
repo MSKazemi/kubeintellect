@@ -28,7 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - On the replay routes, the command of a rollback point was matched against the approval request
   word for word, so a quoted one (`-p '{...}'`) was sent in full. The manifests captured before a
   change (`pre_state`) were never withheld. A `readonly` key now gets neither, for any rollback
-  point. Versions 2.9.2 and 2.10.0 are affected by all three.
+  point.
+- The outcome record of an automatic investigation names the change it left waiting, and replay
+  sent it as `pending_command`. It is now withheld too. Versions 2.9.2 and 2.10.0 are affected by
+  all four.
 
 ## [2.10.0] - 2026-12-07
 

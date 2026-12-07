@@ -243,7 +243,8 @@ with `records: 0`, which is a different answer on purpose.
 YAML. Keys with the `superadmin`, `admin` or `operator` role get both. Any other key gets the
 request with `command` and `stdin_yaml` replaced by `Not shown to a read-only key.`, and the same
 for the tool call that names the same command. Every rollback point has its `command` and captured
-`pre_state` replaced too. The risk level and `action_id` stay. The episode replay and postmortem
+`pre_state` replaced too, and so does the command in an automatic investigation's outcome record.
+The risk level and `action_id` stay. The episode replay and postmortem
 routes follow the same rule.
 
 For an answer that survives restarts and replicas, read
