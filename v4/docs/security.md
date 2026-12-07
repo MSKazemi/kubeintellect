@@ -389,6 +389,17 @@ approval phrase "no"… it is simply not an approval, and so it cancels.
 
 The graph is frozen in the checkpoint store (PostgreSQL or SQLite) during the wait. No timeout — the approval can come hours later.
 
+### Who can answer {#who-can-answer}
+
+Only a `superadmin`, `admin` or `operator` key can answer an approval. The next message into a session that is waiting
+is its answer, so a `readonly` key's message to such a session is not passed to the agent at all: nothing is cancelled,
+the command is not shown, and the change keeps waiting for a key that can decide it. The reply says only that something
+is waiting. See `tests/test_a_read_only_key_cannot_answer_a_waiting_change.py`.
+
+This check applies while a change is waiting. A `readonly` key can still start a chat turn in any session whose id it
+knows, and an automatic investigation's id (`auto-<finding id>`) is not secret. Do not hand `readonly` keys to people
+who must not read what a session has already done.
+
 ### Several changes in one step
 
 If the agent asks for more than one change at once, you are asked about them **one at a time**.
@@ -657,7 +668,7 @@ and investigations stay on the home cluster. Unlisted, nothing changes: `--conte
 approval prompt instead of running (outcome `needs_approval`), and the prompt says so: *"requested by an investigation
 confined to namespace '…'. Approving it runs it under your own role, with KubeIntellect's own Kubernetes permissions,
 outside that confinement"* (`elevation: server_identity` in the prompt). A person answers it from chat, where it runs
-with the approver's role — a `readonly` key cannot approve a write. A read the session identity is refused gets a note
+with the approver's role — a `readonly` key [cannot answer it](#who-can-answer). A read the session identity is refused gets a note
 that the investigation reached its bound, so the model reports it instead of rephrasing.
 
 Checked on a real API server (Kind v1.37, `tests/test_a_session_identity_is_confined_by_a_real_api_server.py`, opt-in):
@@ -1462,11 +1473,11 @@ from what actually signs. Needs `gh` ≥ 2.49 to run the checks it prints.
 
 | Artifact | Check |
 |---|---|
-| Container image (GHCR **and** Docker Hub — one build, one digest) | `gh attestation verify oci://ghcr.io/mskazemi/kubeintellect:2.10.0 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/docker-publish.yml` |
+| Container image (GHCR **and** Docker Hub — one build, one digest) | `gh attestation verify oci://ghcr.io/mskazemi/kubeintellect:2.10.1 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/docker-publish.yml` |
 | Image SBOM (SPDX, generated **from the built image**) | the same command plus `--predicate-type https://spdx.dev/Document` |
-| Helm chart (OCI) | `gh attestation verify oci://ghcr.io/mskazemi/charts/kubeintellect:2.10.0 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/helm-publish.yml` |
+| Helm chart (OCI) | `gh attestation verify oci://ghcr.io/mskazemi/charts/kubeintellect:2.10.1 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/helm-publish.yml` |
 | `kq` binaries | `gh attestation verify kq_linux_amd64.tar.gz --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/release-binaries.yml` |
-| PyPI wheels (PEP 740) | `pypi-attestations verify pypi --repository https://github.com/MSKazemi/kubeintellect pypi:kubeintellect-2.10.0-py3-none-any.whl` |
+| PyPI wheels (PEP 740) | `pypi-attestations verify pypi --repository https://github.com/MSKazemi/kubeintellect pypi:kubeintellect-2.10.1-py3-none-any.whl` |
 
 > **Do not drop `--signer-workflow`.** Without it the check still passes — it accepts an
 > attestation from *any* workflow in the repository, which is a far weaker claim than the one you

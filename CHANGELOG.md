@@ -11,6 +11,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.10.1] - 2026-12-07
+
+### Fixed — a read-only key could cancel a change waiting for approval, and read its command
+
+- The next message into a session that is waiting for approval was taken as the answer, whoever
+  sent it. A `readonly` key's `yes`, `no` or question cancelled the change, so a later approval ran
+  nothing, and the reply streamed the command back to that key. This was a way around the 2.9.2 fix.
+  The change itself never ran for a `readonly` key. An automatic investigation's session id is
+  `auto-<finding id>`, which a `readonly` key can work out from `GET /v1/findings`.
+- Affected: every release up to 2.10.0, checked against the published packages back to 2.0.0a1.
+- Now a message from any role but `superadmin`, `admin` or `operator` is not passed to the agent
+  while a change is waiting: the sender is told that something is waiting, and it keeps waiting.
+
+### Fixed — a read-only key could still read a change from the flight record
+
+- `GET /v1/episodes/{id}/postmortem` had no role filter, so its timeline named each change that
+  was asked for or captured. It now shows a `readonly` key what the replay routes show it.
+- On the replay routes, the command of a rollback point was matched against the approval request
+  word for word, so a quoted one (`-p '{...}'`) was sent in full. The manifests captured before a
+  change (`pre_state`) were never withheld. A `readonly` key now gets neither, for any rollback
+  point.
+- The outcome record of an automatic investigation names the change it left waiting, and replay
+  sent it as `pending_command`. It is now withheld too.
+- Affected: the postmortem and rollback points in 2.2.0 to 2.10.0, the outcome record in 2.7.0 to
+  2.10.0 (each checked against the published package).
+
+### Fixed — tool messages no longer suggest commands with placeholders (#173)
+
+- Error hints and refusal messages said `-n <namespace>` or `kubectl get <kind> <name> -n <ns>`.
+  `run_kubectl` refuses an unresolved placeholder, and the model reads these right after a command
+  failed. They now describe what to pass in words. This closes the part of #173 left open in 2.6.0.
+
+### Fixed — the web console left out how an automatic investigation ended
+
+- The evidence list on an investigation did not show the outcome record or the claim check, so a
+  fix that failed, or an answer with claims the evidence does not support, looked like any other.
+  Both are listed now. A `readonly` key is not shown a command in them.
+
 ## [2.10.0] - 2026-12-07
 
 ### Added — a read-only web console (off by default)

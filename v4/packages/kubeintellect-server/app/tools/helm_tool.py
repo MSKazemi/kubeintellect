@@ -393,7 +393,7 @@ def run_helm(command: str) -> str:
         # the coordinator prompt tells the model to watch for, so the one reader of this line
         # was never looking for it. The wording is not this module's to choose.
         output = output[:_OUTPUT_CAP] + "\n" + truncation_marker(
-            omitted, hint="narrow with -n <namespace> or name a single release"
+            omitted, hint="narrow with `-n` and one namespace, or name a single release"
         )
 
     logger.debug(f"run_helm: exit={proc.returncode} output_len={len(output)}")

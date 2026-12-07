@@ -17,6 +17,7 @@ from datetime import datetime
 
 from app.core.config import settings
 from app.db import flight_recorder
+from app.api.v1.change_details import for_role
 from app.utils.logger import get_logger
 from ki_protocol.record import summarise_record
 
@@ -54,11 +55,12 @@ def _summarize(kind: str, p: dict) -> str:
     return summarise_record(kind, p)
 
 
-async def build_postmortem(episode_id: str, narrative: bool = True) -> dict:
+async def build_postmortem(episode_id: str, narrative: bool = True, role: str = "readonly") -> dict:
     """Reconstruct a grounded postmortem for one episode from the decision_log.
 
     ``narrative=False`` skips the optional model narrative whatever `POSTMORTEM_LLM_NARRATIVE`
     says, for a reader that wants the recorded fields and must not spend tokens to get them.
+    ``role`` is the reader's; a caller that does not say gets what a read-only key may see.
     """
     pm: dict = {
         "episode_id": episode_id,
@@ -146,9 +148,14 @@ async def build_postmortem(episode_id: str, narrative: bool = True) -> dict:
     # Not an unconditional True. Records were read, but the anchor read can fail on its own,
     # and `chain_verified` is what suppresses the ✅ banner further down.
     pm["chain_verified"] = chain_verdict.verified
-    for row in rows:
+    # What this reader may see. Applied after the chain check, which is over the records as stored.
+    payloads = [_payload(row) for row in rows]
+    frames = for_role(
+        [{**(p if isinstance(p, dict) else {}), "type": row["kind"]} for row, p in zip(rows, payloads, strict=True)],
+        role,
+    )
+    for row, p in zip(rows, frames, strict=True):
         kind = row["kind"]
-        p = _payload(row)
         seq = row["seq"]
         summary = _summarize(kind, p)
         pm["timeline"].append({"seq": seq, "at": _ts_of(row), "kind": kind, "summary": summary})

@@ -38,6 +38,7 @@ from app.agent.nodes.coordinator import coordinator
 from app.agent.nodes.memory_loader import memory_loader
 from app.agent.nodes.subagent import run_subagent
 from app.agent.state import AgentFinding, AgentState, SubagentInput
+from app.api.v1.change_details import DECIDERS
 from app.core.config import settings
 from app.core.llm import get_langfuse_callbacks, get_langfuse_run_metadata
 from app.core.usage import TokenMeterCallback
@@ -365,6 +366,12 @@ def _fresh_turn_state(
     }
 
 
+# Shown to a caller who may not answer the approval a session is waiting on. It names nothing about the change.
+APPROVAL_NOT_ALLOWED_MESSAGE = (
+    "A change in this session is waiting for approval, and a read-only key cannot answer it or add to the session. "
+    "Nothing was changed and the change is still waiting. An operator or admin key can answer it."
+)
+
 # Shown to the operator when the OUTER graph hits its budget — i.e. the
 # coordinator↔investigation cycle failed to converge. Distinct from the coordinator's
 # own tool-call budget message: this one means the turn as a whole did not settle.
@@ -534,6 +541,14 @@ async def stream_events(
         t.interrupts for t in graph_state.tasks
     ))
 
+    # Only a key that can decide a change may answer one. The next message into a paused thread is its answer, so for
+    # any other role nothing is sent to the graph: no resume (it would cancel the change and stream its command back to
+    # this caller) and no pending-approval frame afterwards.
+    if has_interrupt and user_role not in DECIDERS:
+        logger.warning(f"stream_events: role={user_role} may not answer the approval waiting in thread={session_id}")
+        yield {"event": "on_approval_not_allowed", "data": {}}
+        return
+
     # Either a resume command or the partial state update from _fresh_turn_state.
     input_data: Command[Any] | dict[str, Any]
     if has_interrupt:
@@ -634,6 +649,9 @@ def _translate_raw_event(session_id: str, raw: dict) -> ToolCallEvent | ToolResu
             content=GRAPH_BUDGET_EXHAUSTED_MESSAGE.format(limit=limit),
             session_id=session_id,
         )
+
+    if kind == "on_approval_not_allowed":
+        return TokenEvent(content=APPROVAL_NOT_ALLOWED_MESSAGE, session_id=session_id)
 
     if kind == "on_hitl_interrupt":
         val = raw.get("data", {})
