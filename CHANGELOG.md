@@ -11,6 +11,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — a read-only key could cancel a change waiting for approval, and read its command
+
+- The next message into a session that is waiting for approval was taken as the answer, whoever
+  sent it. A `readonly` key's `yes`, `no` or question cancelled the change, so a later approval ran
+  nothing, and the reply streamed the command back to that key. This was a way around the 2.9.2 fix.
+  The change itself never ran for a `readonly` key. An automatic investigation's session id is
+  `auto-<finding id>`, which a `readonly` key can work out from `GET /v1/findings`.
+- Now a message from any role but `superadmin`, `admin` or `operator` is not passed to the agent
+  while a change is waiting: the sender is told that something is waiting, and it keeps waiting.
+
 ## [2.10.0] - 2026-12-07
 
 ### Added — a read-only web console (off by default)
