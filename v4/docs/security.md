@@ -392,13 +392,30 @@ The graph is frozen in the checkpoint store (PostgreSQL or SQLite) during the wa
 ### Who can answer {#who-can-answer}
 
 Only a `superadmin`, `admin` or `operator` key can answer an approval. The next message into a session that is waiting
-is its answer, so a `readonly` key's message to such a session is not passed to the agent at all: nothing is cancelled,
-the command is not shown, and the change keeps waiting for a key that can decide it. The reply says only that something
-is waiting. See `tests/test_a_read_only_key_cannot_answer_a_waiting_change.py`.
+is its answer, so a `readonly` key's message to such a session is not passed to the agent: nothing is cancelled, the
+command is not shown, and the change keeps waiting for a key that can decide it. See
+`tests/test_a_read_only_key_cannot_answer_a_waiting_change.py`.
 
-This check applies while a change is waiting. A `readonly` key can still start a chat turn in any session whose id it
-knows, and an automatic investigation's id (`auto-<finding id>`) is not secret. Do not hand `readonly` keys to people
-who must not read what a session has already done.
+### Who can write into a session {#who-can-write}
+
+A session id is a header the client sends, so it is not a secret that protects anything. `POST /v1/chat/completions`
+answers a `readonly` key with `403`, and sends nothing to the agent, when:
+
+- a `superadmin`, `admin` or `operator` key has written in the session;
+- the id starts with `auto-` (an automatic investigation; the id can be worked out from `GET /v1/findings`);
+- the conversation was stored before the server recorded who wrote in it.
+
+A `readonly` key can continue a session that only `readonly` keys have written in. See
+`tests/test_a_read_only_key_cannot_write_into_an_operators_session.py`.
+
+What this does not cover:
+
+- `readonly` keys are not separated from each other: one can continue another's session if it knows the id.
+- An operator who continues a `readonly` session gives the model whatever was written there before.
+- Reading by session id is unchanged: a `readonly` key can read a session's last question and answer, its replay and
+  its postmortem. Commands are withheld there, but prose written by a person or the model is shown.
+- The id of a conversation that is being started right now is known to one server process only until it is stored. With
+  several replicas, do not publish session ids.
 
 ### Several changes in one step
 
@@ -1473,11 +1490,11 @@ from what actually signs. Needs `gh` ≥ 2.49 to run the checks it prints.
 
 | Artifact | Check |
 |---|---|
-| Container image (GHCR **and** Docker Hub — one build, one digest) | `gh attestation verify oci://ghcr.io/mskazemi/kubeintellect:2.10.1 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/docker-publish.yml` |
+| Container image (GHCR **and** Docker Hub — one build, one digest) | `gh attestation verify oci://ghcr.io/mskazemi/kubeintellect:2.10.2 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/docker-publish.yml` |
 | Image SBOM (SPDX, generated **from the built image**) | the same command plus `--predicate-type https://spdx.dev/Document` |
-| Helm chart (OCI) | `gh attestation verify oci://ghcr.io/mskazemi/charts/kubeintellect:2.10.1 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/helm-publish.yml` |
+| Helm chart (OCI) | `gh attestation verify oci://ghcr.io/mskazemi/charts/kubeintellect:2.10.2 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/helm-publish.yml` |
 | `kq` binaries | `gh attestation verify kq_linux_amd64.tar.gz --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/release-binaries.yml` |
-| PyPI wheels (PEP 740) | `pypi-attestations verify pypi --repository https://github.com/MSKazemi/kubeintellect pypi:kubeintellect-2.10.1-py3-none-any.whl` |
+| PyPI wheels (PEP 740) | `pypi-attestations verify pypi --repository https://github.com/MSKazemi/kubeintellect pypi:kubeintellect-2.10.2-py3-none-any.whl` |
 
 > **Do not drop `--signer-workflow`.** Without it the check still passes — it accepts an
 > attestation from *any* workflow in the repository, which is a far weaker claim than the one you

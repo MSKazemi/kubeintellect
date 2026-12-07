@@ -22,6 +22,11 @@ def _findings_reducer(left: list, right: list | None) -> list:
     return (left or []) + right
 
 
+def _union_reducer(left: list[str] | None, right: list[str] | None) -> list[str]:
+    """Add-only set: a name once recorded stays, whatever order two turns store their input in."""
+    return sorted(set(left or []) | set(right or []))
+
+
 # ── Subagent structured output ────────────────────────────────────────────────
 
 
@@ -129,6 +134,9 @@ class AgentState(TypedDict):
     session_id: str
     user_id: str
     user_role: str   # "superadmin" | "admin" | "operator" | "readonly" — injected by API auth layer
+    # Every role that has started a turn in this session. api/v1/session_access.py reads it: a key that cannot
+    # decide a change is kept out of a session one that can has written in, or that has no record at all.
+    writer_roles: Annotated[list[str], _union_reducer]
     # Provenance of the turn, and the ONLY input to the memory write-admission trust
     # score (memory/security.py). It must never be derivable from anything a chat client
     # sends: `user_id` is `body.user`, a free-form request field, so trusting it let any

@@ -64,7 +64,8 @@ def paused(request, ran, mocker):  # noqa: F811
             headers={"Authorization": f"Bearer {key}", "X-Session-ID": session_id},
             json={"stream": True, "messages": [{"role": "user", "content": text}]},
         )
-        assert response.status_code == 200
+        # A read-only key is refused before the request reaches the agent: this session is an admin's.
+        assert response.status_code == (403 if key == "ki-ro" else 200)
         return response.text
 
     async def waiting() -> int:
@@ -82,7 +83,7 @@ async def test_a_read_only_reply_changes_nothing_and_shows_nothing(paused, ran, 
     seen = post("ki-ro", reply)
 
     assert SECRET_PART not in seen
-    assert "read-only" in seen and "waiting for approval" in seen
+    assert "read-only" in seen
     assert await waiting() == 1
     assert changes(ran) == []
 

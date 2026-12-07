@@ -10,11 +10,11 @@
 # ── Image ─────────────────────────────────────────────────────────────────────
 # EKS nodes can pull GHCR directly. To keep pulls in-region, mirror to Amazon ECR:
 #   aws ecr create-repository --repository-name kubeintellect
-#   docker pull ghcr.io/mskazemi/kubeintellect:2.10.1
-#   docker tag  ghcr.io/mskazemi/kubeintellect:2.10.1 \
-#               <acct>.dkr.ecr.<region>.amazonaws.com/kubeintellect:2.10.1
+#   docker pull ghcr.io/mskazemi/kubeintellect:2.10.2
+#   docker tag  ghcr.io/mskazemi/kubeintellect:2.10.2 \
+#               <acct>.dkr.ecr.<region>.amazonaws.com/kubeintellect:2.10.2
 #   aws ecr get-login-password --region <region> | docker login --username AWS --password-stdin <acct>.dkr.ecr.<region>.amazonaws.com
-#   docker push <acct>.dkr.ecr.<region>.amazonaws.com/kubeintellect:2.10.1
+#   docker push <acct>.dkr.ecr.<region>.amazonaws.com/kubeintellect:2.10.2
 image:
   repository: ghcr.io/mskazemi/kubeintellect   # ← or <acct>.dkr.ecr.<region>.amazonaws.com/kubeintellect
   tag: ""   # empty = the chart appVersion

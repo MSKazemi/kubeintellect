@@ -363,6 +363,8 @@ def _fresh_turn_state(
         # write-admission trust score, so no caller-supplied bag of keys may set it.
         # Untrusted by default; only an in-process caller passes the parameter.
         "trigger_source": trigger_source,
+        # Same position, same reason: this decides who may write into the session next.
+        "writer_roles": [user_role],
     }
 
 

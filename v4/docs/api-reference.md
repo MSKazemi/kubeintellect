@@ -46,7 +46,7 @@ Send a message, stream back the agent's investigation and answer.
 | Header | Required | Purpose |
 |---|---|---|
 | `Authorization: Bearer <key>` | when auth is enabled | Identifies the caller's role. |
-| `X-Session-ID: <id>` | recommended | Ties the request to a conversation thread. Reuse the same value across turns to keep history **and to approve/deny pending actions**. Generated if omitted. |
+| `X-Session-ID: <id>` | recommended | Ties the request to a conversation thread. Reuse the same value across turns to keep history **and to approve/deny pending actions**. Generated if omitted. A `readonly` key gets `403` for a session it [may not write into](security.md#who-can-write). |
 | `Content-Type: application/json` | yes | |
 
 Body (`application/json`):

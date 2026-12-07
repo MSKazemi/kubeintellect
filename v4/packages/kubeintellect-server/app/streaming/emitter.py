@@ -72,17 +72,22 @@ _queues: dict[str, asyncio.Queue] = {}
 _histories: dict[str, list[dict]] = {}
 
 
-def prepare_session(session_id: str) -> None:
+def prepare_session(session_id: str) -> asyncio.Queue:
     """
     Create (or reset) the queue for a new turn.
 
     Must be called by the FastAPI endpoint **before** starting the background
     workflow task and before iterating stream().  Preserves any existing history
     so that multi-turn sessions accumulate a full event log for replay.
+
+    Returns the new queue. Pass it to stream() so that a reply reads the queue made for it,
+    not whichever one a later request has put in its place.
     """
-    _queues[session_id] = asyncio.Queue()
+    queue: asyncio.Queue = asyncio.Queue()
+    _queues[session_id] = queue
     if session_id not in _histories:
         _histories[session_id] = []
+    return queue
 
 
 def _ensure(session_id: str) -> asyncio.Queue:
@@ -138,7 +143,7 @@ def get_history(session_id: str) -> list[dict]:
     return list(_histories.get(session_id, []))
 
 
-async def stream(session_id: str, heartbeat_interval: float = 15.0):
+async def stream(session_id: str, heartbeat_interval: float = 15.0, queue: asyncio.Queue | None = None):
     """
     Async generator that yields serialised event dicts for *session_id*.
 
@@ -146,7 +151,7 @@ async def stream(session_id: str, heartbeat_interval: float = 15.0):
     the caller can emit an SSE keepalive comment (``": heartbeat\\n\\n"``).
     Exits when close_session() is called.
     """
-    q = _ensure(session_id)
+    q = queue if queue is not None else _ensure(session_id)
     while True:
         try:
             item = await asyncio.wait_for(q.get(), timeout=heartbeat_interval)
