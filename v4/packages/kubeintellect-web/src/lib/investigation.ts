@@ -52,13 +52,24 @@ export async function loadReplay(id: string, key: string | null, signal?: AbortS
 
 export interface Evidence {
   n: number;
-  type: "call" | "result" | "error" | "approval" | "capture" | "gap";
+  type: "call" | "result" | "error" | "approval" | "capture" | "gap" | "outcome" | "check";
   title: string;
   text: string;
+  /** The reader should not pass over this one. */
+  alert?: boolean;
 }
 
 const DECIDERS = new Set(["superadmin", "admin", "operator"]);
 const HIDDEN = "Not shown to a read-only key.";
+
+/** The grounding check's results (`app/cortex/verify.py`): the title, and whether it needs the reader's attention. */
+const CHECKS: Record<string, [string, boolean]> = {
+  grounded: ["Claims checked against the evidence: all supported", false],
+  partial: ["Claims checked against the evidence: some are only partly supported", true],
+  unsupported: ["Claims checked against the evidence: at least one is not supported", true],
+  errored: ["The claim check could not run", true],
+  skipped: ["No claim needed checking", false],
+};
 
 const str = (value: unknown) => (typeof value === "string" ? value : value == null ? "" : JSON.stringify(value));
 
@@ -94,6 +105,23 @@ export function evidenceFrom(frames: Frame[], role: string): Evidence[] {
       case "rollback_point": {
         const restore = frame.restorable === true ? "restorable" : frame.restorable === false ? "not restorable" : "restorability unknown";
         return { type: "capture", title: `State captured before a change (${restore})`, text: shown(str(frame.command)) };
+      }
+      case "autonomy_outcome": {
+        const outcome = str(frame.outcome);
+        const waiting = str(frame.pending_command) || str(frame.command);
+        const lines = [str(frame.error)];
+        if (frame.ended) lines.push(`The session ended: ${str(frame.ended).replace(/_/g, " ")}`);
+        if (waiting) lines.push(`Left waiting for approval: ${decides ? waiting : HIDDEN}`);
+        return {
+          type: "outcome",
+          title: `Automatic investigation ended: ${outcome.replace(/_/g, " ")}`,
+          text: lines.filter(Boolean).join("\n"),
+          alert: outcome !== "fixed" && outcome !== "unknown",
+        };
+      }
+      case "ground_check": {
+        const [title, alert] = CHECKS[str(frame.status)] ?? [`Claim check: ${str(frame.status)}`, true];
+        return { type: "check", title, text: "", alert };
       }
       case "recorder_gap":
         return { type: "gap", title: "Records were lost here", text: str(frame.message) || `${str(frame.dropped)} events lost: ${str(frame.reason)}` };
