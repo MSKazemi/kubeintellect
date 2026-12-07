@@ -45,8 +45,7 @@ jobs:
             A few things that may save you time:
 
             - Please include the output of `kq --version` (or `kubeintellect --version`) —
-              the published builds are `kube-q` 1.5.0 and `kubeintellect` 2.2.0, and an older
-              one explains a surprising number of reports.
+              the version explains a surprising number of reports.
             - Questions and ideas are usually a better fit in
               [Discussions](https://github.com/MSKazemi/kubeintellect/discussions).
             - Found a security problem? Please **don't** post it here — use
@@ -64,11 +63,11 @@ jobs:
 
             While you wait, the things most likely to come up in review:
 
-            - Did you run the gates? `make setup` from the repo root runs six of the nine
-              checks `main` requires (ruff, mypy, both test suites, file modes, syntax
-              warnings) and needs no cluster and no API key. The remaining three — the
-              install smoke test and both suites on Python 3.13 — run only in CI, so a
-              green local run does not guarantee a green PR.
+            - Did you run the gates? `make setup` from the repo root installs the workspace
+              and runs the checks that need no cluster and no API key (ruff, mypy, both test
+              suites, file modes, syntax warnings and more). CI also runs both suites on
+              Python 3.13 and an install smoke test, so a green local run does not
+              guarantee a green PR.
             - Does your change include a test that **fails before it and passes after**?
             - If your change touches a command that emits a diagnosis, report, or summary:
               please run it against a **deliberately absent** resource (a made-up id, no

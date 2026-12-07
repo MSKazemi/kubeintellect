@@ -93,7 +93,7 @@ class TestClusterWideMutationsAreRefused:
 
     def test_the_message_says_how_to_proceed(self):
         out, _ran = _run("kubectl delete pods -A", role="admin")
-        assert "-n <namespace>" in out
+        assert "`-n` and one namespace" in out
 
     def test_an_explicit_false_is_not_a_cluster_wide_request(self):
         """`--all-namespaces=false` is the default, not a request for every namespace."""
@@ -163,7 +163,7 @@ class TestFormatsThatCannotBeFilteredFailClosed:
         out, _ran = _run(command, "pod/web-1\npod/kube-apiserver-cp\n")
         assert "[Protected]" in out, out[:160]
         assert _leaks(out) == []
-        assert "-n <namespace>" in out
+        assert "`-n` and one namespace" in out
 
     def test_an_unparseable_structured_payload_fails_closed(self):
         out, _ran = _run("kubectl get pods -A -o json", "{not json")

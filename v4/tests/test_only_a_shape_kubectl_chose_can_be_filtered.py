@@ -117,7 +117,7 @@ class TestACallerShapedFormatIsRefused:
     def test_the_refusal_names_the_format_and_offers_a_way_through(self, kubectl):
         out = kubectl("kubectl get pods -A -o custom-columns=NAME:.metadata.name", CUSTOM_COLUMNS)
         assert "custom-columns" in out
-        assert "-o json" in out and "-n <namespace>" in out
+        assert "-o json" in out and "`-n` and one namespace" in out
 
     def test_a_column_order_cannot_change_the_verdict(self, kubectl):
         """The old check passed whenever the caller happened to put the name first."""
