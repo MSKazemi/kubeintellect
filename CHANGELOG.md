@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.10.2] - 2026-12-08
+
 ### Fixed — a read-only key could write into an operator's session and take over its reply
 
 - `POST /v1/chat/completions` ran a turn for a `readonly` key in any session whose id it sent. The model

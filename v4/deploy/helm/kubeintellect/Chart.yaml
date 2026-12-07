@@ -8,8 +8,8 @@ type: application
 # so the values checked in here only matter for `helm install` straight from a
 # clone — where they decide which image runs. Bump them with every release;
 # scripts/check_doc_claims.py fails when they trail the server version.
-version: 2.10.1
-appVersion: "2.10.1"
+version: 2.10.2
+appVersion: "2.10.2"
 
 home: https://kubeintellect.com
 icon: https://raw.githubusercontent.com/MSKazemi/kubeintellect/main/v4/docs/assets/brand/ki-icon.svg
