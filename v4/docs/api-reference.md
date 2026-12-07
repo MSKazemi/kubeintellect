@@ -242,8 +242,9 @@ with `records: 0`, which is a different answer on purpose.
 **Who sees what a change is.** A request for approval holds the command and, for `apply`, the
 YAML. Keys with the `superadmin`, `admin` or `operator` role get both. Any other key gets the
 request with `command` and `stdin_yaml` replaced by `Not shown to a read-only key.`, and the same
-for the tool call and captured state that name the same command. The risk level and `action_id`
-stay.
+for the tool call that names the same command. Every rollback point has its `command` and captured
+`pre_state` replaced too. The risk level and `action_id` stay. The episode replay and postmortem
+routes follow the same rule.
 
 For an answer that survives restarts and replicas, read
 [`GET /v1/episodes/{episode_id}/replay`](#get-v1episodesepisode_idreplay) instead — episode IDs
@@ -621,6 +622,11 @@ event's sequence number (`[#seq]`); `chain_valid` and `chain_verified` report th
 audit-chain verdict, and `events_lost` / `gaps` report whether the recorder lost
 any events for this episode — intact and complete are different claims. Requires
 `POSTMORTEM_ENABLED` (default on).
+
+A key without the `superadmin`, `admin` or `operator` role gets
+`Not shown to a read-only key.` wherever the timeline would name a change, as on the
+[replay routes](#get-v1eventsreplaysession_id). The root cause and any narrative are prose
+written about the investigation and are not rewritten.
 
 | Query param | Default | Meaning |
 |---|---|---|

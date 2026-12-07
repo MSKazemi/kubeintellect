@@ -1,8 +1,9 @@
 """GET /v1/episodes/{episode_id}/postmortem — grounded incident postmortem (ADR-011)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
+from app.api.v1.auth import get_user_role
 from app.core.config import settings
 from app.digest.postmortem import build_postmortem, render_markdown
 
@@ -12,12 +13,13 @@ router = APIRouter()
 @router.get("/episodes/{episode_id}/postmortem")
 async def get_postmortem(
     episode_id: str,
+    request: Request,
     format: str = Query(default="json", pattern="^(json|markdown)$"),
     narrative: bool = Query(default=True),
 ):
     if not settings.POSTMORTEM_ENABLED:
         raise HTTPException(status_code=404, detail="Postmortems are disabled.")
-    pm = await build_postmortem(episode_id, narrative=narrative)
+    pm = await build_postmortem(episode_id, narrative=narrative, role=get_user_role(request))
     if format == "markdown":
         # The verdict fields ride ALONGSIDE the prose, not instead of it. `format=markdown` used
         # to return `{"markdown": ...}` only, so the audit-chain verdict reached the caller as

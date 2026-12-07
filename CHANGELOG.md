@@ -21,6 +21,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Now a message from any role but `superadmin`, `admin` or `operator` is not passed to the agent
   while a change is waiting: the sender is told that something is waiting, and it keeps waiting.
 
+### Fixed — a read-only key could still read a change from the flight record
+
+- `GET /v1/episodes/{id}/postmortem` had no role filter, so its timeline named each change that
+  was asked for or captured. It now shows a `readonly` key what the replay routes show it.
+- On the replay routes, the command of a rollback point was matched against the approval request
+  word for word, so a quoted one (`-p '{...}'`) was sent in full. The manifests captured before a
+  change (`pre_state`) were never withheld. A `readonly` key now gets neither, for any rollback
+  point. Versions 2.9.2 and 2.10.0 are affected by all three.
+
 ## [2.10.0] - 2026-12-07
 
 ### Added — a read-only web console (off by default)

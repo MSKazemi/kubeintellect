@@ -5,10 +5,10 @@ can decide a change (superadmin, admin, operator) get those back. Any other key,
 this code does not know, still sees that an approval was asked for and at what risk, but not
 what it was for. Unknown roles fail closed on purpose: a new role starts with less, not more.
 
-The request is not the only frame that names the change: the tool call that raised it and the
-state captured before it carry the same command, so those are held back too. A command that was
-never the subject of an approval request stays visible; reading what an investigation ran is
-the point of a replay.
+The request is not the only frame that names the change: the tool call that raised it carries the
+same command, so that is held back too. A rollback point is only ever written for a change, so its
+command and the manifests captured before it are held back whether or not a request is on record.
+Any other command stays visible; reading what an investigation ran is the point of a replay.
 """
 
 from __future__ import annotations
@@ -43,6 +43,12 @@ def for_role(frames: list[dict], role: str) -> list[dict]:
             frame["command"] = WITHHELD
             if frame.get("stdin_yaml"):
                 frame["stdin_yaml"] = WITHHELD
+        elif frame.get("type") == "rollback_point":
+            # Not matched against the request: the stored command is rebuilt from the split arguments,
+            # so a quoted one no longer compares word for word.
+            frame["command"] = WITHHELD
+            if frame.get("pre_state"):
+                frame["pre_state"] = [WITHHELD]
         elif "command" in frame and any(
             _same_change(frame["command"], c) for c in asked
         ):

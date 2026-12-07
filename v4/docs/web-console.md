@@ -88,7 +88,7 @@ and the page keeps them apart.
 ## Safety
 
 - Read-only: the console sends no question to the agent and no approval.
-- What a change is (its command, and the YAML of an `apply`) is shown only to `superadmin`, `admin` and `operator` keys. The server withholds it from any other key (from 2.9.2), so a read-only key sees "Not shown to a read-only key." in its place, on both screens. Which approvals were asked for, and at what risk, stay visible.
+- What a change is (its command, and the YAML of an `apply`) is shown only to `superadmin`, `admin` and `operator` keys. The server withholds it from any other key (from 2.9.2; the postmortem and captured manifests from 2.10.1), so a read-only key sees "Not shown to a read-only key." in its place, on both screens. Which approvals were asked for, and at what risk, stay visible.
 - Text from the cluster or the model is shown as text: no raw HTML, and no image is loaded.
 - The browser is told to load nothing from any other site.
 
