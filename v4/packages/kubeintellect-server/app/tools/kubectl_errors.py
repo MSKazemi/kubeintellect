@@ -37,13 +37,13 @@ _PATTERNS: tuple[_Pattern, ...] = (
     _Pattern(
         "already_exists",
         re.compile(r"\(AlreadyExists\)|already exists", re.IGNORECASE),
-        "→ The object already exists. Read it with `kubectl get <kind> <name> -n <ns>` and change it in place; do not "
-        "create a substitute under another name.",
+        "→ The object already exists. Read it (same kind, name and namespace as in your command) and change it in "
+        "place; do not create a substitute under another name.",
     ),
     _Pattern(
         "unknown_flag",
         re.compile(r"unknown (?:shorthand )?flag", re.IGNORECASE),
-        "→ kubectl does not accept that flag — check `kubectl <verb> --help`; resending it cannot succeed.",
+        "→ kubectl does not accept that flag — check that subcommand's `--help`; resending it cannot succeed.",
     ),
     _Pattern(
         "namespace_not_found",
@@ -53,12 +53,12 @@ _PATTERNS: tuple[_Pattern, ...] = (
     _Pattern(
         "container_not_found",
         re.compile(r"container\s+\S+\s+is\s+not\s+valid|container\s+not\s+found", re.IGNORECASE),
-        "→ Multi-container pod — specify the container with `-c <name>`.",
+        "→ Multi-container pod — pass `-c` with one of the container names this error or the pod spec lists.",
     ),
     _Pattern(
         "pod_not_found",
         re.compile(r'pods?\s+"[^"]+"\s+not\s+found', re.IGNORECASE),
-        "→ Pod may have been rescheduled — re-run `kubectl get pods -n <ns>` to find the new name.",
+        "→ Pod may have been rescheduled — re-run `kubectl get pods` in the same namespace to find the new name.",
     ),
     _Pattern(
         "not_found_generic",
@@ -106,7 +106,7 @@ _PATTERNS: tuple[_Pattern, ...] = (
     _Pattern(
         "method_not_allowed",
         re.compile(r"MethodNotAllowed", re.IGNORECASE),
-        "→ Verb not allowed for this resource — check `kubectl explain <resource>`.",
+        "→ Verb not allowed for this resource — check the resource with `kubectl api-resources`.",
     ),
     _Pattern(
         "immutable_field",

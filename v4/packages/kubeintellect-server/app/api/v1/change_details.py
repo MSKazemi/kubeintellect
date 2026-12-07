@@ -5,16 +5,19 @@ can decide a change (superadmin, admin, operator) get those back. Any other key,
 this code does not know, still sees that an approval was asked for and at what risk, but not
 what it was for. Unknown roles fail closed on purpose: a new role starts with less, not more.
 
-The request is not the only frame that names the change: the tool call that raised it and the
-state captured before it carry the same command, so those are held back too. A command that was
-never the subject of an approval request stays visible; reading what an investigation ran is
-the point of a replay.
+The request is not the only frame that names the change: the tool call that raised it carries the
+same command, so that is held back too. A rollback point and an automatic investigation's outcome
+name a command only when it is a change, so theirs are held back whether or not a request is on
+record, with the manifests captured before a change.
+Any other command stays visible; reading what an investigation ran is the point of a replay.
 """
 
 from __future__ import annotations
 
 WITHHELD = "Not shown to a read-only key."
 DECIDERS = frozenset({"superadmin", "admin", "operator"})
+# Record kinds that only ever name a change: the state captured before one, and how an automatic investigation ended.
+_ALWAYS_A_CHANGE = frozenset({"rollback_point", "autonomy_outcome"})
 
 
 def _words(command: object) -> set[str]:
@@ -43,6 +46,14 @@ def for_role(frames: list[dict], role: str) -> list[dict]:
             frame["command"] = WITHHELD
             if frame.get("stdin_yaml"):
                 frame["stdin_yaml"] = WITHHELD
+        elif frame.get("type") in _ALWAYS_A_CHANGE:
+            # Not matched against the request: a rollback point's command is rebuilt from the split
+            # arguments, so a quoted one no longer compares word for word.
+            for key in ("command", "pending_command"):
+                if frame.get(key):
+                    frame[key] = WITHHELD
+            if frame.get("pre_state"):
+                frame["pre_state"] = [WITHHELD]
         elif "command" in frame and any(
             _same_change(frame["command"], c) for c in asked
         ):
