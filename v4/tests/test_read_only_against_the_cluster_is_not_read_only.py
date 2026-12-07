@@ -138,7 +138,7 @@ class TestClusterInfoDumpIsRefused:
 
     def test_the_refusal_says_what_to_do_instead(self):
         out, _, _ = _run("kubectl cluster-info dump", "admin")
-        assert "-n <namespace>" in out
+        assert "`-n` and one namespace" in out
 
     @pytest.mark.parametrize("command", [
         "kubectl cluster-info",

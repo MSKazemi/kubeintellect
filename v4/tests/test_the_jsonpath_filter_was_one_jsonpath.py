@@ -78,7 +78,7 @@ class TestNoJsonpathReturnsAProtectedNamespace:
     def test_the_refusal_says_what_to_use_instead(self):
         out = _run("kubectl get ns -o jsonpath={.items[*].metadata.name}",
                    "default kube-system monitoring")
-        assert "-o json" in out and "-n <namespace>" in out
+        assert "-o json" in out and "`-n` and one namespace" in out
 
     def test_it_does_not_silently_return_a_short_answer(self):
         """The old branch dropped tokens and appended a note. Refusing is not the same shape."""
