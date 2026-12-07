@@ -39,6 +39,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `run_kubectl` refuses an unresolved placeholder, and the model reads these right after a command
   failed. They now describe what to pass in words. This closes the part of #173 left open in 2.6.0.
 
+### Fixed — the web console left out how an automatic investigation ended
+
+- The evidence list on an investigation did not show the outcome record or the claim check, so a
+  fix that failed, or an answer with claims the evidence does not support, looked like any other.
+  Both are listed now. A `readonly` key is not shown a command in them.
+
 ## [2.10.0] - 2026-12-07
 
 ### Added — a read-only web console (off by default)

@@ -109,6 +109,38 @@ describe("evidenceFrom", () => {
   });
 });
 
+describe("evidenceFrom: how an automatic investigation ended", () => {
+  const change = "kubectl patch deploy web -n shop -p x";
+
+  test("a failed fix is listed, with the change left waiting", () => {
+    const [entry] = evidenceFrom([{ type: "autonomy_outcome", outcome: "not_fixed", command: change }], "operator");
+    expect(entry).toMatchObject({ type: "outcome", title: "Automatic investigation ended: not fixed", alert: true });
+    expect(entry.text).toContain(`Left waiting for approval: ${change}`);
+  });
+
+  test("a read-only key is not shown the change in either field", () => {
+    const frames = [
+      { type: "autonomy_outcome", outcome: "fixed", ended: "needs_approval", pending_command: change },
+      { type: "autonomy_outcome", outcome: "needs_approval", command: change },
+    ];
+    const entries = evidenceFrom(frames, "readonly");
+    expect(entries).toHaveLength(2);
+    expect(JSON.stringify(entries)).not.toContain("patch deploy");
+    expect(entries[0].alert).toBe(false);
+  });
+
+  test.each([
+    ["grounded", "Claims checked against the evidence: all supported", false],
+    ["partial", "Claims checked against the evidence: some are only partly supported", true],
+    ["unsupported", "Claims checked against the evidence: at least one is not supported", true],
+    ["errored", "The claim check could not run", true],
+    ["skipped", "No claim needed checking", false],
+    ["something-new", "Claim check: something-new", true],
+  ])("a %s claim check is listed", (status, title, alert) => {
+    expect(evidenceFrom([{ type: "ground_check", status }], "readonly")).toEqual([{ n: 1, type: "check", title, text: "", alert }]);
+  });
+});
+
 describe("loadConclusion", () => {
   test("the stored answer is returned with whether it was changed", async () => {
     fetch.mockResolvedValueOnce(res(200, { status: "answered", answer: "OOM", question: "why", redaction_changed: true }));

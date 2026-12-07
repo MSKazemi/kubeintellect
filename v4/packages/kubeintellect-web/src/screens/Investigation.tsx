@@ -115,7 +115,7 @@ function EvidenceBody({ replay, role }: { replay: Replay; role: string }) {
       <ol>
         {entries.map((entry) => (
           <li key={entry.n} className="flex flex-col gap-2 border-t border-line px-5 py-4">
-            <p className={`font-medium ${entry.type === "error" || entry.type === "gap" ? "text-critical" : ""}`}>
+            <p className={`font-medium ${entry.type === "error" || entry.type === "gap" || entry.alert ? "text-critical" : ""}`}>
               <span>{entry.n}.</span> {entry.title}
             </p>
             {entry.text && <pre className="output">{entry.text}</pre>}
