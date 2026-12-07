@@ -158,6 +158,26 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.10.1 (from 2.10.0)
+
+These changes are in `CHANGELOG.md` under **[2.10.1]**. There is no database migration. `kube-q`
+stays at 1.8.0 and `ki-protocol` at 1.2.0. **Upgrade if you hand out `readonly` keys.**
+
+### A read-only key can no longer cancel or read a waiting change
+
+2.9.2 closed this only in part. If something of yours relied on a `readonly` key, check it:
+
+- A `readonly` key's message into a session that is waiting for approval is no longer passed to
+  the agent. It is told that something is waiting, and the change keeps waiting.
+- On the postmortem route, and for rollback points and automatic outcomes on the replay routes, a
+  `readonly` key now gets `Not shown to a read-only key.` Use an `operator` or `admin` key to read
+  them.
+
+A `readonly` key can still start a chat turn in a session that is not waiting, and the model then
+has that session's history. See [who can answer](security.md#who-can-answer).
+
+---
+
 ## Upgrading to 2.10.0 (from 2.9.2)
 
 These changes are in `CHANGELOG.md` under **[2.10.0]**. There is no database migration. `kube-q`

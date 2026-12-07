@@ -29,7 +29,7 @@ kubectl -n kubeintellect port-forward svc/kubeintellect 8000:8000
 KUBE_Q_URL=http://localhost:8000 KUBE_Q_API_KEY=ki-admin-... kq
 ```
 
-To pin a specific chart version, add `--version 2.10.0`. `helm show values
+To pin a specific chart version, add `--version 2.10.1`. `helm show values
 oci://ghcr.io/mskazemi/charts/kubeintellect` prints the full value list.
 
 ### Authentication is required

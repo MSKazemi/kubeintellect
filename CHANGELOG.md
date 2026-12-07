@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.10.1] - 2026-12-07
+
 ### Fixed — a read-only key could cancel a change waiting for approval, and read its command
 
 - The next message into a session that is waiting for approval was taken as the answer, whoever
@@ -18,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   nothing, and the reply streamed the command back to that key. This was a way around the 2.9.2 fix.
   The change itself never ran for a `readonly` key. An automatic investigation's session id is
   `auto-<finding id>`, which a `readonly` key can work out from `GET /v1/findings`.
+- Affected: every release up to 2.10.0, checked against the published packages back to 2.0.0a1.
 - Now a message from any role but `superadmin`, `admin` or `operator` is not passed to the agent
   while a change is waiting: the sender is told that something is waiting, and it keeps waiting.
 
@@ -30,8 +33,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   change (`pre_state`) were never withheld. A `readonly` key now gets neither, for any rollback
   point.
 - The outcome record of an automatic investigation names the change it left waiting, and replay
-  sent it as `pending_command`. It is now withheld too. Versions 2.9.2 and 2.10.0 are affected by
-  all four.
+  sent it as `pending_command`. It is now withheld too.
+- Affected: the postmortem and rollback points in 2.2.0 to 2.10.0, the outcome record in 2.7.0 to
+  2.10.0 (each checked against the published package).
 
 ### Fixed — tool messages no longer suggest commands with placeholders (#173)
 
