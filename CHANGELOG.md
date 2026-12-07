@@ -33,6 +33,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   sent it as `pending_command`. It is now withheld too. Versions 2.9.2 and 2.10.0 are affected by
   all four.
 
+### Fixed — tool messages no longer suggest commands with placeholders (#173)
+
+- Error hints and refusal messages said `-n <namespace>` or `kubectl get <kind> <name> -n <ns>`.
+  `run_kubectl` refuses an unresolved placeholder, and the model reads these right after a command
+  failed. They now describe what to pass in words. This closes the part of #173 left open in 2.6.0.
+
 ## [2.10.0] - 2026-12-07
 
 ### Added — a read-only web console (off by default)

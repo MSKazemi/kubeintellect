@@ -1247,7 +1247,7 @@ def _unfilterable_format_message(out_format: str, listing: str) -> str:
     return (
         f"[Protected] '-o {out_format}' renders the output you choose, so results from "
         f"infrastructure namespaces cannot be separated out of {listing}. Re-run with "
-        "-o json (filtered per item), or narrow the query with -n <namespace>."
+        "-o json (filtered per item), or narrow the query with `-n` and one namespace."
     )
 
 
@@ -2035,7 +2035,7 @@ def _all_namespaces_hit(verb: str, args: list[str]) -> str | None:
     return (
         "[Protected] A cluster-wide mutation (--all-namespaces) is not permitted: it would "
         "reach infrastructure namespaces that are individually blocked. Narrow it with "
-        "-n <namespace>."
+        "`-n` and one namespace."
     )
 
 
@@ -2059,7 +2059,7 @@ def _filter_all_namespaces_output(verb: str, args: list[str], output: str) -> st
         return (
             f"[Protected] '-o {out_format}' with --all-namespaces carries no namespace, so "
             "results from infrastructure namespaces cannot be separated out. Re-run without "
-            "-o (the table lists NAMESPACE), or narrow the query with -n <namespace>."
+            "-o (the table lists NAMESPACE), or narrow the query with `-n` and one namespace."
         )
     if out_format in ("json", "yaml"):
         return _filter_structured_by_namespace(output, out_format, blocked)
@@ -2082,7 +2082,7 @@ def _filter_structured_by_namespace(output: str, out_format: str, blocked: froze
         return (
             "[Protected] The cluster-wide result could not be parsed, so results from "
             "infrastructure namespaces could not be separated out. Narrow the query with "
-            "-n <namespace>."
+            "`-n` and one namespace."
         )
     if not isinstance(doc, dict) or not isinstance(doc.get("items"), list):
         # Hardening, not a measured leak: `get -A` always renders a List, so this branch has no
@@ -2092,7 +2092,7 @@ def _filter_structured_by_namespace(output: str, out_format: str, blocked: froze
         return (
             "[Protected] The cluster-wide result was not a list of items, so results from "
             "infrastructure namespaces could not be separated out. Narrow the query with "
-            "-n <namespace>."
+            "`-n` and one namespace."
         )
 
     items = doc.get("items") or []
@@ -2543,7 +2543,7 @@ def run_kubectl(
         logger.warning(f"run_kubectl: refused --raw: {cmd!r}")
         return (
             "[Protected] `--raw` sends an arbitrary API request that the protected-namespace and protected-resource "
-            "checks cannot inspect. Use the resource form instead (`kubectl get <kind> -n <namespace>`)."
+            "checks cannot inspect. Use the resource form instead (`kubectl get` with the resource kind, and `-n` with the namespace)."
         )
 
     # ── 3b3. Where the flags end, and flags kubectl reads by their LAST value ─
@@ -2595,7 +2595,7 @@ def run_kubectl(
             f"[Protected] 'kubectl {verb} {_operand_after_verb(args)}' returns the contents of "
             "every namespace in one payload, including the infrastructure namespaces this "
             "deployment withholds, and it has no per-object shape that can be filtered. "
-            "Query the namespace you need with -n <namespace>."
+            "Query the namespace you need with `-n` and one namespace."
         )
 
     # ── 4a. Role check ────────────────────────────────────────────────────────
@@ -2656,7 +2656,7 @@ def run_kubectl(
             f"[Protected] {host_local}. That acts on the KubeIntellect server itself (its files, its programs or "
             "the credentials it runs with), not on the cluster, so it is not permitted for any role or with "
             "approval. A sysadmin who needs it runs it in a shell on that host. For cluster data, use an inline "
-            "form instead (`--from-literal`, `-p '<json>'`, `-o jsonpath=…`, `-f -` with the YAML as stdin)."
+            "form instead (`--from-literal`, `-p` with the patch as inline JSON, `-o jsonpath=…`, `-f -` with the YAML as stdin)."
         )
 
     # ── 4a2. Manifest sources KubeIntellect cannot read ───────────────────────
@@ -3003,7 +3003,7 @@ def run_kubectl(
             output[:limit]
             + f"\n\n[truncated: {omitted} chars omitted — output was cut short. "
             "Inform the user that the list is incomplete and suggest narrowing with "
-            "--tail, -n <namespace>, or -l <label> flags.]"
+            "--tail, -n with one namespace, or -l with a label selector.]"
         )
         logger.debug(f"run_kubectl: output truncated ({omitted} chars omitted)")
 

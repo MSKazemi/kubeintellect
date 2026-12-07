@@ -65,7 +65,7 @@ class TestShellInjectionGuard:
                 r'kubectl get pods -A -o jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}'
             )
         assert "[Protected]" in result
-        assert "narrow" in result.lower() or "-n <namespace>" in result
+        assert "narrow" in result.lower() or "`-n` and one namespace" in result
 
     def test_prepends_kubectl_if_missing(self):
         proc = MagicMock()
