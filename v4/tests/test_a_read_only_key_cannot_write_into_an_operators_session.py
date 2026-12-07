@@ -38,6 +38,8 @@ KEYS = {"ki-super": "superadmin", "ki-admin": "admin", "ki-op": "operator", "ki-
 
 @pytest.fixture(autouse=True)
 def keys(monkeypatch):
+    # The limiter keeps one budget per key for the whole test run; these requests must not spend other files'.
+    monkeypatch.setattr(config.settings, "RATE_LIMIT_ENABLED", False)
     for role in ("superadmin", "admin", "operator", "readonly"):
         found = {k for k, v in KEYS.items() if v == role}
         monkeypatch.setattr(type(config.settings), f"{role}_keys", property(lambda s, f=found: f))
