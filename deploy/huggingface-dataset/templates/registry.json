@@ -1,0 +1,14 @@
+{
+  "registry_version": "1.0.0",
+  "note": "One template per fault class. origin 'demo' means its records are shown by the Space and can never be held out. Never change an existing template_id.",
+  "templates": [
+    {"template_id": "ki-tpl-oomkilled", "version": "1.0.0", "fault_class": "oomkilled", "origin": "demo"},
+    {"template_id": "ki-tpl-crashloop_missing_env", "version": "1.0.0", "fault_class": "crashloop_missing_env", "origin": "demo"},
+    {"template_id": "ki-tpl-imagepull_backoff", "version": "1.0.0", "fault_class": "imagepull_backoff", "origin": "demo"},
+    {"template_id": "ki-tpl-stuck_rollout_bad_probe", "version": "1.0.0", "fault_class": "stuck_rollout_bad_probe", "origin": "demo"},
+    {"template_id": "ki-tpl-pending_insufficient_cpu", "version": "1.0.0", "fault_class": "pending_insufficient_cpu", "origin": "demo"},
+    {"template_id": "ki-tpl-pvc_storageclass_missing", "version": "1.0.0", "fault_class": "pvc_storageclass_missing", "origin": "demo"},
+    {"template_id": "ki-tpl-node_notready", "version": "1.0.0", "fault_class": "node_notready", "origin": "demo"},
+    {"template_id": "ki-tpl-service_no_endpoints", "version": "1.0.0", "fault_class": "service_no_endpoints", "origin": "demo"}
+  ]
+}
