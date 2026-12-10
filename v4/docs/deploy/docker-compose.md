@@ -37,7 +37,7 @@ All configuration is read from the `.env` file — nothing is baked into the ima
 
 ```bash
 git clone https://github.com/mskazemi/kubeintellect
-cd kubeintellect
+cd kubeintellect/v4
 ```
 
 ---
@@ -157,10 +157,9 @@ Grafana is available at <http://localhost:3000> — datasources are pre-configur
 
 Starts a self-hosted Langfuse instance for inspecting every LLM call the agent makes. The project and API keys are created **automatically** — you no longer need to log into the UI and copy keys by hand.
 
-First, provision the shared Langfuse project and keys. From the `v4` directory:
+First, provision the shared Langfuse project and keys:
 
 ```bash
-cd v4
 make langfuse-provision
 ```
 

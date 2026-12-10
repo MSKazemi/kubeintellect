@@ -215,7 +215,7 @@ SSE client or your own tooling at `/v1/chat/completions`.
 
     ```bash
     git clone https://github.com/MSKazemi/kubeintellect
-    cd kubeintellect
+    cd kubeintellect/v4
     cp .env.example .env        # set LLM key + KUBEINTELLECT_ADMIN_KEYS
     docker compose up -d
     pip install kube-q
@@ -227,7 +227,8 @@ SSE client or your own tooling at `/v1/chat/completions`.
     ```bash
     git clone https://github.com/MSKazemi/kubeintellect
     cd kubeintellect
-    make kind-cluster-create
+    make kind-cluster-create    # repository root
+    cd v4
     cp .env.example .env        # add your LLM key
     make kind-deploy-kubeintellect
     make cli                    # opens kq REPL

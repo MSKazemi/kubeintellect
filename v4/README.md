@@ -228,7 +228,7 @@ Generate keys: `openssl rand -hex 20`
 
 ```bash
 git clone https://github.com/MSKazemi/kubeintellect
-cd kubeintellect
+cd kubeintellect/v4
 cp .env.example .env
 ```
 
