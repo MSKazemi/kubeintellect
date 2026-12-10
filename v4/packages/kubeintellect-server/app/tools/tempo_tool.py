@@ -52,8 +52,9 @@ _IDENTITY_KEYS = frozenset({
     "service.name", "k8s.namespace.name", "namespace", _POD_KEY,
     "k8s.deployment.name", "k8s.node.name",
 })
-# Fields added to every search, so each returned span says which namespace it belongs to.
-_SELECT = "select(resource.k8s.namespace.name, resource.service.name, name, status)"
+# Fields added to every search, so each returned span says which namespace it belongs to. Both
+# spellings in `_NAMESPACE_KEYS` are asked for: the withholding check can only see what Tempo returns.
+_SELECT = "select(resource.k8s.namespace.name, resource.namespace, resource.service.name, name, status)"
 
 _TRACE_ID_RE = re.compile(r"[0-9a-fA-F]{1,32}")
 _SINCE_RE = re.compile(r"(\d+)([smhd])")
