@@ -221,6 +221,8 @@ class Settings(BaseSettings):
     # rather than crashing — the app remains fully functional for kubectl-based queries.
     PROMETHEUS_URL: str = ""
     LOKI_URL: str = ""
+    # Grafana Tempo query API. Empty = off: the query_tempo tool is not registered at all.
+    TEMPO_URL: str = ""
 
     LANGFUSE_ENABLED: bool = False
     LANGFUSE_PUBLIC_KEY: str | None = None

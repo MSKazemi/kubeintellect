@@ -239,6 +239,8 @@ config:
   # Leave empty if you don't have them; the app still works for kubectl-based queries.
   prometheusUrl: ""
   lokiUrl: ""
+  # Grafana Tempo query API (e.g. http://tempo.monitoring.svc:3200). Empty = no trace tool.
+  tempoUrl: ""
   # Langfuse — URL of the Langfuse server this app sends LLM traces to.
   # Install the langfuse chart separately (charts/langfuse/) or point at an external instance.
   # Leave empty to disable tracing.

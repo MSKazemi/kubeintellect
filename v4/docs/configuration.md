@@ -153,6 +153,8 @@ KUBECONFIG_PATH=~/.kube/config          # change if your kubeconfig is elsewhere
 PROMETHEUS_URL=
 # e.g. http://loki.company.com
 LOKI_URL=
+# e.g. http://tempo.company.com:3200 (unset = no trace tool)
+TEMPO_URL=
 
 
 # ═══════════════════════════════════════════════════════
@@ -468,9 +470,29 @@ echo "KUBE_Q_API_KEY=ki-admin-xxx"     >> ~/.kube-q/.env
 |---|---|---|
 | `PROMETHEUS_URL` | `""` | Prometheus endpoint; enables PromQL queries |
 | `LOKI_URL` | `""` | Loki endpoint; enables LogQL queries |
+| `TEMPO_URL` | `""` | Grafana Tempo query endpoint; adds the read-only [`query_tempo`](#traces-grafana-tempo) tool. Unset = the tool does not exist. |
 | `GRAFANA_URL` | `""` | Grafana endpoint. Used only by the CLI to print dashboard links in `kubeintellect status` — the server never queries Grafana, so it is not a server setting. |
 
 `kubeintellect init` sets these automatically when you choose to install the observability stack (NodePort URLs on a Kind cluster). For in-cluster deployments `PROMETHEUS_URL`/`LOKI_URL` are set via Helm `values.yaml`.
+
+### Traces (Grafana Tempo)
+
+Set `TEMPO_URL` (Helm: `config.tempoUrl`) to Tempo's query API, usually port 3200, and restart.
+The agent then has `query_tempo`, which can search with
+[TraceQL](https://grafana.com/docs/tempo/latest/traceql/) and read one trace by id. It sends
+only `GET` requests, to `/api/search` and `/api/v2/traces/<id>`, so it needs a Tempo version
+that serves the v2 trace endpoint.
+
+- A Tempo that is unconfigured, unreachable or answering with something else is reported as an
+  error, never as "no traces".
+- `KUBECTL_BLOCKED_NAMESPACES` applies: a query naming a blocked namespace is refused, and spans
+  whose `k8s.namespace.name` (or `namespace`) attribute is blocked are dropped. Spans carrying
+  neither attribute are shown, so set `k8s.namespace.name` in your instrumentation or collector.
+- Credential-shaped values in span names, attributes, events and error messages are redacted.
+  This is pattern matching and cannot catch every secret (a bare literal in a SQL statement,
+  for example).
+- No authentication or tenant header is configurable. Basic auth can be given in the URL; a
+  multi-tenant Tempo that requires `X-Scope-OrgID` needs a proxy that adds it.
 
 If empty, kubectl-based queries still work — only metrics and log queries are unavailable.
 

@@ -105,7 +105,7 @@ instantly.
 | `kubectl delete`, `drain`, `replace`, `taint` | ✅ HITL | ✅ HITL | ❌ Blocked | ❌ Blocked |
 | **Any access to infrastructure namespaces** (`kubeintellect`, `monitoring`, `kube-system`, …) — **reads included** | ✅ HITL for writes, reads run | ❌ Blocked | ❌ Blocked | ❌ Blocked |
 | Detector findings *from* those namespaces (`GET /v1/findings`, `kq findings`, the digest) | ✅ | ✅ | ✅ | ✅ |
-| Prometheus / Loki queries | ✅ | ✅ | ✅ | ✅ |
+| Prometheus / Loki / Tempo queries | ✅ | ✅ | ✅ | ✅ |
 | Receive HITL approval prompts | ✅ | ✅ | ✅ (medium risk only) | ❌ |
 
 `superadmin` is meant for the cluster owner — it bypasses the
@@ -1034,6 +1034,7 @@ components can reach the cluster or its data, and each enforces the same blockli
 | `run_helm` | agent tool call | read-verb **allowlist** · blocked namespaces · blocked resources · output filtering |
 | `query_loki` | agent tool call | blocked namespaces — on the query **and** on the returned series labels, wherever the response puts them |
 | `query_prometheus` | agent tool call | blocked namespaces — on the query **and** on the returned series labels |
+| `query_tempo` | agent tool call (only with `TEMPO_URL`) | blocked namespaces — on the query **and** on each returned span's namespace attribute |
 | `GET /v1/namespaces` | `kq` namespace picker | blocked namespaces |
 
 One path is deliberately **not** gated: `query_prometheus_series` / `query_prometheus_range_raw`

@@ -141,7 +141,7 @@ Two modes, same node:
 **Decision mode** (no findings yet):
 - Builds system prompt from: `_COORDINATOR_SYSTEM` + optional `memory_context` + `cluster_snapshot`.
 - Trims session history to last `_MAX_SESSION_MESSAGES = 20` messages (prevents Azure 400 errors from context overflow).
-- Calls `create_react_agent` (LangGraph prebuilt) with 4 tools: `run_kubectl`, `run_helm`, `query_prometheus`, `query_loki`.
+- Calls `create_react_agent` (LangGraph prebuilt) with 4 tools: `run_kubectl`, `run_helm`, `query_prometheus`, `query_loki` — plus `query_tempo` when `TEMPO_URL` is set.
 - Instructs LLM to emit parallel tool calls in one response for independent operations.
 - Parses response for sentinels: `RCA_REQUIRED` or `TARGETED: namespace=X, pod=Y, issue=Z`.
 - Applies `_trim_tool_messages()` to all new `ToolMessage` objects before writing to state (caps at 2,000 chars per message).
@@ -247,6 +247,13 @@ All tools live in `app/tools/`. Registered in `app/tools/registry.py` as `ALL_TO
 - LogQL queries against `LOKI_URL`.
 - `since` parameter accepts duration strings (`1h`, `2d`).
 - Returns empty/error string when `LOKI_URL` is not configured.
+
+### `query_tempo`
+
+- Read-only trace evidence from `TEMPO_URL`; registered only when that is set.
+- `traceql` searches `/api/search`; `trace_id` reads `/api/v2/traces/<id>`.
+- Every failure is an error string; an empty result is reported only when Tempo answered with one.
+- Drops spans from blocked namespaces and redacts credential-shaped values.
 
 ---
 
@@ -426,7 +433,7 @@ deploy/helm/kubeintellect/
 ```
 
 Key values:
-- `config.prometheusUrl`, `config.lokiUrl` — injected as env vars via ConfigMap
+- `config.prometheusUrl`, `config.lokiUrl`, `config.tempoUrl` — injected as env vars via ConfigMap
 - `config.blockedNamespaces`, `config.blockedResources` — RBAC guards
 - `hotReload.enabled` — mounts `packages/kubeintellect-server/app/` as a hostPath for dev (watchfiles restarts on change)
 - `ingress.hosts` — list of hostnames served
@@ -531,6 +538,7 @@ packages/
 │   ├── prometheus_tool.py        — query_prometheus + query_prometheus_series (trend feed:
 │   │                                (series, error) — never decide health from the series alone)
 │   ├── loki_tool.py              — query_loki
+│   ├── tempo_tool.py             — query_tempo (registered only when TEMPO_URL is set)
 │   └── registry.py               — ALL_TOOLS list
 ├── detectors/                    — zero-token detection engine
 │   ├── models.py                — DetectBlock, WatchPredicate, TrendPredicate (ADR-010), Finding
