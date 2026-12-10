@@ -23,6 +23,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.config import settings
+from app.memory.episodes import NOT_FROM_READONLY
 from app.memory import service
 from app.memory import pass_health
 from app.utils.logger import get_logger
@@ -34,7 +35,7 @@ _SQL_KG_WATERMARK = "SELECT cluster_id, count(*) AS n FROM kg_edges GROUP BY clu
 
 # Theme groups: episodes bucketed by their cluster signature (first playbook, else namespace,
 # else 'general'), with the aggregates a deterministic summary needs.
-_SQL_THEME_GROUPS = """
+_SQL_THEME_GROUPS = f"""
     SELECT cluster_id, theme_key,
            count(*) AS n,
            count(*) FILTER (WHERE verified) AS n_verified,
@@ -47,7 +48,7 @@ _SQL_THEME_GROUPS = """
                COALESCE(NULLIF((playbooks)[1], ''), NULLIF(namespace, ''), 'general') AS theme_key,
                verified, started_at, outcome, root_cause
         FROM episodes
-        WHERE summary <> '' AND cluster_id <> ''
+        WHERE summary <> '' AND cluster_id <> '' AND {NOT_FROM_READONLY}
     ) t
     GROUP BY cluster_id, theme_key
     HAVING count(*) >= $1

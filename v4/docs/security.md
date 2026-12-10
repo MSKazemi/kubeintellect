@@ -418,6 +418,15 @@ What this does not cover:
 - The id of a conversation that is being started right now is known to one server process only until it is stored. With
   several replicas, do not publish session ids.
 
+### Who can write to memory {#who-writes-memory}
+
+With PostgreSQL the server saves investigations and reads them back into later prompts, including other
+people's. A `readonly` key's turn is therefore not saved: no episode and no root-cause report. Automatic
+investigations are saved whatever `WATCHTOWER_ROLE` is. Rows that `readonly` turns saved before this rule
+are kept and not read back. See `tests/test_a_read_only_turn_writes_no_shared_memory.py`.
+
+What this does not cover: an operator who continues a `readonly` session can save what was written there.
+
 ### Several changes in one step
 
 If the agent asks for more than one change at once, you are asked about them **one at a time**.

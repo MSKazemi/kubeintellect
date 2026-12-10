@@ -200,6 +200,7 @@ async def infer_from_behaviour() -> int:
                 FROM rca_outcomes
                 WHERE namespace IS NOT NULL AND namespace <> ''
                   AND created_at > now() - INTERVAL '30 days'
+                  AND created_by_role IS DISTINCT FROM 'readonly'
                 GROUP BY user_id, namespace
             ),
             totals AS (

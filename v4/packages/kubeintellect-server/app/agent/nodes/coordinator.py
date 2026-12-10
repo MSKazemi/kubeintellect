@@ -1259,6 +1259,9 @@ def _maybe_record_direct_outcome(state: AgentState, messages: list[BaseMessage])
     """
     if not settings.REFLEXION_ENABLED or settings.USE_SQLITE:
         return
+    from app.memory.episodes import turn_may_write_memory
+    if not turn_may_write_memory(state.get("user_role"), state.get("trigger_source")):
+        return
     mutated, commands = _ran_mutation(messages)
     if not mutated:
         return
@@ -1414,10 +1417,12 @@ Synthesize these into a single root-cause analysis. Respond with ONLY a JSON obj
 
     # F5 — Reflexion loop: persist high-confidence outcomes so future sessions
     # benefit. Fire-and-forget; failure to write must never break the response.
+    from app.memory.episodes import turn_may_write_memory
     if (
         settings.REFLEXION_ENABLED
         and rca.confidence >= settings.REFLEXION_MIN_CONFIDENCE
         and not settings.USE_SQLITE
+        and turn_may_write_memory(state.get("user_role"), state.get("trigger_source"))
     ):
         try:
             import asyncio as _asyncio
@@ -1431,6 +1436,7 @@ Synthesize these into a single root-cause analysis. Respond with ONLY a JSON obj
                 confidence=rca.confidence,
                 recommended_fix=rca.recommended_fix,
                 outcome_feedback=None,
+                created_by_role=state.get("user_role"),
             ))
             from app.cluster_id import get_cluster_id as _gcid
             from app.memory.episodes import trigger_kind_for, write_episode

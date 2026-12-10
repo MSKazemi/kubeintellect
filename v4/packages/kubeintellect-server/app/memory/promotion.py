@@ -22,6 +22,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.config import settings
+from app.memory.episodes import NOT_FROM_READONLY
 from app.memory import service
 from app.memory import pass_health
 from app.utils.logger import get_logger
@@ -49,11 +50,12 @@ _SQL_UPSERT_RULE = """
 
 # Verified episodes grouped by (cluster, playbook signature); a signature seen ≥ $1 times is a
 # recurring, learnable pattern. latest_rc = the most recent verified root cause for that signature.
-_SQL_RECURRING_VERIFIED = """
+_SQL_RECURRING_VERIFIED = f"""
     SELECT cluster_id, unnest(playbooks) AS ctx, count(*) AS n,
            (array_agg(root_cause ORDER BY started_at DESC))[1] AS latest_rc
     FROM episodes
-    WHERE verified = TRUE AND playbooks <> '{}' AND cluster_id <> ''
+    WHERE verified = TRUE AND playbooks <> '{{}}' AND cluster_id <> ''
+      AND {NOT_FROM_READONLY}
     GROUP BY cluster_id, ctx
     HAVING count(*) >= $1
 """

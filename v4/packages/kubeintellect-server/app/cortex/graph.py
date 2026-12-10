@@ -672,8 +672,12 @@ async def remember(state: CortexState, config: RunnableConfig) -> dict:
     Mutating turns go through _maybe_record_direct_outcome (R2–R8 semantics,
     cluster verification, pattern promotion). Read-only investigations still
     deserve recall later — they get a lightweight report_only episode.
+    A turn by a read-only key writes nothing: this memory reaches other people's prompts.
     """
     try:
+        from app.memory.episodes import turn_may_write_memory
+        if not turn_may_write_memory(state.get("user_role"), state.get("trigger_source")):
+            return {}
         from app.agent.nodes.coordinator import (
             _maybe_record_direct_outcome,
             _ran_mutation,
