@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
+from langgraph.errors import GraphBubbleUp
 
 from app.core.config import settings
 from app.cortex.harness.subagent import (
@@ -145,6 +146,9 @@ async def run_subagent(
             summary = reply_text(last) if last else ""
 
         return finalize_result(contract, summary, verbs_used)
+    except GraphBubbleUp:
+        # LangGraph control flow (an approval interrupt, a parent command) is not a failure of the investigation.
+        raise
     except Exception as exc:  # never let one investigator break the turn.
         logger.warning("harness subagent failed for %r: %s", contract.objective, exc)
         return finalize_result(contract, f"[investigation error: {exc}]", verbs_used)

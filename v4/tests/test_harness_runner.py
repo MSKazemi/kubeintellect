@@ -131,6 +131,21 @@ class TestRunSubagent:
         assert r.verbs_used == ("inspect",)
         assert "not the culprit" in r.summary
 
+    async def test_graph_control_flow_is_not_turned_into_a_finding(self, mocker):
+        """An approval interrupt or a parent command is LangGraph control flow, not a failed investigation."""
+        from app.cortex.harness import runner as rn
+        from langgraph.errors import GraphInterrupt
+
+        class _Interrupting:
+            name = "inspect"
+            async def ainvoke(self, args, config=None):
+                raise GraphInterrupt()
+
+        call = AIMessage(content="", tool_calls=[{"name": "inspect", "args": {"kind": "pod"}, "id": "t1"}])
+        mocker.patch.object(rn, "ACI_READ_VERBS", [_Interrupting()])
+        with pytest.raises(GraphInterrupt):
+            await run_subagent(SubagentContract(objective="x"), {}, llm=_FakeLLM([call]), max_rounds=2)
+
     async def test_failure_is_degraded_not_raised(self):
         boom = mocker_boom()
         r = await run_subagent(SubagentContract(objective="x"), {}, llm=boom)
