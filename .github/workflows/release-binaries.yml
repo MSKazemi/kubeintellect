@@ -70,25 +70,41 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      # On Linux a binary needs at least the glibc its interpreter was built against, and the
+      # runner is a newer system than most users have: built with the runner's Python, `kq`
+      # needed glibc 2.38 (2.42 in interactive mode) and did not start on Ubuntu 22.04 or
+      # Debian 12. The standalone CPython that uv installs targets glibc 2.17.
+      - uses: ./.github/actions/setup-uv
         with:
           python-version: "3.12"
+          uv-version: "0.12.1"
 
       # ki-protocol is not on PyPI as a dependency of the frozen build — install
       # it from the workspace in the same pip call so kube-q's
       # `ki-protocol>=1.0.0` requirement resolves locally rather than remotely.
       - name: Install kq and PyInstaller
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install pyinstaller ./v4/packages/ki-protocol ./v4/packages/kube-q
+          uv venv --python-preference only-managed --python 3.12 .freeze
+          uv pip install --python .freeze/bin/python pyinstaller ./v4/packages/ki-protocol ./v4/packages/kube-q
 
       - name: Freeze
         run: |
-          pyinstaller --onefile --name kq --console \
+          .freeze/bin/pyi-makespec --onefile --name kq --console \
             --collect-submodules kube_q \
             --collect-submodules ki_protocol \
             --copy-metadata kube-q \
             v4/packages/kube-q/kube_q/cli/main.py
+          # PyInstaller copies the runner's libgcc_s into the bundle, and that one needs the
+          # runner's glibc. Every glibc system has its own, so leave it out.
+          .freeze/bin/python - <<'PY'
+          import pathlib
+          spec = pathlib.Path("kq.spec")
+          text = spec.read_text(encoding="utf-8")
+          assert text.count("pyz = PYZ(") == 1, "unexpected spec layout"
+          drop = 'a.binaries = [b for b in a.binaries if not b[0].startswith("libgcc_s")]\n'
+          spec.write_text(text.replace("pyz = PYZ(", drop + "pyz = PYZ("), encoding="utf-8")
+          PY
+          .freeze/bin/pyinstaller kq.spec
 
       # A frozen binary can build cleanly and still fail at import time on a
       # missing hidden dependency, so run it rather than trusting the exit code
@@ -98,6 +114,15 @@ jobs:
           ./dist/kq --version
           ./dist/kq --help > /dev/null
           echo "Binary works: $(./dist/kq --version)"
+
+      # Starting on the runner proves nothing about older systems. Ubuntu 20.04 (glibc 2.31)
+      # is the oldest this is tested on.
+      - name: Smoke test on an old distribution
+        if: matrix.goos == 'linux'
+        run: |
+          docker run --rm --network none -v "$PWD/dist:/d:ro" \
+            ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214 \
+            /d/kq --version
 
       - name: Package
         run: |
