@@ -24,7 +24,7 @@ import time
 
 from app.detectors.engine import DetectorEngine
 from app.detectors.models import DetectBlock, TrendPredicate
-from app.tools.prometheus_tool import query_prometheus_range_raw
+from app.tools.prometheus_tool import query_prometheus_series
 
 NS = os.environ.get("PREDICTIVE_TEST_NS", "predictive-test")
 POLL_SECONDS = 30
@@ -43,17 +43,20 @@ _BLOCK = DetectBlock(playbook="OOMKilled", trend_predicates=(_TREND,))
 
 
 def _oom_count() -> float:
-    rows = query_prometheus_range_raw(
+    rows, error = query_prometheus_series(
         f'count(kube_pod_container_status_last_terminated_reason{{namespace="{NS}",reason="OOMKilled"}} == 1)', 5
     )
+    if error is not None:
+        # "No OOM" and "could not ask" must not look the same: the verdict rests on this.
+        raise SystemExit(f"INVALID run, no verdict: Prometheus query failed: {error}")
     vals = [float(v[1]) for r in rows for v in r.get("values", []) if v[1] not in ("NaN",)]
     return max(vals) if vals else 0.0
 
 
-async def main() -> None:
+async def main() -> int:
     if not os.environ.get("PROMETHEUS_URL"):
         print("Set PROMETHEUS_URL (e.g. http://prometheus.local)")
-        return
+        return 2
     engine = DetectorEngine(detectors=(_BLOCK,), cluster_id="predictive-test")
     t_pred: float | None = None
     t_oom: float | None = None
@@ -63,6 +66,9 @@ async def main() -> None:
         now = time.time()
         if t_pred is None:
             fired = await engine.evaluate_trends(now=now)
+            if engine.trend_blind_since is not None:
+                print(f"INVALID run, no verdict: the trend query failed: {engine.last_trend_error}")
+                return 2
             for f in fired:
                 t_pred = now
                 print(f"[{time.strftime('%H:%M:%S')}] PREDICTED OOM for {f.namespace}/{f.object_name} "
@@ -83,7 +89,8 @@ async def main() -> None:
         print("OOM occurred but was NOT predicted → lead time <= 0 (kill-criterion miss for this incident)")
     else:
         print("neither predicted nor OOM within window — check the workload is running and has a memory limit")
+    return 0
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    raise SystemExit(asyncio.run(main()))

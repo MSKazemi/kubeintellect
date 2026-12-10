@@ -150,9 +150,10 @@ class TestStageAndPromote:
         assert "active" in captured["args"]  # status bound as a parameter
         assert "nl:oom" in captured["args"]
 
-    async def test_promote_no_pool_returns_false(self, mocker):
+    async def test_promote_no_pool_is_unavailable_not_not_found(self, mocker):
         mocker.patch.object(service, "_pool", None)
-        assert await review.promote_candidate("nl:oom", reviewer="admin") is False
+        with pytest.raises(review.DetectorStoreUnavailable):
+            await review.promote_candidate("nl:oom", reviewer="admin")
 
 
 class TestEndpoint:

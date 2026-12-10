@@ -242,6 +242,10 @@ async def promote_detector(name: str, request: Request):
         # 409, not a cheerful 200. Flipping the row would make this endpoint answer
         # `status: active` about a detector that can never match anything.
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except review.DetectorStoreUnavailable as exc:
+        raise HTTPException(
+            status_code=503, detail=f"{exc} — the promotion of '{name}' is not confirmed"
+        ) from exc
     if not ok:
         raise HTTPException(status_code=404, detail=f"detector '{name}' not found")
     return {"name": name, "status": "active", "reviewed_by": reviewer}
@@ -251,7 +255,14 @@ async def promote_detector(name: str, request: Request):
 async def demote_detector(name: str, request: Request):
     _require_enabled()
     reviewer = _require_writer(request)
-    ok = await review.demote_candidate(name, reviewer=reviewer)
+    try:
+        ok = await review.demote_candidate(name, reviewer=reviewer)
+    except review.DetectorStoreUnavailable as exc:
+        # Never a 404 here: "no such detector" would tell the operator it cannot be firing.
+        raise HTTPException(
+            status_code=503,
+            detail=f"{exc} — the demotion of '{name}' is not confirmed; it may still fire",
+        ) from exc
     if not ok:
         raise HTTPException(status_code=404, detail=f"detector '{name}' not found")
     return {"name": name, "status": "demoted", "reviewed_by": reviewer}
