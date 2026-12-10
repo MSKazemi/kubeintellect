@@ -382,6 +382,12 @@ async def _run_investigation(finding: Finding, level: str, session_id: str) -> N
                         f"watchtower: A3 auto-fix withheld — diagnosis not grounded "
                         f"(grounding={grounding}) session={session_id}"
                     )
+                    # A turn cut off before it concluded cannot be grounded: that ending is still the
+                    # investigation's outcome, and it must open the breaker like any other.
+                    outcome = await _turn_outcome(session_id)
+                    if outcome is not None:
+                        logger.warning(f"watchtower_escalated session={session_id} outcome={outcome}")
+                        await _conclude_after_verify(finding, target, session_id, outcome, {})
                     return
                 await _run_turn(
                     "Apply the fix you proposed above and verify it worked.",

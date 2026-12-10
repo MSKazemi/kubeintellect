@@ -148,3 +148,42 @@ async def test_a_turn_stopped_at_a_prompt_is_verified_first(monkeypatch):
     monkeypatch.setattr(verify, "verify", broken)
     await wt._conclude_pending(_finding(), object(), "auto-p", pending)
     assert concluded[-1] == ("needs_approval", pending)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("workload,recorded", [("not_fixed", "budget_exhausted"), ("fixed", "fixed")])
+async def test_a_cut_off_diagnosis_turn_is_recorded_when_the_fix_is_withheld(monkeypatch, workload, recorded):
+    """SELF_GOVERN: a diagnosis turn that ran out of budget cannot be grounded, and the "auto-fix withheld" return
+    came before the turn outcome was read: no outcome recorded, no breaker, and the same finding tried again."""
+    from app import cluster_id
+    from app.autonomy import verify
+
+    turns, concluded = [], []
+
+    async def turn(ask, session_id, **kw):
+        turns.append(ask)
+
+    async def not_grounded(session_id):
+        return None
+
+    async def cut_off(session_id):
+        return "budget_exhausted"
+
+    async def checked(target, timeout):
+        return workload
+
+    monkeypatch.setattr(cluster_id, "resolve_at_startup", lambda: None)
+    monkeypatch.setattr(wt, "_semaphore", None)
+    monkeypatch.setattr(wt.settings, "AUTO_APPROVE_ENABLED", True)
+    monkeypatch.setattr(wt.settings, "SESSION_IDENTITY_ENABLED", False)
+    monkeypatch.setattr(wt, "_grounding_gates_autofix", lambda: True)
+    monkeypatch.setattr(wt, "_run_turn", turn)
+    monkeypatch.setattr(wt, "_turn_grounding", not_grounded)
+    monkeypatch.setattr(wt, "_turn_outcome", cut_off)
+    monkeypatch.setattr(wt, "_conclude", lambda f, s, o, d: concluded.append(o))
+    monkeypatch.setattr(verify, "verify", checked)
+
+    await wt._investigate(_finding(), "A3")
+
+    assert len(turns) == 1, "an ungrounded diagnosis must still not be applied"
+    assert concluded == [recorded]
