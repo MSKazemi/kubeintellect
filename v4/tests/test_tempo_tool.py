@@ -361,6 +361,20 @@ class TestRedaction:
         tempo(lambda _r: httpx.Response(500, text="token=hunter2-h rejected"))
         assert "hunter2" not in search()
 
+    def test_quoted_keys_in_a_body_or_a_key_value_list(self, tempo):
+        events = [{"name": "exception", "attributes": [
+            {"key": "exception.context", "value": {"kvlistValue": {"values": [
+                _attr("password", "hunter2-i")]}}}]}]
+        attrs = {
+            "http.request.body": '{"user": "a", "password": "hunter2-j"}',
+            "rpc.payload": '{\\"api_key\\": \\"hunter2-k\\"}',
+            "db.pwd": "hunter2-l",
+        }
+        tempo(_answer(_trace(_resource("shop", "prod", [
+            _span("q", error="x", attrs=attrs, events=events)]))))
+        out = search(trace_id=_TRACE_ID)
+        assert "hunter2" not in out, out
+
 
 # ── Registration ─────────────────────────────────────────────────────────────
 
