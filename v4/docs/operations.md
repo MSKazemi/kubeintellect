@@ -39,8 +39,12 @@ whether its session still holds the lock. If the answer is anything but yes —
 including an error, or no answer within 5 seconds — it stops its watch streams
 and detectors and becomes a standby. So expect up to about 15 seconds between
 losing the lock and standing down, during which a peer may already be leading.
-Investigations that were already running when leadership was lost are not
-cancelled.
+Autonomous investigations that were already running (or waiting to run) when
+leadership was lost are not cancelled, but every further change they try is
+refused. A `kubectl` command already running finishes. If nothing had been
+changed the outcome is recorded as `error`; otherwise the workload is checked
+and the outcome is `fixed` or `error`. Neither opens the autofix breaker. An
+approval that a person answers from chat is not affected.
 
 **Connect the server to PostgreSQL directly, or through a pooler in session
 mode.** Transaction- or statement-mode pooling (PgBouncer `pool_mode =

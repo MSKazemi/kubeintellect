@@ -231,6 +231,13 @@ async def _db_refresh_loop(cluster_id: str) -> None:
 
 async def stop_sensorium(reason: str = STOPPED, detail: str = "") -> None:
     global _engine, _absence, _absence_detail, _last_db_counts
+    if reason == STANDBY:
+        # Leadership is gone, not just the watch streams: investigations already running lose their writes too.
+        from app.autonomy import fence
+
+        fenced = fence.stand_down()
+        if fenced:
+            logger.warning(f"sensorium: standing down — writes refused for {fenced} running investigation(s)")
     for task in _tasks:
         task.cancel()
     _tasks.clear()

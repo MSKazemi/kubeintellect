@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import time
 
+from app.autonomy import fence
 from app.autonomy.ladder import a3_allowed, at_least, level_for_namespace
 from app.core.config import settings
 from app.autonomy.verify import Target
@@ -66,6 +67,8 @@ def on_finding(finding: Finding) -> None:
                 logger.info("watchtower: pre-capture armed for %s/%s → %s",
                             plan.namespace, plan.target, plan.actions)
         asyncio.get_running_loop().create_task(_investigate(finding, level))
+        # Tracked from here, not from the task's first step: a stand-down in between must reach it too.
+        fence.register(_session_id(finding))
     except Exception as exc:
         logger.warning(f"watchtower: on_finding error: {exc}")
 
@@ -256,7 +259,23 @@ async def _autofix_revoked() -> str | None:
         return f"outcome store unreadable: {exc}"
 
 
+_STOOD_DOWN = "leadership lost: this replica stood down during the investigation"
+
+
+def _session_id(finding: Finding) -> str:
+    return f"auto-{finding.id}"
+
+
 async def _investigate(finding: Finding, level: str) -> None:
+    session_id = _session_id(finding)
+    fence.register(session_id)
+    try:
+        await _run_investigation(finding, level, session_id)
+    finally:
+        fence.release(session_id)
+
+
+async def _run_investigation(finding: Finding, level: str, session_id: str) -> None:
     global _semaphore
     if _semaphore is None:
         _semaphore = asyncio.Semaphore(_MAX_CONCURRENT)
@@ -276,7 +295,6 @@ async def _investigate(finding: Finding, level: str) -> None:
     # ADR-009 (SELF_GOVERN_ENABLED): an auto-fix is split into a diagnose-and-propose turn and,
     # only if that diagnosis is grounded, an apply turn. Off ⇒ one turn, exactly as before.
     grounding_gated = auto_fix and _grounding_gates_autofix()
-    session_id = f"auto-{finding.id}"
     if predicted:
         ask = (
             f"[autonomous investigation — PREDICTED failure {finding.playbook}] "
@@ -303,6 +321,11 @@ async def _investigate(finding: Finding, level: str) -> None:
             ask += " Propose the exact fix commands but do not execute destructive actions."
 
     async with _semaphore:
+        if fence.fenced(session_id):
+            logger.warning("watchtower: not investigating session=%s: %s", session_id, _STOOD_DOWN)
+            if auto_fix:
+                _conclude(finding, session_id, "error", {"error": _STOOD_DOWN})
+            return
         # The breaker may have opened while this finding waited for a slot: another finding of the same kind in the
         # same namespace just ended badly (independent review F6: it was only checked before waiting).
         if auto_fix and _breaker_open(finding.namespace, finding.playbook):
@@ -345,6 +368,10 @@ async def _investigate(finding: Finding, level: str) -> None:
                 )
             if grounding_gated:
                 await _run_turn(ask, session_id, auto_approve=False, bound_namespace=finding.namespace)
+                if fence.fenced(session_id):
+                    logger.warning("watchtower: A3 auto-fix not applied: %s session=%s", _STOOD_DOWN, session_id)
+                    _conclude(finding, session_id, "error", {"error": _STOOD_DOWN})
+                    return
                 grounding = await _turn_grounding(session_id)
                 from app.cortex.verify import grounding_permits_autofix
                 if not grounding_permits_autofix(grounding):
@@ -367,6 +394,15 @@ async def _investigate(finding: Finding, level: str) -> None:
             from app.tools.kubectl_tool import _executed_writes, session_is_stuck
 
             turn_error = pop_turn_error(session_id)
+            if auto_fix and fence.fenced(session_id):
+                # Cut short by the stand-down, not by the fix: `error`, so no breaker and no lesson. Writes that ran
+                # before it may have repaired the fault or left it half done, so the workload decides which.
+                logger.warning(f"watchtower_escalated session={session_id} outcome=error: {_STOOD_DOWN}")
+                if _executed_writes(session_id) > 0:
+                    await _conclude_after_verify(finding, target, session_id, "error", {"error": _STOOD_DOWN})
+                else:
+                    _conclude(finding, session_id, "error", {"error": _STOOD_DOWN})
+                return
             # Executed writes, not reservations: a write the dry run refused never reached the cluster (review N4).
             if turn_error is not None and not (auto_fix and _executed_writes(session_id) > 0):
                 # The model (or the graph) failed before anything was written: this says nothing about the fix.

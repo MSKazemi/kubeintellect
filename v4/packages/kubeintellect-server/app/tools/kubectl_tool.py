@@ -2713,6 +2713,14 @@ def run_kubectl(
         if session_auto and thread_id and is_write and not _is_dry_run(args)
         else None
     )
+    # An investigation on a replica that has stood down changes nothing more (`app.autonomy.fence`). Bound sessions
+    # are the autonomous ones: a person answering a prompt from chat carries no namespace binding.
+    from app.autonomy import fence
+
+    unattended_write = bool(_conf.get("bound_namespace")) and is_write and not _is_dry_run(args)
+    if unattended_write and fence.fenced(thread_id):
+        logger.warning(f"run_kubectl: write refused, this replica stood down session={thread_id}: {cmd!r}")
+        return fence.REFUSAL
     # Every call of an auto-approved session (reads too) feeds the stuck detector.
     call_fp = _write_fingerprint(args, stdin) if session_auto and thread_id else None
     if call_fp and session_is_stuck(thread_id):
@@ -2969,6 +2977,10 @@ def run_kubectl(
         if _classify_risk(verb, args) == "high"
         else settings.KUBECTL_TIMEOUT_SECONDS
     )
+    # Again at the last moment: the dry run and the rollback capture above take long enough to lose leadership in.
+    if unattended_write and fence.fenced(thread_id):
+        logger.warning(f"run_kubectl: write refused, this replica stood down session={thread_id}: {cmd!r}")
+        return fence.REFUSAL
     if guard_fp:
         # Counted before it runs: a write that times out may still have reached the cluster (third review pass).
         with _guard_lock:
