@@ -614,6 +614,22 @@ queries — only when 3 or more steps are needed.
 """
 
 
+_LOKI_TOOL_LINE = "- query_loki: query Loki for application logs (LogQL)\n"
+_TEMPO_TOOL_LINE = "- query_tempo: search Grafana Tempo for traces (TraceQL), or read one trace by its id\n"
+
+
+def _list_optional_tools(prompt: str, tool_names: set[str]) -> str:
+    """Name the optional tools this install registered; unchanged where there are none."""
+    if "query_tempo" not in tool_names:
+        return prompt
+    return prompt.replace("access to four tools:", "access to five tools:").replace(
+        _LOKI_TOOL_LINE, _LOKI_TOOL_LINE + _TEMPO_TOOL_LINE
+    )
+
+
+_COORDINATOR_SYSTEM = _list_optional_tools(_COORDINATOR_SYSTEM, {t.name for t in ALL_TOOLS})
+
+
 # Shown to the operator when the coordinator's inner ReAct loop hits its budget.
 # This is an escalation, not a result: it says what happened, that the work is
 # incomplete, and what to do next — never a silent stop.

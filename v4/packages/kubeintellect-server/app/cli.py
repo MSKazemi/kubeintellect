@@ -22,6 +22,7 @@ from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 from typing import Any, NamedTuple
+from urllib.parse import urlsplit, urlunsplit
 
 _CONFIG_DIR = Path.home() / ".kubeintellect"
 _CONFIG_FILE = _CONFIG_DIR / ".env"
@@ -2112,6 +2113,19 @@ def cmd_status(_args: argparse.Namespace) -> None:
               f"{_dim('reachable') if loki_up else _warn('unreachable')}")
     else:
         print(f"  Loki:      {warn_}  {_dim('not configured')}")
+
+    # Tempo (optional: the trace tool is offered only when TEMPO_URL is set)
+    tempo_url = os.environ.get("TEMPO_URL", "").strip()
+    if tempo_url:
+        if not tempo_url.startswith(("http://", "https://")):
+            tempo_url = f"http://{tempo_url}"
+        tempo_up = _http_ok(tempo_url.rstrip("/") + "/ready")
+        parts = urlsplit(tempo_url)
+        shown = urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+        print(f"  Tempo:     {_mark(tempo_up, 'Tempo')}  {shown}  "
+              f"{_dim('reachable') if tempo_up else _warn('unreachable')}")
+    else:
+        print(f"  Tempo:     {warn_}  {_dim('not configured')}")
 
     # Grafana
     grafana_url = os.environ.get("GRAFANA_URL", "").strip()
