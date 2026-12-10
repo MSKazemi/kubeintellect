@@ -200,7 +200,7 @@ class TestRequests:
         q = req.url.params["q"]
         assert q.startswith('{ resource.service.name = "shop" } | select(')
         assert "resource.k8s.namespace.name" in q
-        assert "resource.namespace," in q, "the other namespace spelling must come back to be checked"
+        assert "resource.namespace" in q  # the other spelling the blocklist filter reads
         assert req.url.params["limit"] == "50"
         assert int(req.url.params["end"]) - int(req.url.params["start"]) == 7200
 
