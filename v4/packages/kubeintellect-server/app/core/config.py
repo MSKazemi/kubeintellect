@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -704,7 +705,9 @@ class Settings(BaseSettings):
     # A0 observe | A1 investigate+report | A2 propose | A3 auto-fix (allowlist).
     # Protected namespaces are always pinned to A0 for autonomous action.
     WATCHTOWER_ENABLED: bool = True
-    WATCHTOWER_ROLE: str = "operator"
+    # Only the four API-key roles. The tools restrict by exact name, so any other value would run unrestricted
+    # as `admin` does; it is refused at startup instead.
+    WATCHTOWER_ROLE: Literal["superadmin", "admin", "operator", "readonly"] = "operator"
     AUTONOMY_LEVEL: str = "A1"
     AUTONOMY_NAMESPACE_LEVELS: str = ""     # "prod=A0,dev=A2"
     SELF_GOVERN_ENABLED: bool = False   # ADR-007/008/009 self-governance (default off)
