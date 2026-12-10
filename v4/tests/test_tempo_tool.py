@@ -237,6 +237,14 @@ class TestRendering:
         out = search(limit=1)
         assert any(POLICY_LINE_RE.search(line) and "limit" in line for line in out.splitlines())
 
+    def test_matched_spans_that_were_not_returned_are_counted(self, tempo):
+        hit = _found(_TRACE_ID, _hit("prod"))
+        hit["spanSets"][0]["matched"] = 40
+        tempo(_answer({"traces": [hit]}))
+        line = next(ln for ln in search().splitlines() if "matched spans" in ln)
+        assert POLICY_LINE_RE.search(line) and "39 matched spans omitted" in line
+        assert _TRACE_ID in line
+
     def test_a_trace_shows_errors_and_exceptions_first(self, tempo):
         events = [{"name": "exception", "attributes": [
             _attr("exception.type", "CardDeclined"), _attr("exception.message", "no funds")]}]

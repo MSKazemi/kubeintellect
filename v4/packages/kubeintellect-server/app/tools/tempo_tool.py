@@ -310,6 +310,11 @@ def _render_search(query: str, since: str, limit: int, traces: list[dict]) -> st
         span_sets = trace.get("spanSets") or [trace.get("spanSet") or {}]
         spans = [(s, _attributes(s.get("attributes", [])))
                  for span_set in span_sets for s in span_set.get("spans", [])]
+        # Tempo returns only a few spans of each set; `matched` is how many there were.
+        unseen = sum(
+            max(0, int(span_set.get("matched", 0)) - len(span_set.get("spans", [])))
+            for span_set in span_sets
+        )
         allowed = [(s, a) for s, a in spans if not _blocked(a)]
         dropped += len(spans) - len(allowed)
         if spans and not allowed:
@@ -335,6 +340,9 @@ def _render_search(query: str, since: str, limit: int, traces: list[dict]) -> st
                 f"{_attribute('k8s.namespace.name', attrs.get('k8s.namespace.name', 'unknown'))}  "
                 f"name={_clean(name)}" + (f"  {extra}" if extra else "")
             )
+        if unseen:
+            hint = f"fetch trace {_hex_trace_id(trace['traceID'])} for all of them"
+            lines.append("  " + truncation_marker(unseen, "matched spans", hint))
 
     if not shown:
         return all_withheld_message(dropped)
