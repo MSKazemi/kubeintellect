@@ -420,24 +420,29 @@ async def _run_turn(
     layer applies it there and nowhere else.
     """
     from app.agent.workflow import run_session
+    from app.core.usage import metered
     from app.streaming.emitter import prepare_session, stream
 
     prepare_session(session_id)
-    runner = asyncio.create_task(run_session(
-        ask,
-        session_id,
-        user_id="watchtower",
-        user_role=settings.WATCHTOWER_ROLE,
-        auto_approve=auto_approve,
-        # In-process, detector-triggered: the one caller entitled to sensor trust.
-        trigger_source="detector",
-        bound_namespace=bound_namespace,
-    ))
-    # Drain the event stream (no human is attached); the flight
-    # recorder + episode write are the durable outputs.
-    async for _event in stream(session_id, heartbeat_interval=5.0):
-        pass
-    await runner
+    # No request started this turn, so it binds its own meter: without one the token callback
+    # records nothing and unattended spend is missing from the metrics. Bound before
+    # create_task, which copies the context.
+    with metered():
+        runner = asyncio.create_task(run_session(
+            ask,
+            session_id,
+            user_id="watchtower",
+            user_role=settings.WATCHTOWER_ROLE,
+            auto_approve=auto_approve,
+            # In-process, detector-triggered: the one caller entitled to sensor trust.
+            trigger_source="detector",
+            bound_namespace=bound_namespace,
+        ))
+        # Drain the event stream (no human is attached); the flight
+        # recorder + episode write are the durable outputs.
+        async for _event in stream(session_id, heartbeat_interval=5.0):
+            pass
+        await runner
 
 
 async def _turn_grounding(session_id: str) -> dict | None:

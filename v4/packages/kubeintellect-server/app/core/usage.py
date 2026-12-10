@@ -1,4 +1,4 @@
-"""Per-request token accounting.
+"""Token accounting, per request and per autonomous turn.
 
 The server used to surface no usage at all: nothing in `app/api/` or `app/cortex/` read
 `usage_metadata`, and the SSE stream carried no usage frame, so a client had no way to learn
@@ -26,6 +26,8 @@ that branch's tokens, which is the failure this module exists to prevent.
 from __future__ import annotations
 
 import contextvars
+from collections.abc import Iterator
+from contextlib import contextmanager
 from threading import Lock
 from typing import Any
 
@@ -82,6 +84,22 @@ def start_request_meter() -> UsageMeter:
     meter = UsageMeter()
     _meter_var.set(meter)
     return meter
+
+
+@contextmanager
+def metered() -> Iterator[UsageMeter]:
+    """Bind a fresh meter around work no request started, and restore the previous one after.
+
+    Tasks created inside the block copy the context, so they keep this meter even if the block is
+    left first (a cancelled or timed-out caller). Each call is counted in the metrics as it ends,
+    so a turn that later fails has already been counted.
+    """
+    meter = UsageMeter()
+    token = _meter_var.set(meter)
+    try:
+        yield meter
+    finally:
+        _meter_var.reset(token)
 
 
 def current_meter() -> UsageMeter | None:
