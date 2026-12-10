@@ -6,12 +6,11 @@ import os
 import re
 from functools import lru_cache
 from typing import Any
-from urllib.parse import urlsplit
 
 from langchain_core.language_models import BaseChatModel
 from pydantic import SecretStr
 
-from app.core.config import settings, v2_provider_refusal
+from app.core.config import is_openai_api, settings, v2_provider_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -157,8 +156,7 @@ def _openai_model_options(model: str) -> dict[str, Any]:
     """
     if settings.LLM_PROVIDER != "openai" or not _NO_REASONING_FOR_TOOLS.fullmatch(model):
         return {}
-    host = urlsplit(settings.OPENAI_BASE_URL or "https://api.openai.com").hostname or ""
-    if host != "api.openai.com" and not host.endswith(".api.openai.com"):
+    if not is_openai_api(settings.OPENAI_BASE_URL):
         return {}
     return {"reasoning_effort": "none", "use_responses_api": False}
 
