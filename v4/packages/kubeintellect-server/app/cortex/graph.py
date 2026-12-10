@@ -23,6 +23,7 @@ Design points vs the V2 coordinator:
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -53,6 +54,7 @@ from app.tools.output_policy import (
     split_policy_lines,
     truncation_marker,
 )
+from app.tools.kubectl_tool import run_kubectl
 from app.tools.registry import ALL_TOOLS
 from app.utils.logger import get_logger
 from app.cortex.models import reply_text
@@ -426,6 +428,65 @@ async def gather_tools(state: CortexState, config: RunnableConfig) -> dict:
     return {"messages": results, "investigation_plan": plan, "plan_cursor": cursor}
 
 
+_NAMESPACE_FLAG = re.compile(r"(?:^|\s)(?:-n|--namespace)[=\s]+([a-z0-9][a-z0-9-]*)")
+_MANIFEST_NAMESPACE = re.compile(r"""^\s*namespace:\s*["']?([a-z0-9][a-z0-9-]*)""", re.MULTILINE)
+_MAX_NAMESPACES_READ = 3
+
+
+async def _read_after_change(state: CortexState, config: RunnableConfig) -> str:
+    """The pods of every namespace this turn changed, read once they have had time to fail.
+
+    Empty when nothing was changed. The model cannot wait, so without this it reports a pod that
+    is a second old as fixed.
+    """
+    from app.agent.nodes.coordinator import _ran_mutation
+
+    settle = settings.KI_POST_CHANGE_SETTLE_SECONDS
+    turn = list(state["messages"])[state.get("turn_start_index", 0):]
+    did_not_run = {
+        m.tool_call_id for m in turn
+        if isinstance(m, ToolMessage)
+        and (m.status == "error" or str(m.content).startswith(("[", refusal.CANCELLED)))
+    }
+    ran = [
+        m.model_copy(update={"tool_calls": [t for t in m.tool_calls if t["id"] not in did_not_run]})
+        if isinstance(m, AIMessage) else m
+        for m in turn
+    ]
+    mutated, _ = _ran_mutation(ran)
+    if settle <= 0 or not mutated:
+        return ""
+
+    await emit(state["session_id"], StatusEvent(
+        phase="verifying", message=f"Waiting {settle}s to check the change…",
+        session_id=state["session_id"],
+    ))
+    await asyncio.sleep(settle)
+    # Per changing call: the flag, else the namespaces its manifest names (`apply -f -`).
+    namespaces: dict[str, None] = {}
+    for message in ran:
+        for call in message.tool_calls if isinstance(message, AIMessage) else []:
+            if not _ran_mutation([AIMessage(content="", tool_calls=[call])])[0]:
+                continue
+            named = _NAMESPACE_FLAG.findall(call["args"].get("command") or "")
+            named = named or _MANIFEST_NAMESPACE.findall(call["args"].get("stdin") or "")
+            namespaces.update(dict.fromkeys(named or [""]))
+    reads = []
+    for namespace in list(namespaces)[:_MAX_NAMESPACES_READ]:
+        command = f"kubectl get pods -n {namespace}" if namespace else "kubectl get pods"
+        try:
+            output = await run_kubectl.ainvoke({"command": command}, config)
+        except Exception as exc:
+            output = f"the read failed: {exc}"
+        reads.append(f"$ {command}\n{_bound_tool_content(str(output))}")
+    return (
+        f"Read by the server {settle} seconds after the change (not written by the user):\n"
+        + "\n".join(reads)
+        + "\nCall the change successful only if the affected pods are Running, ready and without "
+        "restarts here. Otherwise say it is not working yet."
+    )
+
+
 async def synthesize(state: CortexState, config: RunnableConfig) -> dict:
     from app.cortex.models import get_synthesis_llm
 
@@ -470,7 +531,10 @@ async def synthesize(state: CortexState, config: RunnableConfig) -> dict:
     # The gather loop ends on the model's own closing reply, and current Claude models refuse a
     # request that ends with an assistant turn ("assistant message prefill"). The user turn that
     # closes it belongs to this request only: stored, it would read as something the user said.
-    if isinstance(messages[-1], AIMessage):
+    checked = await _read_after_change(state, config)
+    if checked:
+        messages.append(HumanMessage(content=f"{checked}\n\n{_SYNTHESIS_REQUEST}"))
+    elif isinstance(messages[-1], AIMessage):
         messages.append(HumanMessage(content=_SYNTHESIS_REQUEST))
     llm = get_synthesis_llm()
     chunks: list[str] = []

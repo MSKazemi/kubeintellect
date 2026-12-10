@@ -528,6 +528,9 @@ class Settings(BaseSettings):
     # remember) replacing create_react_agent. Off = the V2 graph (kept for the
     # LOFA L4 A/B; retired once V4 meets the eval baseline).
     CORTEX_V4_ENABLED: bool = False
+    # After a change the Cortex graph waits this long, reads the pods again and gives them to the
+    # model writing the answer: a pod that has only just started proves nothing. 0 = do not wait.
+    KI_POST_CHANGE_SETTLE_SECONDS: int = 30
     # Bound on gather-loop LLM↔tools iterations per turn.
     CORTEX_MAX_GATHER_ROUNDS: int = 8
 

@@ -660,6 +660,7 @@ and the Anthropic model provider.
 | `PREFERENCE_INFER_MIN_OCCURRENCE` | `3` | How many times a behaviour must recur before it's inferred as a preference. |
 | `CORTEX_V4_ENABLED` | `false` | Enables the Cortex reasoning graph (triage → gather loop → synthesize → remember; with `SELF_GOVERN_ENABLED`, synthesize → ground_check → remember). When `false`, the default ReAct graph (the V2 graph in code and logs) is used. |
 | `CORTEX_MAX_GATHER_ROUNDS` | `8` | Bound on gather-loop LLM↔tool iterations per turn. |
+| `KI_POST_CHANGE_SETTLE_SECONDS` | `30` | After an approved change the Cortex graph waits this long, reads the pods of the changed namespaces again and gives them to the model writing the answer. `0` turns the wait off. |
 
 ### Predictive detection (ADR-010)
 
