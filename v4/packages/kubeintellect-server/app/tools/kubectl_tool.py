@@ -674,14 +674,46 @@ def _authorised_identity(config: RunnableConfig | None) -> str | None:
     return value if isinstance(value, str) and value.startswith("--as=") else None
 
 
+def _in_shorthand_group(tok: str, wanted: str, verb: str | None = None) -> tuple[str, str] | None:
+    """``(letter, rest of the token)`` when pflag would read one of `wanted` in this single-dash token, else None.
+
+    `-s`, `-sURL` and `-AsURL` all set `-s`. The group is walked letter by letter and ends at the first letter that
+    takes a value, because the rest of the token is then that value.
+    """
+    if not tok.startswith("-") or tok.startswith("--"):
+        return None
+    value_letters = (_SHORT_VALUE_LETTERS | {"e", "v"}) - _VERB_BOOLEAN_SHORTHANDS.get(verb or "", frozenset())
+    for j, char in enumerate(tok[1:], start=1):
+        if char in wanted:
+            return char, tok[j + 1:]
+        if char in value_letters or char == "=":
+            break
+    return None
+
+
+def _connection_flags(tokens: list[str]) -> list[tuple[str, str]]:
+    """Every ``(token, flag name)`` in the command that chooses the cluster or the identity."""
+    verb = _extract_verb(tokens)
+    # A shorthand group is only read before `--` (`exec … -- du -sh` is the container's own command line).
+    end = tokens.index("--") if "--" in tokens else len(tokens)
+    found: list[tuple[str, str]] = []
+    for i, tok in enumerate(tokens):
+        if not tok.startswith("-"):
+            continue
+        # Normalised for the comparison only (kubectl reads `--a_b` as `--a-b`), at every position: a `--` can be a
+        # flag's value, so tokens after it may still be kubectl flags (fifth review pass).
+        name = tok.split("=", 1)[0]
+        canonical = name.replace("_", "-") if name.startswith("--") else name
+        if canonical in _CONNECTION_FLAGS or canonical.startswith("--as"):
+            found.append((tok, name))
+        elif i < end and _in_shorthand_group(tok, "s", verb):
+            found.append((tok, "-s"))
+    return found
+
+
 def _identity_is_authorised(tokens: list[str], authorised: str) -> bool:
     """True iff every connection/identity token in the command is exactly `authorised`."""
-    found = [
-        tok for tok in tokens
-        if tok.startswith("-")
-        and (tok.split("=", 1)[0] in _CONNECTION_FLAGS or tok.split("=", 1)[0].startswith("--as"))
-    ]
-    return found == [authorised]
+    return [tok for tok, _ in _connection_flags(tokens)] == [authorised]
 
 
 def _connection_flag_in(tokens: list[str]) -> str | None:
@@ -694,16 +726,8 @@ def _connection_flag_in(tokens: list[str]) -> str | None:
     existed for exactly this reason, and the rest of this set *is* an enumeration of kubectl's
     documented global flags.
     """
-    for tok in tokens:
-        if not tok.startswith("-"):
-            continue
-        # Normalised for the comparison only (kubectl reads `--a_b` as `--a-b`), at every position: a `--` can be a
-        # flag's value, so tokens after it may still be kubectl flags (fifth review pass).
-        name = tok.split("=", 1)[0]
-        canonical = name.replace("_", "-") if name.startswith("--") else name
-        if canonical in _CONNECTION_FLAGS or canonical.startswith("--as"):
-            return name
-    return None
+    found = _connection_flags(tokens)
+    return found[0][1] if found else None
 
 
 def _skip_flags(tokens: list[str], start: int) -> int:
