@@ -390,7 +390,7 @@ Every turn begins with `_fresh_turn_state()` which resets transient fields (`clu
 
 | Setting | Default | Description |
 |---|---|---|
-| `LLM_PROVIDER` | `azure` | `azure` or `openai` |
+| `LLM_PROVIDER` | `openai` | `openai`, `azure`, `qwen`, `anthropic` (needs `CORTEX_V4_ENABLED=true`) or `local` |
 | `AZURE_COORDINATOR_DEPLOYMENT` | `gpt-4o` | Coordinator model (Azure) |
 | `AZURE_SUBAGENT_DEPLOYMENT` | `gpt-4o-mini` | Subagent model (Azure) |
 | `AZURE_OPENAI_API_VERSION` | `2024-10-01-preview` | Enables Azure prefix caching |
