@@ -46,8 +46,11 @@ echo "==> Installing k3s (single node) if absent"
 if ! command -v k3s >/dev/null 2>&1; then
   curl -sfL https://get.k3s.io | sh -
 fi
-export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-sudo chmod 644 "$KUBECONFIG" 2>/dev/null || true
+# k3s writes a cluster-admin kubeconfig readable by root only. Copy it for this user instead of
+# opening the original to every account on the host.
+export KUBECONFIG="$HOME/.kube/k3s.yaml"
+mkdir -p "$HOME/.kube"
+sudo install -m 600 -o "$(id -u)" -g "$(id -g)" /etc/rancher/k3s/k3s.yaml "$KUBECONFIG"
 kubectl get nodes
 
 echo "==> Installing helm if absent"
@@ -74,7 +77,9 @@ echo "==> Waiting for rollout"
 kubectl -n "$NAMESPACE" rollout status deploy/kubeintellect --timeout=300s
 
 echo "==> Health check"
-kubectl -n "$NAMESPACE" exec deploy/kubeintellect -- curl -sf localhost:8000/healthz \
+# The image ships no curl.
+kubectl -n "$NAMESPACE" exec deploy/kubeintellect -- \
+  python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=10)" \
   && echo "  ✓ /healthz OK" || { echo "  ✗ /healthz failed — check: kubectl -n $NAMESPACE logs deploy/kubeintellect"; exit 1; }
 
 cat <<EOF
@@ -84,7 +89,7 @@ cat <<EOF
 
 Reach it (no public port opened — tunnel over SSH from your laptop):
   # on the ECS:
-  export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+  export KUBECONFIG=$KUBECONFIG
   kubectl -n $NAMESPACE port-forward svc/kubeintellect 8000:8000
   # then from your laptop:
   ssh -L 8000:localhost:8000 <ecs-user>@<ecs-ip>
