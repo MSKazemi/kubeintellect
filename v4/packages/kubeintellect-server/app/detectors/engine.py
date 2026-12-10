@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from collections import deque
 from collections.abc import Callable
@@ -62,6 +63,8 @@ _PROMQL_OBJECT_LABELS = (
     "job_name", "cronjob", "horizontalpodautoscaler", "service", "endpoint", "resourcequota",
     "container", "instance",
 )
+# A query about node metrics, for a result whose metric name a function or arithmetic dropped.
+_NODE_METRIC_IN_QUERY = re.compile(r"\bkube_node_|\bnode_[a-z0-9_]+\s*[{\[]")
 _PREDICTED_REFIRE_TTL = 1800.0   # don't re-emit the same prediction within this window
 
 _FINDINGS_RING_SIZE = 500
@@ -377,7 +380,7 @@ class DetectorEngine:
             return None
         if eta_min > tp.fire_if_eta_within_minutes:
             return None
-        namespace, name = _series_target(series, tp.object_label)
+        namespace, name = _series_target(series, tp.object_label, tp.metric)
         key = (det.playbook, namespace, name)
         refired = self._shadow_predicted_fired if shadow else self._predicted_fired
         last = refired.get(key)
@@ -476,7 +479,7 @@ class DetectorEngine:
                     )
                     continue
                 for s in series:
-                    matched.setdefault(_promql_target(s), _promql_evidence(query, s))
+                    matched.setdefault(_promql_target(s, query), _promql_evidence(query, s))
             fired += self._settle_promql(det, matched, complete, now, shadow)
 
         self.promql_last_sweep_at = now
@@ -594,8 +597,24 @@ def _extract_samples(series: dict) -> list[tuple[float, float]]:
     return out
 
 
-def _series_target(series: dict, object_label: str | None) -> tuple[str, str]:
+def _is_node_series(labels: dict, query: str) -> bool:
+    """Is this series about a node? Then its `pod`/`namespace` labels name the exporter.
+
+    Pod metrics carry a `node` label too, so the label alone does not settle it; the metric does.
+    A name with `:` is a recording rule, and those starting `node_` are about containers.
+    """
+    if not labels.get("node"):
+        return False
+    name = str(labels.get("__name__") or "")
+    if name:
+        return ":" not in name and name.startswith(("kube_node_", "node_"))
+    return bool(_NODE_METRIC_IN_QUERY.search(query)) and "kube_pod_" not in query
+
+
+def _series_target(series: dict, object_label: str | None, query: str = "") -> tuple[str, str]:
     labels = series.get("metric", {}) or {}
+    if not object_label and _is_node_series(labels, query):
+        return CLUSTER_SCOPE, str(labels["node"])
     namespace = labels.get("namespace") or CLUSTER_SCOPE
     if object_label:
         name = labels.get(object_label) or "unknown"
@@ -611,16 +630,19 @@ def _series_target(series: dict, object_label: str | None) -> tuple[str, str]:
     return namespace, name
 
 
-def _promql_target(series: dict) -> tuple[str, str]:
+def _promql_target(series: dict, query: str = "") -> tuple[str, str]:
     """(namespace, object) for one element of a PromQL result vector.
 
     The first label in `_PROMQL_OBJECT_LABELS` names the object. A series carrying none of them
     is keyed by its full label set instead of `"unknown"`: two different series must never share
     a debounce key, or the second one could never fire while the first is held.
 
-    A series about a node is cluster-scoped: its `namespace` label, if any, is the exporter's.
+    A series about a node is cluster-scoped and named by its `node` label, ahead of any `pod`
+    label: its `pod` and `namespace` labels, if any, are the exporter's.
     """
     labels = series.get("metric", {}) or {}
+    if _is_node_series(labels, query):
+        return CLUSTER_SCOPE, str(labels["node"])
     namespace = labels.get("namespace") or CLUSTER_SCOPE
     for label in _PROMQL_OBJECT_LABELS:
         if labels.get(label):

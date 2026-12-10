@@ -302,6 +302,49 @@ class TestTheShippedNodeDetector:
         assert _promql_target(series) == ("shop", "web")
 
 
+_EXPORTER = {"namespace": "monitoring", "pod": "kube-state-metrics-0", "instance": "10.0.0.1:8080"}
+
+
+class TestANodeMetricIsFiledUnderItsNode:
+    CONDITION = 'kube_node_status_condition{condition="Ready",status="true"} == 0'
+
+    def _series(self, node: str, name: str | None = "kube_node_status_condition") -> dict:
+        labels = {**_EXPORTER, "node": node}
+        if name:
+            labels["__name__"] = name
+        return {"metric": labels, "value": [1700000000.0, "0"]}
+
+    def test_the_exporter_pod_label_does_not_name_the_object(self):
+        assert _promql_target(self._series("n1"), self.CONDITION) == (CLUSTER_SCOPE, "n1")
+
+    def test_a_dropped_metric_name_is_read_from_the_query(self):
+        query = f"max_over_time({self.CONDITION.split(' ==')[0]}[5m]) == 0"
+        assert _promql_target(self._series("n1", name=None), query) == (CLUSTER_SCOPE, "n1")
+
+    @pytest.mark.parametrize("name,query", [
+        ("kube_pod_info", "kube_pod_info"),
+        (None, "kube_pod_info * on(node) group_left kube_node_info"),
+        ("node_namespace_pod_container:container_memory_rss",
+         "node_namespace_pod_container:container_memory_rss"),
+    ])
+    def test_a_pod_series_with_a_node_label_stays_a_pod(self, name, query):
+        series = self._series("n1", name=name)
+        assert _promql_target(series, query) == ("monitoring", "kube-state-metrics-0")
+
+    def test_two_bad_nodes_are_two_findings(self, monkeypatch):
+        result = ([self._series("n1"), self._series("n2")], None)
+        monkeypatch.setattr(engine_module, "query_prometheus_vector", lambda q: result)
+        block = parse_detect_block("Down", {"promql": [self.CONDITION], "debounce_seconds": 0})
+        eng = DetectorEngine(detectors=(block,), cluster_id="c1")
+        fired = asyncio.run(eng.evaluate_promql(now=1000.0))
+        assert sorted((f.namespace, f.object_name) for f in fired) == [
+            (CLUSTER_SCOPE, "n1"), (CLUSTER_SCOPE, "n2")]
+
+    def test_a_trend_series_follows_the_same_rule(self):
+        series = self._series("n1")
+        assert engine_module._series_target(series, None, self.CONDITION) == (CLUSTER_SCOPE, "n1")
+
+
 class TestUnknownInAComposite:
     RAW = {
         "all_of": [{"kind": "Event", "reason_regex": "^Rebooted$", "involved_kind": "Node"}],
