@@ -115,14 +115,25 @@ jobs:
           ./dist/kq --help > /dev/null
           echo "Binary works: $(./dist/kq --version)"
 
-      # Starting on the runner proves nothing about older systems. Ubuntu 20.04 (glibc 2.31)
-      # is the oldest this is tested on.
-      - name: Smoke test on an old distribution
+      # Starting on the runner proves nothing about older systems. CentOS 7 has glibc 2.17,
+      # the minimum the user docs state; Ubuntu 20.04 covers the Debian family. Interactive
+      # mode loads more libraries than --version does (termios needed a newer glibc than the
+      # rest), so open the prompt too, with no server and no network, and leave it.
+      - name: Smoke test on old distributions
         if: matrix.goos == 'linux'
+        timeout-minutes: 10
         run: |
-          docker run --rm --network none -v "$PWD/dist:/d:ro" \
-            ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214 \
-            /d/kq --version
+          for image in \
+            centos:7@sha256:be65f488b7764ad3638f236b7b515b3678369a5124c47b8d32916d6487418ea4 \
+            ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214
+          do
+            echo "== $image"
+            log=$(echo /quit | docker run --rm -i --network none -v "$PWD/dist:/d:ro" "$image" \
+              sh -ec '/d/kq --version; exec /d/kq' 2>&1) || { echo "$log"; exit 1; }
+            echo "$log"
+            echo "$log" | grep -q 'Entering offline mode'
+            echo "$log" | grep -q 'Goodbye'
+          done
 
       - name: Package
         run: |

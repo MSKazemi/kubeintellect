@@ -42,6 +42,21 @@
 pip install kube-q
 ```
 
+Or download a prebuilt binary, which needs no Python. Each
+[GitHub release](https://github.com/MSKazemi/kubeintellect/releases) has
+`kq_<os>_<arch>.tar.gz` for Linux and macOS on amd64 and arm64:
+
+```bash
+curl -LO https://github.com/MSKazemi/kubeintellect/releases/latest/download/kq_linux_amd64.tar.gz
+tar -xzf kq_linux_amd64.tar.gz kq
+./kq --version
+```
+
+On Linux the binaries need glibc 2.17 or later (`ldd --version` prints yours). They do not
+run on musl systems such as Alpine; use `pip` there. This holds for releases after v2.10.2.
+The Linux binaries of v2.3.0 to v2.10.2 need glibc 2.38, and the interactive mode of
+v2.7.0 to v2.10.2 on amd64 needs 2.42.
+
 Or from the Snap Store (Linux — bundles its own Python):
 
 ```bash
