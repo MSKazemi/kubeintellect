@@ -104,7 +104,9 @@ def pg():
                     "cluster_id text, summary text, root_cause text, outcome text, "
                     "verified bool, confidence real, playbooks text[], namespace text, "
                     "started_at timestamptz DEFAULT now(), importance real, "
-                    "trigger_kind text NOT NULL DEFAULT 'user_query', created_by_role text)")
+                    "trigger_kind text NOT NULL DEFAULT 'user_query', created_by_role text, request_id text)")
+                await con.execute(
+                    "CREATE TABLE rca_outcomes (session_id text, created_at timestamptz, created_by_role text)")
                 await con.execute(
                     "INSERT INTO episodes (cluster_id, summary, root_cause) VALUES ($1,$2,$3)",
                     "c", DOC, "the container's entrypoint exits 3")

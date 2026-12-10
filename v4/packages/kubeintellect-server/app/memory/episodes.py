@@ -101,9 +101,18 @@ READONLY_ROOT_CAUSES = (
     "SELECT root_cause FROM episodes WHERE created_by_role = 'readonly' "
     "AND trigger_kind <> 'detector' AND root_cause IS NOT NULL"
 )
+# An episode's text is redacted and cut, its `rca_outcomes` row is not, so the two root causes can differ.
+# A report stored without a role is also known by the episode written with it: same session, same moment.
+# Selects the `created_at` of those reports, which a backfill copy keeps as its `started_at`.
+READONLY_REPORT_TIMES = (
+    "SELECT r.created_at FROM rca_outcomes r JOIN episodes ro ON ro.request_id = r.session_id "
+    "AND ro.started_at BETWEEN r.created_at - INTERVAL '1 minute' AND r.created_at + INTERVAL '1 minute' "
+    "WHERE r.created_by_role IS NULL AND ro.created_by_role = 'readonly' AND ro.trigger_kind <> 'detector'"
+)
 NOT_FROM_READONLY = (
     "NOT (created_by_role IS NOT DISTINCT FROM 'readonly' AND trigger_kind <> 'detector') "
-    "AND NOT (trigger_kind = 'backfill' AND COALESCE(root_cause, '') IN (" + READONLY_ROOT_CAUSES + "))"
+    "AND NOT (trigger_kind = 'backfill' AND (COALESCE(root_cause, '') IN (" + READONLY_ROOT_CAUSES + ") "
+    "OR started_at IN (" + READONLY_REPORT_TIMES + ")))"
 )
 
 

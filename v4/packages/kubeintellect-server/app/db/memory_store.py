@@ -235,7 +235,7 @@ async def _load_past_rca(conn: asyncpg.Connection, user_id: str) -> list[str]:
     the hint signal high.
     """
     from app.cluster_id import get_cluster_id
-    from app.memory.episodes import READONLY_ROOT_CAUSES
+    from app.memory.episodes import READONLY_REPORT_TIMES, READONLY_ROOT_CAUSES
     cluster_id = get_cluster_id()
     rows = await conn.fetch(
         f"""
@@ -246,6 +246,7 @@ async def _load_past_rca(conn: asyncpg.Connection, user_id: str) -> list[str]:
           AND cluster_id IN ($2, 'unknown')
           AND verified_resolved IS NOT FALSE
           AND COALESCE(root_cause, '') NOT IN ({READONLY_ROOT_CAUSES})
+          AND created_at NOT IN ({READONLY_REPORT_TIMES})
           -- the report's own role: its episode may be missing. An automatic investigation is not a read-only turn.
           AND NOT (created_by_role IS NOT DISTINCT FROM 'readonly' AND NOT EXISTS (
               SELECT 1 FROM episodes e

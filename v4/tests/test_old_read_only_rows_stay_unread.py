@@ -11,7 +11,8 @@ import asyncpg
 
 from app.core.config import settings
 from app.db import memory_store
-from app.memory import pass_health, service, summaries
+from app.memory import episodes, pass_health, service, summaries
+from app.utils.redact import redact_secrets
 from tests.test_a_read_only_turn_writes_no_shared_memory import dsn  # noqa: F401  (module fixture)
 
 
@@ -91,3 +92,29 @@ def test_a_read_only_report_without_an_episode_is_not_read(dsn, monkeypatch):  #
     assert "written by a read-only key" not in block
     assert "written by an operator" in block
     assert "written by the watchtower" in block
+
+
+def test_a_report_whose_episode_text_was_redacted_is_not_read(dsn, monkeypatch):  # noqa: F811
+    raw = "pod payments-gateway-service-7d9f8b6c5d-x2x4z cannot reach http://db.internal:5432"
+    stored = redact_secrets(raw, max_chars=500)
+    assert stored != raw  # otherwise the text match already covers it and this tests nothing
+
+    async def work(pool):
+        # as the previous version wrote a read-only report: no role on the report, redacted text on the episode
+        await _report(pool, "redacted", "chat-ro", raw, None)
+        await pool.execute(
+            "INSERT INTO episodes (cluster_id, summary, root_cause, trigger_kind, created_by_role, request_id) "
+            "VALUES ('redacted', $1, $1, 'user_query', 'readonly', 'chat-ro')", stored)
+        await pool.execute(
+            "INSERT INTO episodes (cluster_id, summary, root_cause, trigger_kind, started_at) "
+            "SELECT 'redacted', root_cause, root_cause, 'backfill', created_at FROM rca_outcomes "
+            "WHERE user_id = 'redacted'")
+        await _report(pool, "redacted", "chat-op", "an operator's own report", None)
+        recalled = await pool.fetch(episodes._SQL_RECALL_TRGM, raw, "redacted", 20)
+        return recalled, await _past_reports(pool, "redacted")
+
+    recalled, block = _with_pool(dsn, monkeypatch, work)
+
+    assert recalled == []
+    assert "payments-gateway" not in block
+    assert "an operator's own report" in block
