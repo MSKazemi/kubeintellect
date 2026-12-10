@@ -331,6 +331,21 @@ class TestBlockedNamespaces:
         out = search(trace_id=_TRACE_ID)
         assert "[Protected]" in out and "withheld" in out and "coredns" not in out
 
+    @pytest.mark.parametrize("matched, limit", [(40, 20), (1, 1)])
+    def test_all_withheld_with_more_unseen_does_not_say_nothing_else_matched(
+            self, tempo, matched, limit):
+        hit = _found(_TRACE_ID, _hit("kube-system"))
+        hit["spanSets"][0]["matched"] = matched
+        tempo(_answer({"traces": [hit]}))
+        out = search(limit=limit)
+        assert "withheld" in out and "Nothing else matched" not in out
+
+    def test_all_withheld_from_a_partial_trace_keeps_the_partial_notice(self, tempo):
+        tempo(_answer(_trace(_resource("coredns", "kube-system", [_span("x")]),
+                             status="PARTIAL", message="trace exceeds max size")))
+        out = search(trace_id=_TRACE_ID)
+        assert "withheld" in out and "partial" in out and "Nothing else matched" not in out
+
 
 # ── Secrets ──────────────────────────────────────────────────────────────────
 

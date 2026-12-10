@@ -306,6 +306,7 @@ def _render_search(query: str, since: str, limit: int, traces: list[dict]) -> st
 
     lines: list[str] = []
     shown = dropped = 0
+    incomplete = bool(notes)
     for trace in traces:
         span_sets = trace.get("spanSets") or [trace.get("spanSet") or {}]
         spans = [(s, _attributes(s.get("attributes", [])))
@@ -315,6 +316,7 @@ def _render_search(query: str, since: str, limit: int, traces: list[dict]) -> st
             max(0, int(span_set.get("matched", 0)) - len(span_set.get("spans", [])))
             for span_set in span_sets
         )
+        incomplete = incomplete or unseen > 0
         allowed = [(s, a) for s, a in spans if not _blocked(a)]
         dropped += len(spans) - len(allowed)
         if spans and not allowed:
@@ -345,6 +347,9 @@ def _render_search(query: str, since: str, limit: int, traces: list[dict]) -> st
             lines.append("  " + truncation_marker(unseen, "matched spans", hint))
 
     if not shown:
+        # "Nothing else matched" would be a guess when not every match was seen.
+        if incomplete:
+            return "\n".join([withheld_note(dropped, "span").strip(), *notes])
         return all_withheld_message(dropped)
     if dropped:
         notes.append(withheld_note(dropped, "span").strip())
@@ -399,6 +404,8 @@ def _render_trace(trace_id: str, trace: dict, response: dict) -> str:
         )
     if dropped:
         if not spans:
+            if notes:  # a partial trace: the spans not sent may be allowed ones
+                return "\n".join([withheld_note(dropped, "span").strip(), *notes])
             return all_withheld_message(dropped)
         notes.append(withheld_note(dropped, "span").strip())
     if not spans:
