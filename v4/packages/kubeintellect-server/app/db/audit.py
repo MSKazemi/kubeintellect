@@ -33,6 +33,7 @@ import asyncpg
 
 from app.core.config import settings
 from app.utils.logger import get_logger
+from app.utils.public_reason import log_reason, public_reason
 
 logger = get_logger(__name__)
 
@@ -81,10 +82,10 @@ async def _open_pool() -> None:
         logger.info("audit: pool ready")
     except Exception as exc:
         _pool = None
-        _state, _reason = "unavailable", str(exc)
+        _state, _reason = "unavailable", public_reason(exc)
         logger.warning(
             f"audit: could not connect to Postgres — requests are NOT being audited; "
-            f"retrying every {_RETRY_INTERVAL_S:.0f}s ({exc})"
+            f"retrying every {_RETRY_INTERVAL_S:.0f}s ({log_reason(exc)})"
         )
 
 

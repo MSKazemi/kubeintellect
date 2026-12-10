@@ -65,6 +65,7 @@ import asyncpg
 from app.core.config import settings
 from app.db import chain_truncation
 from app.utils.logger import get_logger
+from app.utils.public_reason import log_reason, public_reason
 from app.utils.redact import redact_identifier, redact_secrets
 
 logger = get_logger(__name__)
@@ -441,10 +442,10 @@ async def _try_connect() -> bool:
         )
     except Exception as exc:
         _pool = None
-        _state, _reason = "unavailable", str(exc)
+        _state, _reason = "unavailable", public_reason(exc)
         logger.warning(
             f"flight_recorder: could not connect — nothing is being recorded; retrying every "
-            f"{_RETRY_INTERVAL_S:.0f}s ({exc})"
+            f"{_RETRY_INTERVAL_S:.0f}s ({log_reason(exc)})"
         )
         return False
     _queue = asyncio.Queue()
