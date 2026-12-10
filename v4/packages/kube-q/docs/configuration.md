@@ -70,6 +70,14 @@ KUBE_Q_PROFILE=                        # load ~/.kube-q/profiles/<name>.env on t
 KUBE_Q_PLUGIN_DIR=                     # override plugin directory (default ~/.kube-q/plugins/)
 ```
 
+!!! warning "The default OpenAI model is being retired"
+    `KUBE_Q_OPENAI_MODEL` defaults to `gpt-4o-mini`, which OpenAI lists for
+    [shutdown on 2027-01-14](https://developers.openai.com/api/docs/deprecations). With
+    `--backend openai`, `kq` warns on stderr when the model you use has a shutdown date.
+
+`kq` keeps `~/.kube-q/` readable by your account only: it holds API keys and the conversation
+history. A `/config set` line that sets a key or token is not written to the prompt history.
+
 ---
 
 ## Quick setup
