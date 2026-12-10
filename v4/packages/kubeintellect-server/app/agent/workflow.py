@@ -53,6 +53,7 @@ from app.streaming.emitter import (
     emit,
 )
 from app.utils.logger import get_logger
+from app.utils.redact import excerpt_for_log
 
 logger = get_logger(__name__)
 
@@ -567,7 +568,7 @@ async def stream_events(
         if not approved and not _is_denial(user_message):
             logger.warning(
                 f"stream_events: HITL reply not recognised as approval, cancelling "
-                f"thread={session_id} reply={user_message[:80]!r}"
+                f"thread={session_id} reply={excerpt_for_log(user_message)!r}"
             )
         input_data = Command(resume=_resume_for(approved, graph_state))
         logger.info(f"stream_events: resuming HITL thread={session_id} approved={approved}")

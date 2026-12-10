@@ -189,6 +189,40 @@ def _scrub_inline(line: str) -> str:
     return _TOKEN_RE.sub("<redacted-token>", line)
 
 
+# A shell word, quoted parts included.
+_WORD = r"""(?:[^\s"',}]|"[^"]*"|'[^']*')+"""
+_BEARER_RE = re.compile(r"(?i)\b(bearer\s+)" + _WORD)
+_SECRET_FLAG_RE = re.compile(
+    r"(?i)(--[a-z-]*(?:token|password|passwd|secret|api-key|client-key|from-literal)[a-z-]*(?:=|\s+))"
+    r"""(?:[^\s"']|"[^"]*"|'[^']*')+"""
+)
+# `DB_PASSWORD=x`, `token: x`, `"password":"x"` — a name that contains a credential word.
+_SECRET_ASSIGN_RE = re.compile(
+    r"(?i)((?:password|passwd|secret|token|api[_-]?key|credential|private[_-]?key|authorization)"
+    r"""[a-z0-9_.\-]*["']?\s*[:=]\s*)""" + _WORD
+)
+_JWT_RE = re.compile(r"\beyJ[a-zA-Z0-9_\-.]{20,}")
+
+
+def redact_command(command: str) -> str:
+    """A command line for the server log: credential values go, the command stays readable.
+
+    Narrower than `redact_secrets`, which drops a whole line that mentions a secret (a log of a
+    refused `get secrets` must say what was refused) and replaces any 32-character word (most pod
+    names are longer than that).
+    """
+    text = _USERINFO_RE.sub("<redacted>@", command)
+    text = _BEARER_RE.sub(r"\1<redacted>", text)
+    text = _SECRET_FLAG_RE.sub(r"\1<redacted>", text)
+    text = _SECRET_ASSIGN_RE.sub(r"\1<redacted>", text)
+    return _JWT_RE.sub(_REDACTED_TOKEN, text)
+
+
+def excerpt_for_log(text: str, length: int = 80) -> str:
+    """The start of what a person typed, redacted before it is cut so no secret is split."""
+    return redact_secrets(redact_command(text[:4000]), max_chars=None)[:length]
+
+
 def redact_identifier(name: str) -> str:
     """Redact a **name** — a dict key, a label, an env-var name — not a line of text.
 

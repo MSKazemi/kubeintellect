@@ -69,7 +69,7 @@ from app.db import effect_log
 from app.tools.aci import kubectl_output
 from app.tools.aci.mutating import IRREVERSIBLE, classify_rollback, fold_kind as _kind
 from app.utils.logger import get_logger
-from app.utils.redact import redact_secrets
+from app.utils.redact import redact_command, redact_secrets
 
 logger = get_logger(__name__)
 
@@ -444,7 +444,7 @@ def _plan(store: Any, session: str, rp: str, explicit: str | None, intent: dict,
         b = Binding(session, rp, branch, action_class(intent), canonical_key(intent), intent, cmd)
         v = _view(txn.rows, b)
         if v.effect is not None:
-            logger.info(f"effect_guard: replaying recorded effect seq={v.effect['seq']} for {cmd!r}")
+            logger.info(f"effect_guard: replaying recorded effect seq={v.effect['seq']} for {redact_command(cmd)!r}")
             return _Plan(admission=Admission(response=_replay_text(v.effect)))
         prior = ""
         if v.conflict is not None:
@@ -519,7 +519,7 @@ def _redeem(store: Any, plan: _Plan, approved: bool, presented: str | None, cmd:
         if reason:
             txn.append(effect_log.REFUSED, {**b.fields(), "token": presented or "",
                                             "expected_token": plan.token, "reason": reason})
-            logger.warning(f"effect_guard: rejected approval for {cmd!r}: {reason}")
+            logger.warning(f"effect_guard: rejected approval for {redact_command(cmd)!r}: {reason}")
             return Admission(response=_rejected(cmd, reason))
         token = plan.token                         # == presented, checked just above
         if plan.purpose != "fork" and v.effect is not None:
@@ -541,7 +541,7 @@ def _redeem(store: Any, plan: _Plan, approved: bool, presented: str | None, cmd:
 def _reapprove_without_ledger(cmd: str, stdin: str | None, session: str, intent: dict,
                               reason: str) -> Admission:
     """Fail-closed: no ledger ⇒ no replay, no bypass. A human decides, every time."""
-    logger.warning(f"effect_guard: effect log unavailable ({reason}) — HITL re-approval for {cmd!r}")
+    logger.warning(f"effect_guard: effect log unavailable ({reason}) — HITL re-approval for {redact_command(cmd)!r}")
     token = "nolog-" + hashlib.sha256(
         json.dumps([session, canonical_key(intent)]).encode()).hexdigest()[:32]
     resume = interrupt({
@@ -601,7 +601,7 @@ def admit(cmd: str, args: list[str], stdin: str | None, config: Any, *, has_dry_
     try:
         return _redeem(store, plan, approved, presented, cmd)
     except effect_log.EffectLogUnavailable as exc:
-        logger.warning(f"effect_guard: could not redeem approval for {cmd!r}: {exc}")
+        logger.warning(f"effect_guard: could not redeem approval for {redact_command(cmd)!r}: {exc}")
         return Admission(response=(
             f"[Blocked] The effect log became unavailable while redeeming the approval for "
             f"`{cmd}` ({exc}), so it could not be consumed as single-use. Nothing was executed; "
@@ -626,7 +626,7 @@ def settle(admission: Admission, output: str) -> str:
                 "result": redact_secrets(output, max_chars=_MAX_RESULT_CHARS),
             })
     except Exception as exc:
-        logger.error(f"effect_guard: effect NOT recorded for {ticket.binding.command!r}: {exc} — "
+        logger.error(f"effect_guard: effect NOT recorded for {redact_command(ticket.binding.command)!r}: {exc} — "
                      "the next attempt will require re-approval")
     return output
 

@@ -55,7 +55,7 @@ from app.tools.kubectl_tool import (
 )
 from app.tools.namespace_guard import withheld_note
 from app.utils.logger import get_logger
-from app.utils.redact import redact_secrets
+from app.utils.redact import redact_command, redact_secrets
 
 logger = get_logger(__name__)
 
@@ -523,7 +523,7 @@ def run_helm(
       helm history my-release -n default
     """
     cmd = _normalise(command)
-    logger.debug(f"run_helm: {cmd}")
+    logger.debug(f"run_helm: {redact_command(cmd)}")
 
     # ── 1. Shell injection guard ──────────────────────────────────────────────
     if _SHELL_METACHAR.search(cmd):
@@ -544,7 +544,7 @@ def run_helm(
     # ── 2b. Connection and identity are the deployment's, not the caller's ────
     conn_flag = _connection_flag_in(tokens)
     if conn_flag:
-        logger.warning(f"run_helm: refused connection/identity override {conn_flag!r}: {cmd!r}")
+        logger.warning(f"run_helm: refused connection/identity override {conn_flag!r}: {redact_command(cmd)!r}")
         return (
             f"[Protected] '{conn_flag}' is not permitted. Which cluster this connects to, and "
             "the identity it uses, are fixed by the deployment — they are not part of a query. "
@@ -573,7 +573,7 @@ def run_helm(
     # cannot disagree about which namespaces are off limits.
     blocked_ns = _blocked_namespace(tokens)
     if blocked_ns:
-        logger.warning(f"run_helm: blocked protected access: {cmd!r}")
+        logger.warning(f"run_helm: blocked protected access: {redact_command(cmd)!r}")
         return (
             f"[Protected] Access to namespace '{blocked_ns}' is not permitted. "
             "This is an infrastructure namespace."
@@ -582,11 +582,11 @@ def run_helm(
     # ── 3c. Arguments ─────────────────────────────────────────────────────────
     parsed = _parse_command(tokens)
     if isinstance(parsed, str):
-        logger.warning(f"run_helm: refused arguments: {cmd!r}")
+        logger.warning(f"run_helm: refused arguments: {redact_command(cmd)!r}")
         return parsed
     for flag, value in parsed[2]:
         if flag == "--namespace" and value.lower() in settings.kubectl_blocked_namespaces:
-            logger.warning(f"run_helm: blocked protected access: {cmd!r}")
+            logger.warning(f"run_helm: blocked protected access: {redact_command(cmd)!r}")
             return (
                 f"[Protected] Access to namespace '{value.lower()}' is not permitted. "
                 "This is an infrastructure namespace."

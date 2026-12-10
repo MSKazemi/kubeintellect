@@ -39,6 +39,7 @@ from app.tools.namespace_guard import (
     withheld_note,
 )
 from app.utils.logger import get_logger
+from app.utils.redact import redact_command
 
 logger = get_logger(__name__)
 
@@ -2528,7 +2529,7 @@ def run_kubectl(
     # can act on; that gate still refuses every `<`, `>` and `$` this one does not catch.
     placeholder = _unresolved_placeholder(cmd)
     if placeholder:
-        logger.warning(f"run_kubectl: refused unresolved placeholder {placeholder!r}: {cmd!r}")
+        logger.warning(f"run_kubectl: refused unresolved placeholder {placeholder!r}: {redact_command(cmd)!r}")
         raise ValueError(_placeholder_message(placeholder, cmd))
 
     # ── 1. Shell injection prevention ────────────────────────────────────────
@@ -2569,14 +2570,14 @@ def run_kubectl(
     # ── 3a. Which listed cluster (multi-cluster deployments only) ─────────────
     target_ctx, ctx_refusal, args = _requested_context(args, config)
     if ctx_refusal:
-        logger.warning(f"run_kubectl: refused a cluster selection: {cmd!r}")
+        logger.warning(f"run_kubectl: refused a cluster selection: {redact_command(cmd)!r}")
         return ctx_refusal
 
     # ── 3b. Connection and identity are the deployment's, not the caller's ───
     conn_flag = _connection_flag_in(args)
     authorised = _authorised_identity(config)
     if conn_flag and not (authorised and _identity_is_authorised(args, authorised)):
-        logger.warning(f"run_kubectl: refused connection/identity override {conn_flag!r}: {cmd!r}")
+        logger.warning(f"run_kubectl: refused connection/identity override {conn_flag!r}: {redact_command(cmd)!r}")
         return (
             f"[Protected] '{conn_flag}' is not permitted. Which cluster this connects to, and "
             "the identity it uses, are fixed by the deployment — they are not part of a query. "
@@ -2617,7 +2618,7 @@ def run_kubectl(
     if verb == "config" and _operand_after_verb(args) == "view" and any(
         a in ("--raw", "--flatten") or a.startswith(("--raw=", "--flatten=")) for a in args[1:]
     ):
-        logger.warning(f"run_kubectl: refused config view with credentials: {cmd!r}")
+        logger.warning(f"run_kubectl: refused config view with credentials: {redact_command(cmd)!r}")
         return (
             "[Protected] `kubectl config view --raw` / `--flatten` would print the credentials this deployment uses. "
             "Use `kubectl config view --minify` (credentials are elided)."
@@ -2631,7 +2632,7 @@ def run_kubectl(
     if raw is not None and not (verb == "get" and ".." not in raw and _RAW_READ_ALLOWED.match(raw)):
         # Allowed: `get --raw` on a few read-only paths that cannot return Secrets (the Evicted playbook reads the
         # kubelet's configz this way). Refused: any other path, and `create|replace|delete --raw`, which are writes.
-        logger.warning(f"run_kubectl: refused --raw: {cmd!r}")
+        logger.warning(f"run_kubectl: refused --raw: {redact_command(cmd)!r}")
         return (
             "[Protected] `--raw` sends an arbitrary API request that the protected-namespace and protected-resource "
             "checks cannot inspect. Use the resource form instead (`kubectl get` with the resource kind, and `-n` with the namespace)."
@@ -2742,7 +2743,7 @@ def run_kubectl(
     # no role and no approval may run these (see `_HOST_LOCAL_VERBS`).
     host_local = _host_local_reason(verb, args, flags_end)
     if host_local:
-        logger.warning(f"run_kubectl: refused a command that acts on the KubeIntellect host: {cmd!r}")
+        logger.warning(f"run_kubectl: refused a command that acts on the KubeIntellect host: {redact_command(cmd)!r}")
         return (
             f"[Protected] {host_local}. That acts on the KubeIntellect server itself (its files, its programs or "
             "the credentials it runs with), not on the cluster, so it is not permitted for any role or with "
@@ -2781,7 +2782,7 @@ def run_kubectl(
         if not _blocked_resource_hit(verb, args, stdin):
             protected_err = None
     if protected_err:
-        logger.warning(f"run_kubectl: blocked protected access: {cmd!r}")
+        logger.warning(f"run_kubectl: blocked protected access: {redact_command(cmd)!r}")
         return protected_err
 
     # ── 4b1. An unattended session does not resend a write that already failed permanently ─
@@ -2790,7 +2791,7 @@ def run_kubectl(
         if previous:
             count, reason = previous
             _record_permanent_failure(thread_id, guard_fp, reason)
-            logger.warning(f"run_kubectl: repeat refused (failed {count}x before) session={thread_id}: {cmd!r}")
+            logger.warning(f"run_kubectl: repeat refused (failed {count}x before) session={thread_id}: {redact_command(cmd)!r}")
             refused = (
                 # No attempt count in the reply: it must stay identical round after round, or the stuck
                 # detector would read every refusal as new information. The count is in the log line above.
@@ -2824,7 +2825,7 @@ def run_kubectl(
         from app.tools import manifest_lint
         findings = manifest_lint.lint(stdin, env.get("KUBECONFIG", ""))
         if findings:
-            logger.warning(f"run_kubectl: manifest refused before sending ({len(findings)} finding(s)): {cmd!r}")
+            logger.warning(f"run_kubectl: manifest refused before sending ({len(findings)} finding(s)): {redact_command(cmd)!r}")
             refusal = (
                 "[Invalid manifest: not sent to the cluster] Checked against the cluster's own schema:\n"
                 + "\n".join(f"- {f}" for f in findings)
@@ -2844,7 +2845,7 @@ def run_kubectl(
         has_dry_run = _is_dry_run(args)
         # A "no" earlier in this turn is final: no second prompt, and nothing runs (see `app.agent.refusal`).
         if turn_refusal.changes_blocked() and not has_dry_run:
-            logger.info(f"run_kubectl: blocked, a change was already refused in this turn: {cmd!r}")
+            logger.info(f"run_kubectl: blocked, a change was already refused in this turn: {redact_command(cmd)!r}")
             return turn_refusal.BLOCKED
         hitl_bypass = bool((config.get("configurable") or {}).get("hitl_bypass", False)) if config else False
         # An autonomous investigation's authority to mutate without a human was decided for ONE namespace.
@@ -2856,7 +2857,7 @@ def run_kubectl(
         if hitl_bypass and bound_ns and not _stays_within_namespace(verb, args, stdin, str(bound_ns)):
             logger.warning(
                 f"run_kubectl: auto-approve withheld, command leaves the investigation's namespace "
-                f"{bound_ns!r}: {cmd!r}"
+                f"{bound_ns!r}: {redact_command(cmd)!r}"
             )
             hitl_bypass = False
         # A write on another listed cluster always asks: auto-approve was decided for the home cluster.
@@ -2871,19 +2872,19 @@ def run_kubectl(
             proposal = decide_write(cmd, earned_rung=rung)
             if proposal.decision == "deny":
                 logger.warning(
-                    f"run_kubectl: autonomous write denied by write gate ({proposal.reason}): {cmd!r}"
+                    f"run_kubectl: autonomous write denied by write gate ({proposal.reason}): {redact_command(cmd)!r}"
                 )
                 return f"[Denied] Autonomous write blocked ({proposal.reason}): `{cmd}`."
             if proposal.decision == "approve" and not always_confirm:
                 logger.info(
-                    f"run_kubectl: autonomous write requires approval ({proposal.reason}): {cmd!r}"
+                    f"run_kubectl: autonomous write requires approval ({proposal.reason}): {redact_command(cmd)!r}"
                 )
                 always_confirm = True
         if hitl_bypass and guard_fp and not always_confirm and not has_dry_run:
             if not _reserve_auto_write(thread_id, settings.AUTO_APPROVE_MAX_WRITES):
                 logger.warning(
                     f"run_kubectl: auto-approve withheld, session {thread_id!r} used its budget of "
-                    f"{settings.AUTO_APPROVE_MAX_WRITES} unattended writes: {cmd!r}"
+                    f"{settings.AUTO_APPROVE_MAX_WRITES} unattended writes: {redact_command(cmd)!r}"
                 )
                 hitl_bypass = False
         # Dry-run a write that would run with nobody approving it: refuse a no-op, explain a rejection.
@@ -2897,7 +2898,7 @@ def run_kubectl(
                 _record_permanent_failure(thread_id, guard_fp, _first_line(preflight_refusal))
                 _note_write(thread_id, args, "refused: a server dry run showed it changes nothing"
                             if preflight_refusal.startswith("[No change]") else "refused: the API server's dry run rejected it")
-                logger.warning(f"run_kubectl: preflight refused an unattended write session={thread_id}: {cmd!r}")
+                logger.warning(f"run_kubectl: preflight refused an unattended write session={thread_id}: {redact_command(cmd)!r}")
                 return _remember(thread_id, call_fp, preflight_refusal) if call_fp else preflight_refusal
         admission = effect_guard.admit(
             cmd, _with_context(args, target_ctx), stdin, config, has_dry_run=has_dry_run,
@@ -2906,19 +2907,19 @@ def run_kubectl(
         if admission.response is not None:
             return admission.response
         if admission.approved:
-            logger.info(f"run_kubectl: single-use approval consumed by the effect guard for {cmd!r}")
+            logger.info(f"run_kubectl: single-use approval consumed by the effect guard for {redact_command(cmd)!r}")
         elif not has_dry_run and (not hitl_bypass or always_confirm):
             hidden = sorted(_destructive_verbs_in(args))
             effective = verb if (verb in DESTRUCTIVE_VERBS or not hidden) else hidden[0]
             risk = "high" if always_confirm else _classify_risk(effective, args)
             if always_confirm and hitl_bypass:
                 logger.warning(
-                    f"run_kubectl: always-confirm override of auto-approve for {cmd!r}"
+                    f"run_kubectl: always-confirm override of auto-approve for {redact_command(cmd)!r}"
                 )
             session_id = (config.get("configurable") or {}).get("thread_id", "-") if config else "-"
             logger.info(
                 f"run_kubectl: hitl_classification verb={verb} risk={risk}",
-                extra={"session_id": session_id, "hitl_verb": verb, "hitl_risk_level": risk, "hitl_cmd": cmd[:200]},
+                extra={"session_id": session_id, "hitl_verb": verb, "hitl_risk_level": risk, "hitl_cmd": redact_command(cmd)[:200]},
             )
             prompt: dict[str, Any] = {
                 "type": "hitl",
@@ -2944,7 +2945,7 @@ def run_kubectl(
             if not approved:
                 return turn_refusal.CANCELLED
         elif not has_dry_run and hitl_bypass:
-            logger.info(f"run_kubectl: HITL bypassed (auto-approve) for: {cmd!r}")
+            logger.info(f"run_kubectl: HITL bypassed (auto-approve) for: {redact_command(cmd)!r}")
 
     # ── 5. Execute ───────────────────────────────────────────────────────────
     # `env` is the one resolved at 4b3: the session identity for a bound session, the server's otherwise.
@@ -2961,7 +2962,7 @@ def run_kubectl(
         if not has_dry_run:
             _capture_rollback_point(verb, args, stdin, config, env, context=target_ctx)
 
-    logger.debug(f"run_kubectl: {cmd}")
+    logger.debug(f"run_kubectl: {redact_command(cmd)}")
 
     timeout = (
         settings.KUBECTL_DESTRUCTIVE_TIMEOUT_SECONDS
@@ -3010,7 +3011,7 @@ def run_kubectl(
     kubectl_printed = bool(stdout)
     logger.debug(
         f"run_kubectl: exit={proc.returncode} stdout_len={len(stdout)} "
-        f"stderr_len={len(stderr)} cmd={cmd}"
+        f"stderr_len={len(stderr)} cmd={redact_command(cmd)}"
     )
 
     # ── 6. Pipe emulation (grep) ─────────────────────────────────────────────
@@ -3047,7 +3048,7 @@ def run_kubectl(
             if pattern_name:
                 logger.info(
                     "kubectl_error_interpreted "
-                    f"pattern={pattern_name} exit_code={proc.returncode} cmd={cmd!r}",
+                    f"pattern={pattern_name} exit_code={proc.returncode} cmd={redact_command(cmd)!r}",
                     extra={"pattern": pattern_name, "exit_code": proc.returncode},
                 )
         output = f"[kubectl exited {proc.returncode}] {detail}"

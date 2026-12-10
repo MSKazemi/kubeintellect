@@ -24,6 +24,7 @@ from app.answer_contract import PREMISE_CLAUSE
 from app.tools.output_policy import POLICY_LINE_RE
 from app.tools.registry import ALL_TOOLS
 from app.utils.logger import get_logger
+from app.utils.redact import excerpt_for_log
 
 logger = get_logger(__name__)
 
@@ -832,9 +833,9 @@ async def coordinator(state: AgentState, config: Optional[RunnableConfig] = None
     last_user_msg = ""
     for m in reversed(state.get("messages", [])):
         if hasattr(m, "type") and m.type == "human":
-            last_user_msg = m.content[:120] if isinstance(m.content, str) else ""
+            last_user_msg = m.content if isinstance(m.content, str) else ""
             break
-    logger.debug(f"coordinator: invoking LLM user={user_id} session={session_id} msg={last_user_msg!r}")
+    logger.debug(f"coordinator: invoking LLM user={user_id} session={session_id} msg={excerpt_for_log(last_user_msg, 120)!r}")
 
     t0 = time.monotonic()
     try:
