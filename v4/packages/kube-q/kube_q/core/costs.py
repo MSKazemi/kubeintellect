@@ -10,6 +10,12 @@ DEFAULT_COST_PER_1K: dict[str, dict[str, float]] = {
     "kubeintellect-v2":  {"prompt": 0.003,   "completion": 0.006},
     "gpt-4o":            {"prompt": 0.005,   "completion": 0.015},
     "gpt-4o-mini":       {"prompt": 0.00015, "completion": 0.0006},
+    # OpenAI's named replacements for retiring models. Standard tier, short context
+    # (<=272K input tokens; long context costs more), read 2026-12-10 from
+    # https://developers.openai.com/api/docs/pricing
+    "gpt-6-luna":        {"prompt": 0.0001,  "completion": 0.0005},
+    "gpt-6.1-terra":     {"prompt": 0.001,   "completion": 0.005},
+    "gpt-6.2-sol":       {"prompt": 0.002,   "completion": 0.01},
     "claude-sonnet-4-6": {"prompt": 0.003,   "completion": 0.015},
     # Alibaba DashScope / Qwen (intl endpoint, USD per 1K tokens)
     "qwen-max":          {"prompt": 0.0016,  "completion": 0.0064},

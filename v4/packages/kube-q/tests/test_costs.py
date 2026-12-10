@@ -5,6 +5,8 @@ Covers: estimate_cost (known model, unknown model, prefix matching, overrides),
         format_tokens, format_cost.
 """
 
+import pytest
+
 from kube_q.costs import (
     DEFAULT_COST_PER_1K,
     estimate_cost,
@@ -175,3 +177,19 @@ def test_format_cost_very_small_value() -> None:
 
 def test_format_cost_starts_with_dollar() -> None:
     assert format_cost(0.05).startswith("$")
+
+
+# ── OpenAI's listed replacements for retiring models ─────────────────────────
+
+@pytest.mark.parametrize(
+    ("model", "usd_per_million_in", "usd_per_million_out"),
+    [
+        ("gpt-6-luna", 0.10, 0.50),
+        ("gpt-6.1-terra", 1.00, 5.00),
+        ("gpt-6.2-sol", 2.00, 10.00),
+    ],
+)
+def test_replacement_models_have_a_cost(model, usd_per_million_in, usd_per_million_out):
+    # 100k tokens each way, under the 272k threshold where OpenAI charges more.
+    cost = estimate_cost(model, 100_000, 100_000)
+    assert cost == pytest.approx((usd_per_million_in + usd_per_million_out) / 10)
