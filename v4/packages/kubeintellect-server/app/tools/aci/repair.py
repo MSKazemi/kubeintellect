@@ -23,6 +23,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.utils.logger import get_logger
+from app.cortex.models import reply_text
 
 logger = get_logger(__name__)
 
@@ -69,7 +70,7 @@ async def propose_fix(
             SystemMessage(content=_REPAIR_SYSTEM),
             HumanMessage(content=f"MANIFEST:\n{manifest}\n\nVIOLATION:\n{violation}"),
         ])
-        fixed = _strip_fences(reply.content if isinstance(reply.content, str) else "")
+        fixed = _strip_fences(reply_text(reply))
         # Guard: never return empty or something that lost the manifest's kind.
         if not fixed:
             return RepairProposal(manifest, False, "the model returned an empty response")

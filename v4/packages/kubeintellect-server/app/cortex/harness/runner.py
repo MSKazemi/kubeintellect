@@ -35,6 +35,7 @@ from app.cortex.harness.subagent import (
 )
 from app.tools.aci import ACI_READ_VERBS
 from app.utils.logger import get_logger
+from app.cortex.models import reply_text
 
 if TYPE_CHECKING:  # CortexState lives in graph.py; import only for typing (avoids a cycle).
     from app.cortex.graph import CortexState
@@ -126,7 +127,7 @@ async def run_subagent(
             messages.append(reply)
             tool_calls = getattr(reply, "tool_calls", None) or []
             if not tool_calls:
-                summary = reply.content if isinstance(reply.content, str) else str(reply.content)
+                summary = reply_text(reply)
                 break
             for tc in tool_calls:
                 name = tc.get("name", "")
@@ -141,7 +142,7 @@ async def run_subagent(
         else:
             # Rounds exhausted while still calling tools — summarize from the last reply.
             last = messages[-1]
-            summary = last.content if isinstance(getattr(last, "content", ""), str) else ""
+            summary = reply_text(last) if last else ""
 
         return finalize_result(contract, summary, verbs_used)
     except Exception as exc:  # never let one investigator break the turn.

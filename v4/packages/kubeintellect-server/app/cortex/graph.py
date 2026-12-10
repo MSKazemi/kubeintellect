@@ -55,6 +55,7 @@ from app.tools.output_policy import (
 )
 from app.tools.registry import ALL_TOOLS
 from app.utils.logger import get_logger
+from app.cortex.models import reply_text
 
 logger = get_logger(__name__)
 
@@ -224,7 +225,7 @@ async def _triage_with_repair(
                 f"cortex.triage attempt {attempt} failed ({exc}) — defaulting to investigate"
             )
             return {"mode": "investigate", "plan": []}
-        parsed = _parse_triage_json_strict(str(reply.content))
+        parsed = _parse_triage_json_strict(reply_text(reply))
         if parsed is not None:
             return parsed
         if attempt == _TRIAGE_MAX_PARSE_ATTEMPTS:
@@ -237,7 +238,7 @@ async def _triage_with_repair(
             # Echo back only enough of the bad reply to make the correction
             # concrete. Unbounded, a pathological reply would be re-sent on
             # every remaining attempt and could exhaust the context window.
-            AIMessage(content=str(reply.content)[:_TRIAGE_REPAIR_ECHO_MAX_CHARS]),
+            AIMessage(content=reply_text(reply)[:_TRIAGE_REPAIR_ECHO_MAX_CHARS]),
             HumanMessage(content=_TRIAGE_REPAIR_HINT),
         ]
     logger.warning(
@@ -474,7 +475,7 @@ async def synthesize(state: CortexState, config: RunnableConfig) -> dict:
     llm = get_synthesis_llm()
     chunks: list[str] = []
     async for chunk in llm.astream(messages, config):
-        text = chunk.content if isinstance(chunk.content, str) else ""
+        text = reply_text(chunk)
         if text:
             chunks.append(text)
             await emit(session_id, TokenEvent(content=text, session_id=session_id))
@@ -548,8 +549,8 @@ def _gathered_evidence(state: CortexState) -> str:
     start = state.get("turn_start_index", 0)
     parts = []
     for msg in (state.get("messages") or [])[start:]:
-        content = getattr(msg, "content", "")
-        if isinstance(content, str) and content.strip():
+        content = reply_text(msg)
+        if content.strip():
             parts.append(content)
     joined = "\n\n".join(parts)
     if len(joined) <= _EVIDENCE_BUDGET:
@@ -635,7 +636,7 @@ async def ground_check(state: CortexState, config: RunnableConfig) -> dict:
     session_id = state["session_id"]
     messages = list(state.get("messages") or [])
     last = messages[-1] if messages else None
-    draft = last.content if isinstance(last, AIMessage) and isinstance(last.content, str) else ""
+    draft = reply_text(last) if isinstance(last, AIMessage) else ""
 
     if not has_actionable_claim(draft):
         verdict = GroundingVerdict(status="skipped")
@@ -701,8 +702,8 @@ async def remember(state: CortexState, config: RunnableConfig) -> dict:
 
             answer = ""
             last = turn_messages[-1] if turn_messages else None
-            if last is not None and isinstance(last.content, str):
-                answer = last.content
+            if last is not None:
+                answer = reply_text(last)
             cluster_id = state.get("cluster_id") or get_cluster_id()
             _asyncio.create_task(write_episode(
                 cluster_id=cluster_id,
