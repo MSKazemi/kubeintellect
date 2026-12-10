@@ -135,6 +135,7 @@ def _files_this_tree_ships(rootdir: Path, subdir: str, pattern: str) -> set[Path
             capture_output=True,
             text=True, encoding="utf-8",
             timeout=60,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -215,6 +216,7 @@ def _collect_count(rootdir: Path) -> int | None:
             capture_output=True,
             text=True, encoding="utf-8",
             timeout=300,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -247,6 +249,7 @@ def _format_drift_count() -> int | None:
             capture_output=True,
             text=True, encoding="utf-8",
             timeout=300,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None

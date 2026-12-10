@@ -64,6 +64,7 @@ def list_namespaces() -> NamespacesResponse:
             timeout=10,
             env=env,
             shell=False,
+            check=False,
         )
     except FileNotFoundError as exc:  # kubectl not on PATH in this image
         raise HTTPException(

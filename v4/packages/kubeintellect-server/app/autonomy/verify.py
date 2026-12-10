@@ -63,6 +63,7 @@ def _kubectl_json(args: list[str]) -> dict | None:
                 **os.environ,
                 "KUBECONFIG": os.path.expanduser(settings.KUBECONFIG_PATH),
             },
+            check=False,
         )
         if proc.returncode != 0:
             err = proc.stderr or ""

@@ -47,6 +47,7 @@ def kc(
         encoding="utf-8",
         timeout=60,
         env={**os.environ, "KUBECONFIG": kubeconfig},
+        check=False,
     )
 
 
@@ -89,6 +90,7 @@ def world(tmp_path_factory):
         text=True,
         encoding="utf-8",
         timeout=120,
+        check=False,
     )
     assert rendered.returncode == 0, rendered.stderr
     for ns in (home, a, b):

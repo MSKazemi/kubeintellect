@@ -45,7 +45,7 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 def _kubectl(cmd: str) -> str:
     env = {**os.environ, "KUBECONFIG": os.path.expanduser(os.environ["KUBECONFIG_PATH"])}
-    p = subprocess.run(shlex.split(cmd), capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=30)
+    p = subprocess.run(shlex.split(cmd), capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=30, check=False)
     if p.returncode != 0:
         # An unreachable cluster must not be hashed as an empty snapshot.
         raise SystemExit(f"no snapshot: `{cmd}` failed (exit {p.returncode}): {p.stderr.strip()}")

@@ -32,7 +32,7 @@ def toks(s: str) -> int:
 def _raw(cmd: str) -> str:
     """TRUE unbounded kubectl output — what a naive 'dump stdout' tool costs."""
     env = {**os.environ, "KUBECONFIG": os.path.expanduser(os.environ["KUBECONFIG_PATH"])}
-    p = subprocess.run(shlex.split(cmd), capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=30)
+    p = subprocess.run(shlex.split(cmd), capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=30, check=False)
     if p.returncode != 0:
         # An error message has a token count too; measuring it would print a plausible result.
         raise SystemExit(f"no measurement: `{cmd}` failed (exit {p.returncode}): {p.stderr.strip()}")

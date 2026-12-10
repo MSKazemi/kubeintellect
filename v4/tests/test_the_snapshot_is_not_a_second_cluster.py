@@ -362,6 +362,7 @@ class TestTheCaseListDoesNotDependOnTheEnvironment:
                 text=True, encoding="utf-8",
                 timeout=300,
                 env={**os.environ, "KUBECTL_BLOCKED_NAMESPACES": blocklist},
+                check=False,
             )
             return sorted(ln for ln in proc.stdout.splitlines() if "::" in ln)
 

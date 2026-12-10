@@ -154,6 +154,7 @@ def _run(
         timeout=settings.KUBECTL_TIMEOUT_SECONDS,
         env=env,
         shell=False,
+        check=False,
     )
 
 

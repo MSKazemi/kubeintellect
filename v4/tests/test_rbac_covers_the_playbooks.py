@@ -106,6 +106,7 @@ def _granted_for_read() -> set[tuple[str, str]]:
     proc = subprocess.run(
         ["helm", "template", "rbac-test", str(_CHART)],
         capture_output=True, text=True, encoding="utf-8", timeout=120,
+        check=False,
     )
     assert proc.returncode == 0, proc.stderr
     granted: set[tuple[str, str]] = set()

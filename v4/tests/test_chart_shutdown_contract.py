@@ -138,6 +138,7 @@ class TestTheChartRefusesTheBrokenArithmetic:
         return subprocess.run(
             ["helm", "template", "contract-test", str(_CHART), *overrides],
             capture_output=True, text=True, encoding="utf-8", timeout=120,
+            check=False,
         )
 
     def test_a_drain_longer_than_the_grace_period_is_refused(self):

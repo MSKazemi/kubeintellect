@@ -89,6 +89,7 @@ def export_dir():
             cwd=_REPO_ROOT,
             capture_output=True,
             text=True, encoding="utf-8",
+            check=False,
         )
         assert proc.returncode == 0, (
             f"--export-only failed ({proc.returncode})\n"
@@ -107,7 +108,7 @@ class TestTheScriptIsRunnableAtAll:
         assert _SCRIPT.stat().st_mode & 0o111, f"{_SCRIPT.name} is not executable"
 
     def test_it_parses(self):
-        proc = subprocess.run(["bash", "-n", str(_SCRIPT)], capture_output=True, text=True, encoding="utf-8",)
+        proc = subprocess.run(["bash", "-n", str(_SCRIPT)], capture_output=True, text=True, encoding="utf-8", check=False,)
         assert proc.returncode == 0, proc.stderr
 
 
@@ -148,6 +149,7 @@ class TestItRunsWhereGitHasNoConfiguredIdentity:
             capture_output=True,
             text=True, encoding="utf-8",
             env=env,
+            check=False,
         )
         assert proc.returncode == 0, (
             f"the export needs a configured git identity, which CI does not have "
@@ -159,6 +161,7 @@ class TestItRunsWhereGitHasNoConfiguredIdentity:
             capture_output=True,
             text=True, encoding="utf-8",
             env=env,
+            check=False,
         )
         assert head.returncode == 0, head.stderr
 
@@ -177,6 +180,7 @@ class TestTheExportIsAFaithfulCheckout:
             cwd=export_dir,
             capture_output=True,
             text=True, encoding="utf-8",
+            check=False,
         )
         assert proc.returncode == 0, proc.stderr
         assert proc.stdout.strip() == "true"
@@ -190,6 +194,7 @@ class TestTheExportIsAFaithfulCheckout:
             cwd=export_dir,
             capture_output=True,
             text=True, encoding="utf-8",
+            check=False,
         )
         assert proc.returncode == 0, f"the export has no HEAD:\n{proc.stderr}"
         assert len(proc.stdout.strip()) == 40

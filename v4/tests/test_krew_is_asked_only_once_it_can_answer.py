@@ -89,6 +89,7 @@ class TestNothingIsSubmittedBeforeTheFirstListing:
                 ["bash", "-eo", "pipefail", "-c", step["run"]],
                 env={"PATH": f"{tmp_path}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(output)},
                 capture_output=True, text=True, encoding="utf-8", cwd=ROOT,
+                check=False,
             )
             args = (tmp_path / "args").read_text(encoding="utf-8")
             return result, output.read_text(encoding="utf-8"), args

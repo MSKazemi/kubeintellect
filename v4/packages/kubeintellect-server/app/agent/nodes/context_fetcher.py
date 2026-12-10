@@ -246,6 +246,7 @@ def _kubectl_snapshot(args: list[str], config: RunnableConfig | None = None) -> 
             timeout=settings.KUBECTL_TIMEOUT_SECONDS,
             env=env,
             shell=False,
+            check=False,
         )
         out = proc.stdout or proc.stderr or ""
         if proc.returncode != 0:

@@ -57,6 +57,7 @@ def _kubectl(args: list[str], timeout: int = 5) -> str:
             timeout=timeout,
             env=env,
             shell=False,
+            check=False,
         )
         return (proc.stdout or "").strip()
     except Exception as exc:

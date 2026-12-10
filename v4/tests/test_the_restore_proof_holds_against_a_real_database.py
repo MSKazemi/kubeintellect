@@ -43,7 +43,7 @@ _ANCHOR_DDL = (
 
 
 def _docker_ok() -> bool:
-    return subprocess.run(["docker", "info"], capture_output=True).returncode == 0
+    return subprocess.run(["docker", "info"], capture_output=True, check=False).returncode == 0
 
 
 @pytest.fixture(scope="module")
@@ -98,7 +98,7 @@ def dsn():
         asyncio.get_event_loop_policy().new_event_loop().run_until_complete(_setup())
         yield url
     finally:
-        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)
 
 
 @pytest.fixture

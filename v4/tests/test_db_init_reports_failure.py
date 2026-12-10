@@ -60,6 +60,7 @@ def _shipped_docs() -> list[Path]:
             capture_output=True,
             text=True, encoding="utf-8",
             timeout=60,
+            check=False,
         )
         tracked = sorted(_ROOT / name for name in proc.stdout.split("\0") if name.endswith(".md"))
     except (OSError, subprocess.TimeoutExpired):

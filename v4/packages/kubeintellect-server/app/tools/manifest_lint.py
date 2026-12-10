@@ -66,6 +66,7 @@ def _fetch_openapi(gv_path: str, kubeconfig: str) -> dict | None:
             timeout=15,
             shell=False,
             env={**os.environ, "KUBECONFIG": kubeconfig},
+            check=False,
         )
         if proc.returncode != 0:
             return None

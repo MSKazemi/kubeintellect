@@ -344,6 +344,7 @@ def test_on_a_real_cluster_a_listed_context_runs_with_that_contexts_credentials(
             text=True,
             encoding="utf-8",
             timeout=60,
+            check=False,
         )
         assert p.returncode == 0, p.stderr
         return p.stdout
@@ -409,4 +410,5 @@ def test_on_a_real_cluster_a_listed_context_runs_with_that_contexts_credentials(
                 "--wait=false",
             ],
             capture_output=True,
+            check=False,
         )

@@ -48,7 +48,8 @@ def _render(*sets: str) -> list[dict]:
     for s in sets:
         args += ["--set", s]
     proc = subprocess.run(
-        args, capture_output=True, text=True, encoding="utf-8", timeout=120
+        args, capture_output=True, text=True, encoding="utf-8", timeout=120,
+        check=False,
     )
     assert proc.returncode == 0, proc.stderr
     return [d for d in yaml.safe_load_all(proc.stdout) if d]
@@ -339,6 +340,7 @@ def test_a_cluster_admin_install_still_gets_a_read_only_readonly_identity(values
         text=True,
         encoding="utf-8",
         timeout=120,
+        check=False,
     )
     assert proc.returncode == 0, proc.stderr
     docs = [d for d in yaml.safe_load_all(proc.stdout) if d]
