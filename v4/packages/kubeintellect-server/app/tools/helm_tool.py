@@ -55,6 +55,7 @@ from app.tools.kubectl_tool import (
 )
 from app.tools.namespace_guard import withheld_note
 from app.utils.logger import get_logger
+from app.utils.redact import redact_secrets
 
 logger = get_logger(__name__)
 
@@ -303,8 +304,62 @@ def _blocked_namespace(tokens: list[str]) -> str | None:
 _KIND_RE = re.compile(r"""(?mi)^kind:\s*(?:"|')?([A-Za-z0-9.-]+)(?:"|')?\s*(?:\#.*)?$""")
 
 
+# The same line at any depth, as a mapping key or the first key of a list item.
+_ANY_KIND_RE = re.compile(
+    r"""(?mi)^[ \t]*(?:-[ \t]+)*["']?kind["']?:[ \t]*["']?([A-Za-z0-9.-]+)["']?[ \t]*(?:\#.*)?$"""
+)
+# `helm get all` writes these headings between YAML documents. Split on them too, or the heading
+# of the next section makes the document before it unparseable.
+_SECTION_RE = re.compile(
+    r"(?m)^(---|(?:HOOKS|MANIFEST|NOTES|USER-SUPPLIED VALUES|COMPUTED VALUES):)[ \t]*$"
+)
+_MAX_LIST_DEPTH = 8
+
+
+def _is_blocked_kind(kind: str, blocked: frozenset[str]) -> bool:
+    # `SecretList` holds Secrets, and its items need not repeat their kind.
+    names = {kind, kind.removesuffix("List")}
+    return any(_resource_spellings(name) & blocked for name in names)
+
+
+def _holds_blocked_kind(node: object, blocked: frozenset[str], depth: int = 0) -> bool:
+    """Whether a parsed object is a protected one, or a List that wraps one.
+
+    Only `*List` objects are descended into: a RoleBinding's `subjects` name a ServiceAccount
+    without containing one.
+    """
+    if not isinstance(node, dict):
+        return False
+    kind = node.get("kind")
+    if not isinstance(kind, str):
+        return False
+    if _is_blocked_kind(kind, blocked):
+        return True
+    items = node.get("items")
+    if not kind.endswith("List") or not isinstance(items, list):
+        return False
+    if depth >= _MAX_LIST_DEPTH:
+        return True
+    return any(_holds_blocked_kind(item, blocked, depth + 1) for item in items)
+
+
+def _is_blocked_document(doc: str, blocked: frozenset[str]) -> bool:
+    match = _KIND_RE.search(doc)
+    if match and _is_blocked_kind(match.group(1), blocked):
+        return True
+    try:
+        # Reads what the line match cannot: List items, JSON, flow style, an indented root.
+        return any(_holds_blocked_kind(node, blocked) for node in yaml.safe_load_all(doc))
+    except Exception:
+        # Not YAML (release headers, notes). For a List that cannot be read, any protected
+        # kind at any depth is enough to withhold it.
+        if not (match and match.group(1).endswith("List")):
+            return False
+        return any(_is_blocked_kind(kind, blocked) for kind in _ANY_KIND_RE.findall(doc))
+
+
 def _strip_blocked_kinds(output: str) -> str:
-    """Remove YAML documents whose `kind` is a protected resource.
+    """Remove YAML documents whose `kind` is a protected resource, or a List holding one.
 
     `helm get manifest` and `helm get all` render every object in the release, Secrets included
     and with their base64 `data:` intact. `run_kubectl` blocks Secrets and ServiceAccounts for
@@ -315,15 +370,17 @@ def _strip_blocked_kinds(output: str) -> str:
     # Expanded on both sides — the rendered manifest's `kind:` is folded by
     # `_resource_spellings`, and so is what the operator configured.
     blocked = _blocked_resources()
-    docs = re.split(r"(?m)^---\s*$", output)
+    parts = _SECTION_RE.split(output)  # [document, separator, document, ...]
     kept, dropped = [], 0
-    for doc in docs:
-        match = _KIND_RE.search(doc)
-        if match and (_resource_spellings(match.group(1)) & blocked):
+    for index in range(0, len(parts), 2):
+        separator = parts[index - 1] if index else ""
+        if _is_blocked_document(parts[index], blocked):
             dropped += 1
+            if separator != "---":
+                kept.append(separator + "\n")
             continue
-        kept.append(doc)
-    result = "---".join(kept)
+        kept.append(separator + parts[index])
+    result = "".join(kept)
     if dropped:
         result += (
             f"\n[{dropped} object(s) of a protected kind were removed from this manifest. "
@@ -599,7 +656,10 @@ def run_helm(
         stdout = _strip_blocked_kinds(stdout)
     if verb == "list":
         stdout = _filter_release_namespaces(stdout)
-    stdout, detail = stdout.strip(), stderr.strip()
+    # helm quotes URLs, and sometimes values, in its errors. Classification below reads the
+    # raw text; only the redacted copy is returned.
+    raw_detail = stderr.strip()
+    stdout, detail = stdout.strip(), redact_secrets(raw_detail, max_chars=None)
 
     # ── 4c. Compose the answer ────────────────────────────────────────────────
     # `run_kubectl` says `[kubectl exited N]`; the exit code reached this answer only when helm
@@ -610,9 +670,9 @@ def run_helm(
         )
         # helm talks to the same apiserver kubectl does, so it fails the same way and is
         # classified by the same patterns rather than a second copy of them.
-        if kubectl_errors.interpret(detail)[0] in kubectl_errors.TERMINAL_PATTERNS:
+        if kubectl_errors.interpret(raw_detail)[0] in kubectl_errors.TERMINAL_PATTERNS:
             output += "\n" + unavailable_notice("The cluster is not reachable from here.")
-        if restricted and "forbidden" in detail.lower():
+        if restricted and "forbidden" in raw_detail.lower():
             output += (
                 "\n[This session reads Helm as its own restricted Kubernetes identity. Helm keeps "
                 "releases in Secrets, which that identity may not be allowed to read. This says "

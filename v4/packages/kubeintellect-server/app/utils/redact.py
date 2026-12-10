@@ -82,7 +82,11 @@ _SECRET_KEY_NAMES = frozenset({
 
 # Internal hostnames in URLs are replaced with a sentinel. Keeps the
 # protocol+path so the structural shape is preserved for diffing.
-_URL_RE = re.compile(r"\b(https?)://[a-zA-Z0-9.\-_]+(?::\d+)?", re.IGNORECASE)
+_URL_RE = re.compile(r"\b(https?)://(?:<redacted>@)?[a-zA-Z0-9.\-_]+(?::\d+)?", re.IGNORECASE)
+
+# `user:password@` in a URL of any scheme. Runs before `_URL_RE`, which would otherwise
+# take the user name for the host and leave the password behind.
+_USERINFO_RE = re.compile(r"(?<=://)[^/\s'\"@:]*:[^/\s'\"]*@")
 
 # Common bearer/JWT/long-base64 token shapes -- replaced inline.
 _TOKEN_RE = re.compile(
@@ -180,6 +184,7 @@ def _is_secret_name(token: str) -> bool:
 
 
 def _scrub_inline(line: str) -> str:
+    line = _USERINFO_RE.sub("<redacted>@", line)
     line = _URL_RE.sub(lambda m: f"{m.group(1)}://<redacted-host>", line)
     return _TOKEN_RE.sub("<redacted-token>", line)
 
