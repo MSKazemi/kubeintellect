@@ -118,3 +118,14 @@ def test_a_report_whose_episode_text_was_redacted_is_not_read(dsn, monkeypatch):
     assert recalled == []
     assert "payments-gateway" not in block
     assert "an operator's own report" in block
+
+
+def test_a_read_only_row_does_not_make_a_new_write_look_redundant(dsn, monkeypatch):  # noqa: F811
+    async def work(pool):
+        await pool.execute(
+            "INSERT INTO episodes (cluster_id, summary, trigger_kind, created_by_role) "
+            "VALUES ('novelty', 'the image tag is wrong', 'user_query', 'readonly')")
+        monkeypatch.setattr(episodes, "_pool", pool)
+        return await episodes._surprise_novelty("novelty", "the image tag is wrong")
+
+    assert _with_pool(dsn, monkeypatch, work) == 1.0

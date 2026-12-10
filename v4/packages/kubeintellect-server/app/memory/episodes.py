@@ -275,10 +275,12 @@ async def write_episode(
 # True per-entity KG novelty needs structured extraction (not yet wired — deferred, as in
 # P4); until then the episode-level trgm distance to existing memory is a faithful,
 # dependency-free stand-in. 1.0 = nothing similar seen (fully novel), 0.0 = a duplicate.
-_SQL_SURPRISE = """
+# A row that is never read back must not make a new write look redundant either.
+_SQL_SURPRISE = f"""
     SELECT max(similarity(summary || ' ' || COALESCE(root_cause, ''), $1)) AS top
     FROM episodes
     WHERE cluster_id = $2 AND summary <> ''
+      AND {NOT_FROM_READONLY}
 """
 
 
