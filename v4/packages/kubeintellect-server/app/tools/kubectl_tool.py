@@ -1598,6 +1598,9 @@ def _blocked_resource_hit(verb: str, args: list[str], stdin: str | None = None) 
     resource = _extract_resource_type(verb, args)
     if _resource_spellings(resource) & blocked:
         return resource
+    # `create token <name>` prints a new bearer token for a ServiceAccount, and never says "serviceaccount".
+    if verb == "create" and "token" in _resource_types_named(verb, args):
+        return "serviceaccounts/token"
     for named in _resource_types_named(verb, args):
         if _resource_spellings(named) & blocked:
             return named
