@@ -469,8 +469,12 @@ def _requires_always_confirm(verb: str, args: list[str], stdin: str | None = Non
     operand = _operand_after_verb(args)
     if verb == "set" and operand in _ALWAYS_CONFIRM_SET_SUBCOMMANDS:
         return True
-    if verb == "delete" and operand.split("/")[0] in _ALWAYS_CONFIRM_DELETE_TARGETS:
-        return True
+    if verb == "delete":
+        # The type word can be a list (`ns,pods`), fully qualified (`namespaces.v1.`), plural of a short name
+        # (`crds`), or carried by a later `TYPE/NAME` operand.
+        named = operand.split(",") + [a for a in args[1:] if "/" in a and not a.startswith("-")]
+        if any(_is_cascading_type(word) for word in named):
+            return True
     # A delete that names no object but a whole class of them (`--all`, `-A`) has a blast radius the
     # namespace-level rules above only cover when the TARGET is a namespace. Measured 2026-11-12 on a real
     # cluster through this tool: `kubectl delete pods --all -n ns` ran under auto-approve with no prompt and
@@ -479,6 +483,11 @@ def _requires_always_confirm(verb: str, args: list[str], stdin: str | None = Non
     if verb == "delete" and _is_unscoped_delete(args):
         return True
     return False
+
+
+def _is_cascading_type(word: str) -> bool:
+    """True when a type word (or `TYPE/NAME`, or a manifest `kind`) is one whose deletion cascades."""
+    return bool(_resource_spellings(word.split("/")[0]) & _ALWAYS_CONFIRM_DELETE_TARGETS)
 
 
 def _is_unscoped_delete(args: list[str]) -> bool:
@@ -1088,6 +1097,13 @@ def _extract_namespace(args: list[str], verb: str | None = None) -> str | None:
     return _flag_value(args, "-n", "--namespace", verb)
 
 
+def _names_namespaces(resource: str | None) -> bool:
+    """True when a resource-type word means Namespace: `ns`, `namespaces.v1.`, or one of a `ns,pods` list."""
+    return any(
+        part.split(".")[0] in ("namespace", "namespaces", "ns") for part in (resource or "").lower().split(",")
+    )
+
+
 def _targeted_namespaces(verb: str, args: list[str]) -> list[str]:
     """Every namespace named as the command's *target*, e.g. `kubectl delete ns kube-system`.
 
@@ -1110,11 +1126,22 @@ def _targeted_namespaces(verb: str, args: list[str]) -> list[str]:
     the second. Empty for a bare `kubectl get namespaces` — listing them is allowed, and the
     output is filtered by `_filter_namespace_output`.
     """
-    if _extract_resource_type(verb, args) not in ("namespace", "namespaces", "ns"):
+    resource = _extract_resource_type(verb, args)
+    if resource is None:
         return []
     resource_at = _operand_index(args)
     if resource_at >= len(args):
         return []
+    if not _names_namespaces(resource):
+        # `delete pod/a ns/kube-system`: a later `TYPE/NAME` operand can name a namespace too.
+        named: list[str] = []
+        i = resource_at
+        while i < len(args):
+            kind, _, name = args[i].partition("/")
+            if name and _names_namespaces(kind):
+                named.append(name.lower())
+            i = _skip_flags(args, i + 1)
+        return named
     out: list[str] = []
     # `ns/kube-system` carries the name inside the operand token itself.
     inline = args[resource_at].split("/", 1)
@@ -1350,7 +1377,7 @@ def _filter_namespace_output(verb: str, args: list[str], output: str) -> str:
     shape of the cluster — and the blocked ones are removed from the answer instead. That promise
     only held for three of the six formats until 2026-08-20.
     """
-    if _extract_resource_type(verb, args) not in ("namespaces", "namespace", "ns"):
+    if not _names_namespaces(_extract_resource_type(verb, args)):
         return output
 
     blocked = settings.kubectl_blocked_namespaces
