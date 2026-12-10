@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 
 from app.detectors.engine import DetectorEngine, load_db_detectors, load_detectors
+from app.sensorium.observations import WATCH_GAP
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -149,7 +150,8 @@ async def start_sensorium() -> None:
 
     def _sink(obs):
         _engine.process(obs)
-        enqueue_observation(obs)
+        if obs.kind != WATCH_GAP:   # about the stream, not about anything in the cluster
+            enqueue_observation(obs)
 
     _tasks.extend(await start_watchers(cluster_id, _sink))
     _absence, _absence_detail = RUNNING, ""

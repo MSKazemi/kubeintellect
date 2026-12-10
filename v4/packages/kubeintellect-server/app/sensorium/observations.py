@@ -8,6 +8,11 @@ from dataclasses import dataclass, field
 #: parentheses are load-bearing: no real namespace can be spelled this way.
 CLUSTER_SCOPE = "(cluster)"
 
+#: The `kind` of the marker a watch stream sends when it drops: from here on, the statuses it
+#: delivered are old news. `namespace` is the stream's scope ("" = every namespace) and
+#: `fields["resource_kind"]` the observation kind it carried.
+WATCH_GAP = "watch_gap"
+
 
 @dataclass(frozen=True)
 class Observation:
@@ -19,6 +24,7 @@ class Observation:
       node_status — fields: {"status": "Ready" | "NotReady" | "Unknown"[,SchedulingDisabled],
                              "healthy": bool, "watch_type": ...}
       metric      — fields: {"promql": "<expr>", "labels": {...}, "value": float}
+      watch_gap   — fields: {"resource_kind": "pod_status" | "node_status"}; no object
     """
     kind: str
     cluster_id: str

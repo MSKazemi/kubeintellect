@@ -2,7 +2,9 @@
 
 All conditions of one composite describe ONE object, over the watch stream only:
 
-- a **Pod / Node status** condition is a level: it holds while the latest status matches;
+- a **Pod / Node status** condition is a level: it holds while the latest status matches, and
+  while the stream that delivered it is up — after a drop the status is unknown until it is
+  delivered again;
 - an **Event** condition is an edge: it holds for `window_seconds` after the last match,
   counted from when the event happened (from receipt if it does not say);
 - `none_of` takes status conditions only. It holds when a status is KNOWN and does not
@@ -128,6 +130,8 @@ class _ObjectState:
     armed_at: float | None = None
     fired: bool = False
     last_true: float = 0.0
+    status_kind: str = ""                 # the observation kind `status` came from
+    unconfirmed: tuple[str, str] | None = None   # the dropped watch not yet seen again
 
 
 @dataclass
@@ -152,6 +156,8 @@ class CompositeTracker:
             if not any(c.kind != "Event" for c in (*composite.all_of, *composite.none_of)):
                 return None
             state = self._states.setdefault(key, _ObjectState())
+            state.unconfirmed = None
+            state.status_kind = obs.kind
             state.status = obs.fields.get("status", "")
             state.status_evidence = summarise(obs)
         elif obs.kind == "event" and obs.fields.get("involved_kind") == composite.object_kind:
@@ -168,6 +174,14 @@ class CompositeTracker:
         else:
             return None
         return self._evaluate(det, key, state, obs.ts)
+
+    def forget_status(self, scope: tuple[str, str]) -> None:
+        """The watch for `(observation kind, namespace or "")` dropped: those statuses are old."""
+        kind, namespace = scope
+        for key, state in self._states.items():
+            if state.status_kind == kind and namespace in ("", key[1]):
+                state.status = state.status_evidence = ""
+                state.unconfirmed = scope
 
     def tick(self, detectors: tuple[DetectBlock, ...], now: float) -> list[tuple[DetectBlock, Due]]:
         """Fire what has outlasted its debounce; let windows lapse; drop empty state."""

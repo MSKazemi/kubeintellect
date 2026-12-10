@@ -18,6 +18,7 @@ from collections.abc import Callable
 
 from app.sensorium.observations import (
     CLUSTER_SCOPE,
+    WATCH_GAP,
     Observation,
     node_display_status,
     node_is_healthy,
@@ -297,6 +298,20 @@ def _watch_specs() -> list[tuple[str, list[str], Callable[[dict, str], Observati
     return specs
 
 
+def _gap_marker(args: list[str], cluster_id: str) -> Observation | None:
+    """What to tell the sink when this stream drops. None for a stream that carries no status."""
+    resource_kind = {"pods": "pod_status", "nodes": "node_status"}.get(args[1])
+    if resource_kind is None:
+        return None
+    return Observation(
+        kind=WATCH_GAP,
+        cluster_id=cluster_id,
+        namespace=args[args.index("-n") + 1] if "-n" in args else "",
+        name="",
+        fields={"resource_kind": resource_kind},
+    )
+
+
 async def _watch_loop(
     args: list[str],
     normalise: Callable[[dict, str], Observation | None],
@@ -314,6 +329,7 @@ async def _watch_loop(
     if needs_data:
         health.last_error = "no Node received yet"
     while True:
+        delivered = False      # did THIS connection report anything that can now go stale?
         try:
             proc = await asyncio.create_subprocess_exec(
                 "kubectl",
@@ -347,8 +363,11 @@ async def _watch_loop(
                             health.connected_at = time.time()
                             health.last_error = None
                         sink(obs)
+                        delivered = True
                 backoff = _BACKOFF_INITIAL  # data flowing — reset backoff
                 health.consecutive_failures = 0
+            if delivered and (gap := _gap_marker(args, cluster_id)) is not None:
+                sink(gap)
             await proc.wait()
             # The reason may still be in the pipe: read it to the end before deciding what
             # happened. Bounded, because a child of kubectl can hold the pipe open.
@@ -390,6 +409,8 @@ async def _watch_loop(
             health.consecutive_failures += 1
             health.last_error = f"{type(exc).__name__}: {exc}"[:300]
             logger.warning(f"sensorium_watch_error: {exc}")
+            if delivered and (gap := _gap_marker(args, cluster_id)) is not None:
+                sink(gap)
         await asyncio.sleep(backoff)
         backoff = min(backoff * 2, _BACKOFF_MAX)
 

@@ -16,6 +16,8 @@ Semantics (per design/v4/detector-predicates.md):
 - **Composite blocks** (#21, `composite.py`): `all_of` / `none_of` / `window_seconds` over
   one object's watch observations. A status nobody has observed satisfies nothing, under
   AND or NOT.
+- **Watch gaps**: when a Pod or Node watch drops, what it said is old. Composite statuses become
+  unknown, and a key a status armed does not fire on the clock until that object is seen again.
 - **Zero tokens**: nothing in this module calls an LLM. Firings become
   Findings: an in-memory ring (served by /v1/findings) plus a flight-recorder
   entry under episode "findings:<cluster_id>".
@@ -41,7 +43,7 @@ from app.core.config import settings
 from app.db import flight_recorder
 from app.detectors.composite import CompositeTracker, Due
 from app.detectors.models import EVALUATED_PREDICATE_KEYS, DetectBlock, Finding, TrendPredicate
-from app.sensorium.observations import CLUSTER_SCOPE, Observation
+from app.sensorium.observations import CLUSTER_SCOPE, WATCH_GAP, Observation
 from app.tools.prometheus_tool import query_prometheus_series, query_prometheus_vector
 from app.utils.logger import get_logger
 from app.utils.redact import redact_secrets
@@ -78,6 +80,8 @@ class _KeyState:
     evidence: str = ""
     source: str = "watch"
     held: bool = False        # a node status matches right now: the level does not expire
+    level: str = ""           # the status observation kind that matched; "" = only Events did
+    unconfirmed: tuple[str, str] | None = None   # the dropped watch not yet seen again
 
 
 @dataclass
@@ -118,6 +122,9 @@ class DetectorEngine:
 
     def process(self, obs: Observation) -> list[Finding]:
         """Feed one observation; returns any findings fired synchronously."""
+        if obs.kind == WATCH_GAP:
+            self._watch_lost(obs)
+            return []
         now = obs.ts
         fired: list[Finding] = []
         deleted = _is_deletion(obs)
@@ -130,6 +137,8 @@ class DetectorEngine:
             key = (det.playbook, obs.namespace, obs.name)
             matched = any(p.matches(obs) for p in det.watch_predicates)
             state = self._states.get(key)
+            if state is not None and obs.kind == state.level:
+                state.unconfirmed = None
 
             if deleted:
                 # A DELETED watch event proves the object is gone — its
@@ -151,6 +160,8 @@ class DetectorEngine:
                 else:
                     state.last_match = now
                 state.held = state.held or obs.kind == "node_status"
+                if obs.kind in ("pod_status", "node_status"):
+                    state.level = obs.kind
                 if not state.fired and now - state.armed_at >= det.debounce_seconds:
                     fired.append(self._fire(det, obs.namespace, obs.name, state))
             elif state is not None and _clears(state, obs):
@@ -180,6 +191,8 @@ class DetectorEngine:
             key = (det.playbook, obs.namespace, obs.name)
             matched = any(p.matches(obs) for p in det.watch_predicates)
             state = self._shadow_states.get(key)
+            if state is not None and obs.kind == state.level:
+                state.unconfirmed = None
             if deleted:
                 if state is not None and any(
                     p.kind in ("Pod", "Node") for p in det.watch_predicates
@@ -193,11 +206,24 @@ class DetectorEngine:
                 else:
                     state.last_match = now
                 state.held = state.held or obs.kind == "node_status"
+                if obs.kind in ("pod_status", "node_status"):
+                    state.level = obs.kind
                 if not state.fired and now - state.armed_at >= det.debounce_seconds:
                     self._emit_shadow(det, obs.namespace, obs.name, state)
             elif state is not None and _clears(state, obs):
                 if any(p.kind in ("Pod", "Node") for p in det.watch_predicates):
                     del self._shadow_states[key]
+
+    def _watch_lost(self, obs: Observation) -> None:
+        """A status watch dropped: what it last said is no longer what the cluster is."""
+        scope = (obs.fields.get("resource_kind", ""), obs.namespace)
+        kind, namespace = scope
+        for states in (self._states, self._shadow_states):
+            for key, state in states.items():
+                if state.level == kind and namespace in ("", key[1]):
+                    state.unconfirmed = scope
+        self._composites.forget_status(scope)
+        self._shadow_composites.forget_status(scope)
 
     def _emit_shadow(self, det: DetectBlock, namespace: str, name: str, state: _KeyState) -> Finding:
         state.fired = True
@@ -243,7 +269,8 @@ class DetectorEngine:
                 if now - state.last_match > _EVENT_ARM_TTL:
                     del self._states[key]
                 continue
-            if not state.fired and now - state.armed_at >= det.debounce_seconds:
+            if (not state.fired and state.unconfirmed is None
+                    and now - state.armed_at >= det.debounce_seconds):
                 fired.append(self._fire(det, namespace, name, state))
             elif state.fired and not state.held and now - state.last_match > _EVENT_ARM_TTL:
                 del self._states[key]  # stale — allow future re-fire
