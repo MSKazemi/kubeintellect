@@ -1,0 +1,61 @@
+"""Rows a read-only turn saved before 2.10.3 must stay unread, also where their text was copied or reshaped.
+
+Runs on a real Postgres with the shipped schema; skips without docker.
+"""
+from __future__ import annotations
+
+import asyncio
+from unittest import mock
+
+import asyncpg
+
+from app.core.config import settings
+from app.memory import pass_health, service, summaries
+from tests.test_a_read_only_turn_writes_no_shared_memory import dsn  # noqa: F401  (module fixture)
+
+
+def _with_pool(dsn, monkeypatch, work):
+    async def run():
+        pool = await asyncpg.create_pool(dsn, min_size=1, max_size=2)
+        monkeypatch.setattr(service, "_pool", pool)
+        try:
+            return await work(pool)
+        finally:
+            await pool.close()
+
+    return asyncio.run(run())
+
+
+def test_a_theme_that_no_longer_has_a_group_is_dropped(dsn, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(settings, "MEMORY_SUMMARY_TREE", True)
+    monkeypatch.setattr(settings, "MEMORY_SUMMARY_MIN_CLUSTER", 2)
+
+    async def work(pool):
+        for theme, role in (("kept", "operator"), ("gone", "readonly")):
+            for _ in range(2):
+                await pool.execute(
+                    "INSERT INTO episodes (cluster_id, summary, root_cause, trigger_kind, created_by_role, "
+                    "playbooks) VALUES ('themes', 's', $2, 'user_query', $1, ARRAY[$2])", role, theme)
+            # what the previous version built from them
+            await pool.execute(
+                "INSERT INTO memory_summaries (cluster_id, level, theme_key, summary) "
+                "VALUES ('themes', 1, $1, $1)", theme)
+        await summaries.build_summary_tree()
+        return await pool.fetch("SELECT theme_key FROM memory_summaries WHERE cluster_id = 'themes'")
+
+    assert [r["theme_key"] for r in _with_pool(dsn, monkeypatch, work)] == ["kept"]
+
+
+def test_a_failed_drop_does_not_stop_the_rebuild(monkeypatch):
+    monkeypatch.setattr(settings, "MEMORY_SUMMARY_TREE", True)
+    group = {"cluster_id": "c", "theme_key": "t", "n": 3, "n_verified": 0, "last_ep": None,
+             "outcomes": None, "recent_rcs": None}
+    pool = mock.Mock()
+    pool.fetch = mock.AsyncMock(side_effect=[[], [group], RuntimeError("no delete")])
+    pool.fetchrow = mock.AsyncMock(return_value={"id": "s"})
+    monkeypatch.setattr(service, "_pool", pool)
+    pass_health.drain()
+
+    assert asyncio.run(summaries.build_summary_tree()) == 1
+    assert pool.fetch.await_args_list[-1].args == (summaries._SQL_DROP_ORPHANS, ["c"], ["t"])
+    assert [name for name, _ in pass_health.drain()] == ["summaries_built"]

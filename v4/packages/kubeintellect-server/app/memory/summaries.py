@@ -75,6 +75,15 @@ _SQL_UPSERT_SUMMARY = """
     RETURNING id
 """
 
+# A theme with no group left (too few episodes once some stopped counting) is never upserted again, so
+# its old text, made from those episodes, would be recalled for good. It is derived data: drop it.
+_SQL_DROP_ORPHANS = """
+    DELETE FROM memory_summaries
+    WHERE level = 1
+      AND (cluster_id, theme_key) NOT IN (SELECT * FROM unnest($1::text[], $2::text[]))
+    RETURNING id
+"""
+
 _SQL_RECALL_SUMMARIES = """
     SELECT theme_key, summary, member_count, verified_count, last_episode_at,
            similarity(theme_key || ' ' || summary, $1) AS sim
@@ -115,6 +124,15 @@ async def build_summary_tree() -> int:
         logger.warning(f"summaries: fetch failed: {exc}")
         pass_health.record_failure("summaries_built", exc)
         return 0
+
+    try:
+        await pool.fetch(
+            _SQL_DROP_ORPHANS,
+            [g["cluster_id"] for g in groups], [g["theme_key"] for g in groups],
+        )
+    except Exception as exc:
+        logger.warning(f"summaries: could not drop outdated themes: {exc}")
+        pass_health.record_failure("summaries_built", exc)
 
     written = 0
     for g in groups:
