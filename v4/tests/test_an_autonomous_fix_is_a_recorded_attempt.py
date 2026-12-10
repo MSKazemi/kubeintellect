@@ -126,7 +126,7 @@ def test_the_v2_coordinator_carries_provenance_into_the_episode(monkeypatch, sou
     monkeypatch.setattr(coordinator, "_extract_mutation_pairs", lambda m: [{"cmd": "scale"}])
     monkeypatch.setattr(coordinator, "_infer_namespace", lambda c, p: "payments")
     monkeypatch.setattr(coordinator, "_verify_resolution",
-                        lambda ns, pre_state=None: (True, "resolved"))
+                        lambda ns, pre_state=None, config=None: (True, "resolved"))
     monkeypatch.setattr(ep_mod, "write_episode", fake_write_episode)
     monkeypatch.setattr(memory_store, "record_rca_outcome", lambda **kw: _Handle())
     monkeypatch.setattr(asyncio, "create_task", lambda handle: handle)

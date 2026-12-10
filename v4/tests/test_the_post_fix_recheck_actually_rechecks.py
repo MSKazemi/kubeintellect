@@ -54,7 +54,7 @@ class Cluster:
         self.events = events
         self.commands: list[list[str]] = []
 
-    def __call__(self, args: list[str]) -> tuple[bool, str, bool]:
+    def __call__(self, args: list[str], config=None) -> tuple[bool, str, bool]:
         self.commands.append(list(args))
         result = self.pods if args[1] == "pods" else self.events
         # `_kubectl_snapshot` gained a third element (completeness, #140). Cases that do
@@ -153,12 +153,12 @@ class TestTheTwoGradersAgree:
     async def test_same_snapshot_same_verdict(self, mocker, pods, events, resolved):
         from app.agent.nodes import coordinator
 
-        def snapshot(args):
+        def snapshot(args, config=None):
             return (True, pods, True) if args[1] == "pods" else (True, events, True)
 
         mocker.patch("app.agent.nodes.context_fetcher._kubectl_snapshot", side_effect=snapshot)
         mocker.patch.object(coordinator.settings, "REFLEXION_VERIFY_RESOLUTION", True)
-        mocker.patch.object(coordinator, "_wait_for_rollout", lambda ns: None)
+        mocker.patch.object(coordinator, "_wait_for_rollout", lambda ns, config=None: None)
 
         verified, _label = coordinator._verify_resolution("dev")
         outcome = await prospective._default_dispatch(ROW, "A1")
@@ -169,9 +169,9 @@ class TestTheTwoGradersAgree:
         from app.agent.nodes import coordinator
 
         mocker.patch("app.agent.nodes.context_fetcher._kubectl_snapshot",
-                     side_effect=lambda args: (False, READ_FAILED, False))
+                     side_effect=lambda args, config=None: (False, READ_FAILED, False))
         mocker.patch.object(coordinator.settings, "REFLEXION_VERIFY_RESOLUTION", True)
-        mocker.patch.object(coordinator, "_wait_for_rollout", lambda ns: None)
+        mocker.patch.object(coordinator, "_wait_for_rollout", lambda ns, config=None: None)
 
         assert coordinator._verify_resolution("dev") == (None, None)
         assert await prospective._default_dispatch(ROW, "A1") == "unverified"

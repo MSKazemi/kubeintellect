@@ -1007,7 +1007,7 @@ async def _direct_answer(state: AgentState, config: Optional[RunnableConfig] = N
 
     # F5b — Reflexion: record outcomes from the direct-answer path so future
     # sessions can learn from successful fixes (not only RCA-fan-out runs).
-    _maybe_record_direct_outcome(state, new_messages)
+    _maybe_record_direct_outcome(state, new_messages, config)
 
     return update
 
@@ -1136,19 +1136,24 @@ def _infer_namespace(commands: list[str], pairs: list[dict] | None = None) -> st
     return max(counts.items(), key=lambda kv: kv[1])[0]
 
 
-def _wait_for_rollout(namespace: str, max_wait_s: int = 30, poll_interval_s: float = 2.0) -> None:
+def _wait_for_rollout(
+    namespace: str,
+    max_wait_s: int = 30,
+    poll_interval_s: float = 2.0,
+    config: RunnableConfig | None = None,
+) -> None:
     """Block until pods in `namespace` clear transitional statuses, or timeout.
 
     A `kubectl apply` returns immediately but the rollout takes seconds. Without
     waiting, verification snapshots a half-rolled cluster and reports "partial"
     even when the fix is correct. We poll cheaply via the existing snapshot
-    helper — no extra dependency.
+    helper — no extra dependency. The polls use the turn's identity (`config`).
     """
     from app.agent.nodes.context_fetcher import _run_kubectl_snapshot
 
     deadline = time.monotonic() + max_wait_s
     while time.monotonic() < deadline:
-        pods_out = _run_kubectl_snapshot(["get", "pods", "-n", namespace, "--no-headers"])
+        pods_out = _run_kubectl_snapshot(["get", "pods", "-n", namespace, "--no-headers"], config)
         in_transition = False
         for line in pods_out.splitlines():
             cols = line.split()
@@ -1168,13 +1173,20 @@ def _wait_for_rollout(namespace: str, max_wait_s: int = 30, poll_interval_s: flo
         time.sleep(min(poll_interval_s, remaining))
 
 
-def _verify_resolution(namespace: str | None, pre_state: dict | None = None) -> tuple[bool | None, str | None]:
+def _verify_resolution(
+    namespace: str | None,
+    pre_state: dict | None = None,
+    config: RunnableConfig | None = None,
+) -> tuple[bool | None, str | None]:
     """Re-snapshot the cluster after a fix to verify resolution (R4).
 
     Returns (verified_resolved, feedback_label) where:
       verified_resolved: True if no issues+warnings, False if still broken,
                          None if verification disabled or failed to run.
       feedback_label: 'resolved' | 'partial' | 'regression' | None
+
+    The reads use the turn's identity (`config`). A namespace-bound session reads only its own namespace: a fix
+    whose inferred namespace is another one is left unverified.
     """
     if not settings.REFLEXION_VERIFY_RESOLUTION:
         return None, None
@@ -1185,19 +1197,28 @@ def _verify_resolution(namespace: str | None, pre_state: dict | None = None) -> 
             _unavailable_reason,
         )
 
+        bound = ((config or {}).get("configurable") or {}).get("bound_namespace")
+        if bound:
+            if namespace and namespace != bound:
+                logger.warning(
+                    f"reflexion: not verifying — {namespace!r} is outside the bound namespace {bound!r}"
+                )
+                return None, None
+            namespace = str(bound)
+
         # Wait for any rolling deployment to settle before snapshotting.
         # Without this, freshly-applied fixes get penalised for transitional
         # ContainerCreating / Pending statuses they're about to leave.
         if namespace:
-            _wait_for_rollout(namespace)
+            _wait_for_rollout(namespace, config=config)
 
         ns_arg = ["-n", namespace] if namespace else ["--all-namespaces"]
-        pods_ok, pods_out, _pods_complete = _kubectl_snapshot(["get", "pods", *ns_arg])
+        pods_ok, pods_out, _pods_complete = _kubectl_snapshot(["get", "pods", *ns_arg], config)
         events_ok, events_out, _events_complete = _kubectl_snapshot([
             "get", "events", *ns_arg,
             "--sort-by=.lastTimestamp",
             "--field-selector=type=Warning",
-        ])
+        ], config)
         if not pods_ok:
             # This is the "failed to run" case the docstring promises. It never
             # fired before: the runner swallowed kubectl's exit code, so a failed
@@ -1251,7 +1272,9 @@ def _resolve_confidence(
     return 0.5
 
 
-def _maybe_record_direct_outcome(state: AgentState, messages: list[BaseMessage]) -> None:
+def _maybe_record_direct_outcome(
+    state: AgentState, messages: list[BaseMessage], config: RunnableConfig | None = None
+) -> None:
     """Persist a structured, verified outcome when a direct-answer run mutated state.
 
     Fire-and-forget. Skipped on read-only queries and SQLite mode. Verification
@@ -1281,7 +1304,7 @@ def _maybe_record_direct_outcome(state: AgentState, messages: list[BaseMessage])
         "had_issues": bool(state.get("snapshot_has_issues")),
         "had_warnings": bool(state.get("snapshot_has_warnings")),
     }
-    verified, feedback = _verify_resolution(namespace, pre_state=pre_state)
+    verified, feedback = _verify_resolution(namespace, pre_state=pre_state, config=config)
 
     # R2 — structured key
     key = _outcome_key(state, namespace)
