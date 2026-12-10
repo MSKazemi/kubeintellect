@@ -50,17 +50,19 @@ class TestTheScopeReachesKubectl:
     def test_unscoped_is_all_namespaces(self, scoped):
         scoped("")
         specs = _watch_specs()
-        assert [name for name, _a, _n in specs] == ["get pods -A", "get events -A"]
-        for _name, args, _n in specs:
-            assert "-A" in args and "-n" not in args
+        assert [name for name, _a, _n in specs] == ["get pods -A", "get events -A", "get nodes"]
+        for name, args, _n in specs:
+            assert "-n" not in args
+            assert ("-A" in args) is (name != "get nodes")  # nodes have no namespace
 
     def test_one_stream_per_resource_per_namespace(self, scoped):
         scoped("prod,payments")
         specs = _watch_specs()
-        assert len(specs) == 4
+        assert len(specs) == 5
         assert {name for name, _a, _n in specs} == {
             "get pods -n prod", "get pods -n payments",
             "get events -n prod", "get events -n payments",
+            "get nodes",
         }
 
     def test_the_namespace_is_passed_to_kubectl(self, scoped):
@@ -83,7 +85,8 @@ class TestTheScopeReachesKubectl:
     def test_the_normaliser_still_matches_the_resource(self, scoped):
         scoped("prod")
         for name, _args, normalise in _watch_specs():
-            expected = "_pod_observation" if "pods" in name else "_event_observation"
+            expected = ("_pod_observation" if "pods" in name
+                        else "_node_observation" if "nodes" in name else "_event_observation")
             assert normalise.__name__ == expected
 
 
@@ -92,7 +95,7 @@ class TestTheReportedScopeIsTheWatchedScope:
         """A second source of truth here would let the product claim a scope it does not watch."""
         scoped("prod")
         assert watch_namespaces() == ("prod",)
-        assert all("-n" in args for _n, args, _f in _watch_specs())
+        assert all("-n" in args for n, args, _f in _watch_specs() if n != "get nodes")
 
     def test_perception_reads_the_same_function(self):
         import inspect

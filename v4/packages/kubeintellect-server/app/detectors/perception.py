@@ -246,8 +246,8 @@ def perception_gaps(state: PerceptionState) -> list[str]:
         listed = ", ".join(state.watch_namespaces)
         gaps.append(
             f"the sensorium watches only {len(state.watch_namespaces)} namespace(s) ({listed}) "
-            f"— nothing outside them was perceived, so an empty findings list is not a statement "
-            f"about the cluster")
+            f"— no pod or event outside them was perceived, so an empty findings list is not a "
+            f"statement about the cluster")
 
     if state.shed_total > 0:
         gaps.append(

@@ -1,4 +1,4 @@
-"""K8s watcher — streams pod/event changes via `kubectl --watch` subprocesses.
+"""K8s watcher — streams pod/node/event changes via `kubectl --watch` subprocesses.
 
 Uses kubectl rather than a Kubernetes client library deliberately: the V2
 deployment already ships kubectl in the image with watch RBAC, the tool layer
@@ -13,9 +13,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections.abc import Callable
 
-from app.sensorium.observations import Observation, pod_display_status
+from app.sensorium.observations import (
+    CLUSTER_SCOPE,
+    Observation,
+    node_display_status,
+    node_is_healthy,
+    pod_display_status,
+)
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -139,6 +146,26 @@ def _pod_observation(doc: dict, cluster_id: str) -> Observation | None:
     )
 
 
+def _node_observation(doc: dict, cluster_id: str) -> Observation | None:
+    obj = doc.get("object", doc)
+    if obj.get("kind") != "Node":
+        return None
+    meta = obj.get("metadata", {})
+    return Observation(
+        kind="node_status",
+        cluster_id=cluster_id,
+        namespace=CLUSTER_SCOPE,
+        name=meta.get("name", ""),
+        fields={
+            "status": node_display_status(obj),
+            "healthy": node_is_healthy(obj),
+            "watch_type": doc.get("type", ""),
+            "uid": meta.get("uid", ""),
+            "resource_version": meta.get("resourceVersion", ""),
+        },
+    )
+
+
 # Reasons the staleness filter could not run, warned once each per watch epoch. Without this
 # the filter fails open in silence: an event whose age is unknown skips the check entirely, and
 # skipping the check is exactly the condition the check exists to catch.
@@ -163,9 +190,13 @@ def _event_timestamp(obj: dict) -> float | None:
     `None` means "we do not know how old this is", which the caller must not treat as "fresh"
     without saying so — see `_event_observation`.
     """
-    raw = obj.get("lastTimestamp") or obj.get("eventTime") or obj.get(
-        "metadata", {}
-    ).get("creationTimestamp")
+    # A series keeps `eventTime` at its first occurrence; `lastObservedTime` is the latest one.
+    raw = (
+        obj.get("lastTimestamp")
+        or (obj.get("series") or {}).get("lastObservedTime")
+        or obj.get("eventTime")
+        or obj.get("metadata", {}).get("creationTimestamp")
+    )
     if not raw:
         _warn_staleness_unchecked("an Event carried no lastTimestamp, eventTime or creationTimestamp")
         return None
@@ -197,10 +228,14 @@ def _event_observation(doc: dict, cluster_id: str) -> Observation | None:
     if ts is not None and ts < _watch_epoch - _EVENT_STALENESS_GRACE:
         return None
     involved = obj.get("involvedObject", {})
+    namespace = involved.get("namespace", obj.get("metadata", {}).get("namespace", ""))
+    if involved.get("kind") == "Node":
+        namespace = CLUSTER_SCOPE      # the Event lives in `default`; the Node does not
+    received = time.time()
     return Observation(
         kind="event",
         cluster_id=cluster_id,
-        namespace=involved.get("namespace", obj.get("metadata", {}).get("namespace", "")),
+        namespace=namespace,
         name=involved.get("name", ""),
         fields={
             "reason": obj.get("reason", ""),
@@ -208,6 +243,9 @@ def _event_observation(doc: dict, cluster_id: str) -> Observation | None:
             "involved_kind": involved.get("kind", ""),
             "event_type": obj.get("type", ""),
         },
+        ts=received,
+        # Clamped: a node clock ahead of ours must not stretch a time window.
+        event_time=None if ts is None else min(ts, received),
     )
 
 
@@ -215,6 +253,8 @@ _RESOURCES: tuple[tuple[str, Callable[[dict, str], Observation | None]], ...] = 
     ("pods", _pod_observation),
     ("events", _event_observation),
 )
+# Cluster-scoped: one stream, whatever namespaces the sensorium is scoped to.
+_NODE_STREAM = "get nodes"
 
 _WATCH_TAIL = ["--watch", "--output-watch-events=true", "-o", "json"]
 
@@ -232,9 +272,10 @@ def watch_namespaces() -> tuple[str, ...]:
 
 
 def _watch_specs() -> list[tuple[str, list[str], Callable[[dict, str], Observation | None]]]:
-    """`(stream name, kubectl args, normaliser)` — one stream per resource per namespace.
+    """`(stream name, kubectl args, normaliser)` — one stream per resource per namespace, plus
+    one for Nodes.
 
-    Scoping multiplies the number of subprocesses (2 x namespaces). That is the intended
+    Scoping multiplies the number of subprocesses (2 x namespaces, + 1). That is the intended
     trade: several small watches over the namespaces that matter cost far less than one
     `-A` watch that relists a whole large cluster on every reconnect. The name carries the
     namespace so `stream_health()` names WHICH scope dropped, not just "get pods".
@@ -249,6 +290,7 @@ def _watch_specs() -> list[tuple[str, list[str], Callable[[dict, str], Observati
             specs.append(
                 (f"get {resource} -n {ns}", ["get", resource, "-n", ns, *_WATCH_TAIL], normalise)
             )
+    specs.append((_NODE_STREAM, ["get", "nodes", *_WATCH_TAIL], _node_observation))
     return specs
 
 
@@ -259,11 +301,15 @@ async def _watch_loop(
     sink: Callable[[Observation], object],
     name: str | None = None,
 ) -> None:
-    import time
-
     name = name or " ".join(args[:3])
     health = _streams.setdefault(name, StreamHealth(name))
     backoff = _BACKOFF_INITIAL
+    # Every cluster has a node, so for this stream silence is not "nothing there": it counts as
+    # connected only once one has arrived. An empty namespace, by contrast, is merely quiet.
+    needs_data = name == _NODE_STREAM
+    denial_reported = False
+    if needs_data:
+        health.last_error = "no Node received yet"
     while True:
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -274,10 +320,12 @@ async def _watch_loop(
                 # is the whole explanation for why no findings ever appear.
                 stderr=asyncio.subprocess.PIPE,
             )
-            logger.info(f"sensorium_watch_started args={name}")
-            health.connected = True
-            health.connected_at = time.time()
-            health.last_error = None
+            (logger.debug if denial_reported else logger.info)(
+                f"sensorium_watch_started args={name}")
+            if not needs_data:
+                health.connected = True
+                health.connected_at = time.time()
+                health.last_error = None
             # Drained concurrently: reading stdout while stderr fills its pipe
             # buffer would block the child.
             errbuf: list[str] = []
@@ -291,6 +339,10 @@ async def _watch_loop(
                 for doc in stream.feed(chunk.decode(errors="replace")):
                     obs = normalise(doc, cluster_id)
                     if obs is not None:
+                        if not health.connected:
+                            health.connected = True
+                            health.connected_at = time.time()
+                            health.last_error = None
                         sink(obs)
                 backoff = _BACKOFF_INITIAL  # data flowing — reset backoff
                 health.consecutive_failures = 0
@@ -302,9 +354,20 @@ async def _watch_loop(
             health.last_error = (reason[-1][:300] if reason
                                  else f"stream closed (rc={proc.returncode})")
             health.consecutive_failures += 1
-            logger.warning(
-                f"sensorium_watch_closed args={name} rc={proc.returncode} "
-                f"reason={health.last_error!r}")
+            closed = (f"sensorium_watch_closed args={name} rc={proc.returncode} "
+                      f"reason={health.last_error!r}")
+            if needs_data and "forbidden" in health.last_error.lower():
+                if not denial_reported:
+                    logger.error(
+                        "sensorium: NOT watching Nodes — permission denied, so nothing is known "
+                        "about any node's condition. Grant get/list/watch on nodes (Helm: "
+                        "rbac.createClusterReadOnly=true). Pods and events are still watched. "
+                        "Retrying quietly. %s", closed)
+                    denial_reported = True
+                else:
+                    logger.debug(closed)
+            else:
+                logger.warning(closed)
         except asyncio.CancelledError:
             health.connected = False
             raise
@@ -450,13 +513,12 @@ async def _drain_queue(queue: "asyncio.Queue", sink: Callable[[Observation], obj
 async def start_watchers(
     cluster_id: str, sink: Callable[[Observation], object]
 ) -> list[asyncio.Task]:
-    """Start pod + event watch tasks feeding *sink*, through a bounded queue.
+    """Start pod, event and node watch tasks feeding *sink*, through a bounded queue.
 
     The returned list includes the consumer task, so the caller's existing shutdown path cancels
     it along with the watchers and nothing is left draining a queue nobody feeds.
     """
     global _watch_epoch
-    import time
     _watch_epoch = time.time()
     # A reconnect is a new replay window, so the once-per-reason warnings arm again.
     _staleness_unchecked.clear()

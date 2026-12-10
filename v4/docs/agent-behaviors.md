@@ -646,8 +646,10 @@ detect:
 ```
 
 - A **status** condition (`Pod`, `Node`) holds while the object's latest status matches.
-- An **Event** condition holds for `window_seconds` after the last matching event was
-  received. Its order relative to the other conditions does not matter.
+- An **Event** condition holds for `window_seconds` after the last matching event
+  happened. Its order relative to the other conditions does not matter.
+- A Node whose `Ready` condition is `Unknown` can match a condition that names it, but it
+  satisfies no `none_of` and ends no episode.
 - `none_of` holds only when a status has been **observed** and does not match. An object
   with no known status satisfies neither `all_of` nor `none_of`.
 - `debounce_seconds` counts continuous truth of the whole combination.
@@ -668,9 +670,10 @@ A block that cannot be evaluated as written is **not loaded**, and the reason is
 Composite blocks are read from playbook files. Natural-language authoring does not
 produce them, and stored (database) detectors cannot carry them.
 
-!!! note "The window is measured from when an event is received"
-    After a watch reconnects, `kubectl` can deliver an event again, and it then counts as
-    recent. While a watch stream is down, the last status seen is still the one used.
+!!! note "The window is measured from the event's own timestamp"
+    An event delivered again after a reconnect keeps its original time. An event that carries
+    no readable timestamp counts from receipt. While a watch stream is down, the last status
+    seen is still the one used.
 
 `StatefulSetRolloutStuck` is a triage-only guide for investigating an ordinal
 that is not progressing. Its narrow controller Pod/Claim creation-error triggers
@@ -855,18 +858,33 @@ in application logs the watch sensorium never sees).
 ### Sensorium + detector engine (zero-token detection)
 
 With `SENSORIUM_ENABLED=true` (default), the server keeps
-`kubectl get pods -A --watch` and `kubectl get events -A --watch` streams
-open, normalises each change into an observation, and evaluates every
-compiled detector against it. **No LLM tokens are spent on detection.**
+`kubectl get pods -A --watch`, `kubectl get events -A --watch` and
+`kubectl get nodes --watch` streams open, normalises each change into an observation, and
+evaluates every compiled detector against it. **No LLM tokens are spent on detection.**
+
+#### Node status
+
+A node reads `Ready`, `NotReady` or `Unknown`, with `,SchedulingDisabled` appended when it is
+cordoned. `Unknown` means the `Ready` condition is `Unknown` or missing (`kubectl get nodes`
+prints `NotReady` there); it neither matches a `Ready`/`NotReady` condition nor counts as a
+recovery. Node findings are filed under the namespace `cluster`, together with Node events and
+PromQL series about nodes, and are never auto-fixed. An investigation of one is bound to the
+`default` namespace; with session identity enabled that identity cannot read Node objects.
+
+Watching nodes needs `get`, `list` and `watch` on `nodes` (a ClusterRole; the Helm chart grants
+it with `rbac.createClusterReadOnly`, the default). Without it the server logs one error, keeps
+watching pods and events, and `GET /v1/findings` reports the `get nodes` stream as not
+connected: no node finding then says nothing about whether the nodes are healthy.
 
 Three mechanisms keep the findings signal clean:
 
 - **Debounce** — a matching observation *arms* a `(playbook, namespace,
   object)` key; it fires only if still armed after `debounce_seconds`.
 - **Transition dedup** — a fired key does not re-fire while the condition
-  persists. A pod status that stops matching clears the key (allowing a
+  persists. A pod or node status that stops matching clears the key (allowing a
   future re-fire); event-armed keys expire after 10 minutes without a new
-  match.
+  match. A node key armed only by an event is cleared once the node is `Ready` with no
+  pressure or network condition.
 - **Staleness filter** — on (re)connect, the watch replays recent event
   history; events older than the watcher's start time are discarded so
   bootstrap-era warnings don't fire detectors minutes after the fact.

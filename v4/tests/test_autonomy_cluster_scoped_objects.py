@@ -23,8 +23,8 @@ remediation (cordon, drain, delete node) is the least recoverable action the sys
 
 Node events are not hypothetical: `NodeNotReady`, `Rebooted`, `KubeletHasDiskPressure` and
 `NodeHasSufficientMemory` are among the most common Warning events in any cluster. The
-`node_status` observation kind is declared and handled but not currently emitted by the
-watcher; the Event path above is live.
+watcher now emits `node_status` observations too, and files both under the `cluster`
+placeholder, which the ladder caps the same way as an empty namespace.
 
 Fixed by capping an unattributable namespace at A1 — investigate and report, never mutate —
 and refusing A3 outright. Observation is unaffected; only autonomous *action* is.
@@ -48,11 +48,11 @@ NODE_EVENT = {"type": "ADDED", "object": {
 
 
 class TestTheReachablePath:
-    def test_a_node_event_really_does_arrive_without_a_namespace(self):
+    def test_a_node_event_arrives_filed_as_cluster_scoped(self):
         """If this ever stops being true the rest of this file is guarding nothing."""
         obs = _event_observation(NODE_EVENT, "cluster-1")
         assert obs is not None
-        assert obs.namespace == ""
+        assert obs.namespace == "cluster"
         assert obs.fields["involved_kind"] == "Node"
 
     def test_such_a_finding_is_investigated_but_never_auto_fixed(self):

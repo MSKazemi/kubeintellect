@@ -3,11 +3,13 @@
 All conditions of one composite describe ONE object, over the watch stream only:
 
 - a **Pod / Node status** condition is a level: it holds while the latest status matches;
-- an **Event** condition is an edge: it holds for `window_seconds` after the last match;
+- an **Event** condition is an edge: it holds for `window_seconds` after the last match,
+  counted from when the event happened (from receipt if it does not say);
 - `none_of` takes status conditions only. It holds when a status is KNOWN and does not
   match. An object the engine has no status for is unknown, not "not in that state". An
   Event cannot be negated at all: "no such event seen" is indistinguishable from an event
-  stream that is not being delivered.
+  stream that is not being delivered. A Node whose condition is `Unknown` can match a
+  condition that names it, but satisfies no negation and ends no episode.
 
 A block that cannot be evaluated as written is refused whole, with the reason. Loading it
 minus the part that was not understood would drop a condition and widen the detector.
@@ -20,7 +22,7 @@ from dataclasses import dataclass, field, fields
 
 from app.detectors.models import DetectBlock, WatchPredicate
 from app.detectors.predicate_shape import predicate_health_errors, predicate_liveness_errors
-from app.sensorium.observations import Observation
+from app.sensorium.observations import CLUSTER_SCOPE, Observation
 
 #: The `detect:` keys that make a block composite.
 COMPOSITE_KEYS = ("all_of", "none_of")
@@ -139,8 +141,8 @@ class CompositeTracker:
     ) -> Due | None:
         composite = det.composite
         assert composite is not None
-        # Node events carry the Event's namespace ("default"), node status none at all.
-        namespace = "cluster" if composite.object_kind == "Node" else obs.namespace
+        # A Node has no namespace, whatever the Event about it is filed under.
+        namespace = CLUSTER_SCOPE if composite.object_kind == "Node" else obs.namespace
         key = (det.playbook, namespace, obs.name)
 
         if _STATUS_OBSERVATIONS.get(obs.kind) == composite.object_kind:
@@ -158,8 +160,11 @@ class CompositeTracker:
                 return None
             state = self._states.setdefault(key, _ObjectState())
             evidence = summarise(obs)
+            happened = obs.ts if obs.event_time is None else obs.event_time
             for i in hits:
-                state.events[i] = (obs.ts, evidence)
+                seen = state.events.get(i)
+                if seen is None or happened >= seen[0]:     # a replay must not age a newer match
+                    state.events[i] = (happened, evidence)
         else:
             return None
         return self._evaluate(det, key, state, obs.ts)
@@ -190,6 +195,8 @@ class CompositeTracker:
         evidence: list[str] = []
         satisfied = True
         contradicted = False      # a KNOWN status rules the combination out
+        unknown = composite.object_kind == "Node" and state.status.startswith("Unknown")
+        known = bool(state.status) and not unknown
         for i, condition in enumerate(composite.all_of):
             if condition.kind == "Event":
                 seen = state.events.get(i)
@@ -201,13 +208,13 @@ class CompositeTracker:
                 evidence.append(state.status_evidence)
             else:
                 satisfied = False
-                contradicted = contradicted or bool(state.status)
+                contradicted = contradicted or known
         for condition in composite.none_of:
-            if not state.status:
-                satisfied = False                 # unknown is not "absent"
-            elif _status_matches(condition, state.status):
+            if state.status and _status_matches(condition, state.status):
                 satisfied = False
                 contradicted = True
+            elif not known:
+                satisfied = False                 # unknown is not "absent"
             else:
                 evidence.append(state.status_evidence)
 

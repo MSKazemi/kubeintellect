@@ -31,6 +31,7 @@ from app.autonomy.ladder import a3_allowed, at_least, level_for_namespace
 from app.core.config import settings
 from app.autonomy.verify import Target
 from app.detectors.models import Finding
+from app.sensorium.observations import CLUSTER_SCOPE
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -295,19 +296,24 @@ async def _run_investigation(finding: Finding, level: str, session_id: str) -> N
     # ADR-009 (SELF_GOVERN_ENABLED): an auto-fix is split into a diagnose-and-propose turn and,
     # only if that diagnosis is grounded, an apply turn. Off ⇒ one turn, exactly as before.
     grounding_gated = auto_fix and _grounding_gates_autofix()
+    # A node finding's namespace is a placeholder, not a namespace: bind such an investigation to
+    # `default` (where Kubernetes files node events) rather than leaving it unbound.
+    cluster_scoped = finding.namespace == CLUSTER_SCOPE
+    bound = "default" if cluster_scoped else finding.namespace
+    where = "(cluster-scoped)" if cluster_scoped else f"in namespace '{finding.namespace}'"
     if predicted:
         ask = (
             f"[autonomous investigation — PREDICTED failure {finding.playbook}] "
             f"The trend detector projects a failure for object '{finding.object_name}' "
-            f"in namespace '{finding.namespace}' in ~{finding.eta_minutes}m "
+            f"{where} in ~{finding.eta_minutes}m "
             f"(evidence: {finding.evidence}). Diagnose what is trending and "
             "recommend a pre-emptive action. Do NOT execute destructive fixes."
         )
     else:
         ask = (
             f"[autonomous investigation — triggered by detector {finding.playbook}] "
-            f"The detector fired for object '{finding.object_name}' in namespace "
-            f"'{finding.namespace}' (evidence: {finding.evidence}). "
+            f"The detector fired for object '{finding.object_name}' {where} "
+            f"(evidence: {finding.evidence}). "
             "Diagnose the root cause and report it concisely."
         )
         if grounding_gated:
@@ -352,11 +358,11 @@ async def _run_investigation(finding: Finding, level: str, session_id: str) -> N
                 from app.tools import session_identity
 
                 try:
-                    await asyncio.to_thread(session_identity.kubeconfig_for, finding.namespace,
+                    await asyncio.to_thread(session_identity.kubeconfig_for, bound,
                                             session_identity.base_kubeconfig())
                 except session_identity.IdentityUnavailable as exc:
                     logger.warning(f"watchtower: not investigating session={session_id}: session identity "
-                                   f"unavailable for {finding.namespace!r}: {exc}")
+                                   f"unavailable for {bound!r}: {exc}")
                     if auto_fix:
                         _conclude(finding, session_id, "error", {"error": f"session identity unavailable: {exc}"})
                     return
@@ -369,7 +375,7 @@ async def _run_investigation(finding: Finding, level: str, session_id: str) -> N
                     verify.resolve_target, finding.playbook, finding.namespace, finding.object_name,
                 )
             if grounding_gated:
-                await _run_turn(ask, session_id, auto_approve=False, bound_namespace=finding.namespace)
+                await _run_turn(ask, session_id, auto_approve=False, bound_namespace=bound)
                 if fence.fenced(session_id):
                     logger.warning("watchtower: A3 auto-fix not applied: %s session=%s", _STOOD_DOWN, session_id)
                     _conclude(finding, session_id, "error", {"error": _STOOD_DOWN})
@@ -400,10 +406,10 @@ async def _run_investigation(finding: Finding, level: str, session_id: str) -> N
                     return
                 await _run_turn(
                     "Apply the fix you proposed above and verify it worked.",
-                    session_id, auto_approve=True, bound_namespace=finding.namespace,
+                    session_id, auto_approve=True, bound_namespace=bound,
                 )
             else:
-                await _run_turn(ask, session_id, auto_approve=auto_fix, bound_namespace=finding.namespace)
+                await _run_turn(ask, session_id, auto_approve=auto_fix, bound_namespace=bound)
             from app.tools.kubectl_tool import _executed_writes, session_is_stuck
 
             turn_error = pop_turn_error(session_id)
