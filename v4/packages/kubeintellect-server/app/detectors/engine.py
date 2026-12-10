@@ -596,7 +596,7 @@ def _extract_samples(series: dict) -> list[tuple[float, float]]:
 
 def _series_target(series: dict, object_label: str | None) -> tuple[str, str]:
     labels = series.get("metric", {}) or {}
-    namespace = labels.get("namespace") or "cluster"
+    namespace = labels.get("namespace") or CLUSTER_SCOPE
     if object_label:
         name = labels.get(object_label) or "unknown"
     else:

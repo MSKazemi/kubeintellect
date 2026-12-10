@@ -4,8 +4,9 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
-#: The `namespace` of an object that has none (a Node), in observations and findings.
-CLUSTER_SCOPE = "cluster"
+#: The `namespace` of an object that has none (a Node), in observations and findings. The
+#: parentheses are load-bearing: no real namespace can be spelled this way.
+CLUSTER_SCOPE = "(cluster)"
 
 
 @dataclass(frozen=True)

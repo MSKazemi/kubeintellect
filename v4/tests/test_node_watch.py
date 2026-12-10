@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import shutil
 import subprocess
 import time
@@ -24,6 +25,7 @@ from app.detectors.engine import DetectorEngine, _promql_target, load_detectors
 from app.detectors.models import Finding, parse_detect_block
 from app.detectors.perception import ACTIVE, PerceptionState, perception_gaps
 from app.sensorium import k8s_watcher as W
+from app.sensorium.observations import CLUSTER_SCOPE
 
 _CHART = Path(__file__).resolve().parents[1] / "deploy" / "helm" / "kubeintellect"
 
@@ -100,7 +102,7 @@ class TestNodeStatus:
     ])
     def test_status_and_health(self, kwargs, status, healthy):
         obs = _node_obs(**kwargs)
-        assert (obs.kind, obs.namespace, obs.name) == ("node_status", "cluster", "n1")
+        assert (obs.kind, obs.namespace, obs.name) == ("node_status", CLUSTER_SCOPE, "n1")
         assert obs.fields["status"] == status
         assert obs.fields["healthy"] is healthy
 
@@ -111,7 +113,7 @@ class TestNodeStatus:
         assert W._node_observation({"object": {"kind": "Status"}}, "c1") is None
 
     def test_a_node_event_is_filed_where_the_node_status_is(self):
-        assert _node_event("NodeNotReady").namespace == "cluster"
+        assert _node_event("NodeNotReady").namespace == CLUSTER_SCOPE
 
 
 # ── Permission ────────────────────────────────────────────────────────────────
@@ -226,7 +228,7 @@ class TestTheShippedNodeDetector:
         eng = _shipped_node_engine()
         assert eng.process(_node_obs(ready="False", ts=1000.0)) == []
         fired = eng.tick(1400.0)
-        assert [(f.namespace, f.object_name) for f in fired] == [("cluster", "n1")]
+        assert [(f.namespace, f.object_name) for f in fired] == [(CLUSTER_SCOPE, "n1")]
 
     def test_event_and_status_are_one_finding(self):
         eng = _shipped_node_engine()
@@ -293,7 +295,7 @@ class TestTheShippedNodeDetector:
 
     def test_a_promql_node_series_is_the_same_object_as_the_watched_one(self):
         series = {"metric": {"node": "n1", "namespace": "monitoring", "condition": "Ready"}}
-        assert _promql_target(series) == ("cluster", "n1")
+        assert _promql_target(series) == (CLUSTER_SCOPE, "n1")
 
     def test_a_pod_series_keeps_its_namespace(self):
         series = {"metric": {"pod": "web", "node": "n1", "namespace": "shop"}}
@@ -334,8 +336,8 @@ class TestANodeIsClusterScoped:
 
         monkeypatch.setattr(settings, "AUTONOMY_LEVEL", "A3")
         monkeypatch.setattr(settings, "AUTONOMY_A3_ALLOWLIST", "NodeNotReady/*")
-        assert level_for_namespace("cluster") == "A1"
-        assert a3_allowed("NodeNotReady", "cluster") is False
+        assert level_for_namespace(CLUSTER_SCOPE) == "A1"
+        assert a3_allowed("NodeNotReady", CLUSTER_SCOPE) is False
 
     def test_the_investigation_is_not_bound_to_a_namespace_that_does_not_exist(self, monkeypatch):
         from app import cluster_id
@@ -351,11 +353,29 @@ class TestANodeIsClusterScoped:
         monkeypatch.setattr(watchtower, "_semaphore", None)
         monkeypatch.setattr(cluster_id, "resolve_at_startup", lambda: None)
         monkeypatch.setattr(settings, "SESSION_IDENTITY_ENABLED", False)
-        finding = Finding(playbook="NodeNotReady", cluster_id="c1", namespace="cluster",
+        finding = Finding(playbook="NodeNotReady", cluster_id="c1", namespace=CLUSTER_SCOPE,
                           object_name="n1", evidence="node status=NotReady")
         asyncio.run(watchtower._investigate(finding, "A1"))
         assert [bound for _ask, bound in turns] == ["default"]
         assert "in namespace" not in turns[0][0]
+
+    def test_a_namespace_called_cluster_is_an_ordinary_namespace(self, monkeypatch):
+        from app.autonomy.ladder import a3_allowed, level_for_namespace
+
+        monkeypatch.setattr(settings, "AUTONOMY_LEVEL", "A3")
+        monkeypatch.setattr(settings, "AUTONOMY_NAMESPACE_LEVELS", "")
+        monkeypatch.setattr(settings, "AUTONOMY_A3_ALLOWLIST", "CrashLoopBackOff/*")
+        assert re.fullmatch(r"[a-z0-9]([-a-z0-9]*[a-z0-9])?", CLUSTER_SCOPE) is None
+        assert level_for_namespace("cluster") == "A3"
+        assert a3_allowed("CrashLoopBackOff", "cluster") is True
+
+    def test_the_cluster_scope_override_is_not_reported_as_dead(self, monkeypatch):
+        from app.autonomy.ladder import level_for_namespace
+        from app.core.config_audit import autonomy_override_problems
+
+        monkeypatch.setattr(settings, "AUTONOMY_NAMESPACE_LEVELS", f"{CLUSTER_SCOPE}=A0")
+        assert autonomy_override_problems() == []
+        assert level_for_namespace(CLUSTER_SCOPE) == "A0"
 
 
 # ── Event time ────────────────────────────────────────────────────────────────

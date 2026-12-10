@@ -729,7 +729,7 @@ change; zero allowed disruptions by itself can be intentional availability polic
     - the object is named by the series' labels — the first of `pod`,
       `persistentvolumeclaim`, `node`, `deployment`, `statefulset`, `daemonset`, `job_name`,
       `cronjob`, `horizontalpodautoscaler`, `service`, `endpoint`, `resourcequota`,
-      `container`, `instance`; `namespace` defaults to `cluster`. A series with none of these
+      `container`, `instance`; `namespace` defaults to `(cluster)`. A series with none of these
       is keyed by its full label set, so two different series never share a key;
     - a key arms on the first sweep that returns it and fires on the first sweep at least
       `debounce_seconds` later (the debounce is rounded up to the interval; `0` fires on the
@@ -867,7 +867,7 @@ evaluates every compiled detector against it. **No LLM tokens are spent on detec
 A node reads `Ready`, `NotReady` or `Unknown`, with `,SchedulingDisabled` appended when it is
 cordoned. `Unknown` means the `Ready` condition is `Unknown` or missing (`kubectl get nodes`
 prints `NotReady` there); it neither matches a `Ready`/`NotReady` condition nor counts as a
-recovery. Node findings are filed under the namespace `cluster`, together with Node events and
+recovery. Node findings are filed under the namespace `(cluster)`, which is not a legal namespace name, together with Node events and
 PromQL series about nodes, and are never auto-fixed. An investigation of one is bound to the
 `default` namespace; with session identity enabled that identity cannot read Node objects.
 

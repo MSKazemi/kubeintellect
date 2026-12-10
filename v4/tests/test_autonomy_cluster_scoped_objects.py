@@ -52,7 +52,7 @@ class TestTheReachablePath:
         """If this ever stops being true the rest of this file is guarding nothing."""
         obs = _event_observation(NODE_EVENT, "cluster-1")
         assert obs is not None
-        assert obs.namespace == "cluster"
+        assert obs.namespace == CLUSTER_SCOPE
         assert obs.fields["involved_kind"] == "Node"
 
     def test_such_a_finding_is_investigated_but_never_auto_fixed(self):

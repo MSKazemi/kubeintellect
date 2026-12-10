@@ -9,7 +9,7 @@ import pytest
 
 from app.detectors.engine import DetectorEngine
 from app.detectors.models import parse_detect_block
-from app.sensorium.observations import Observation
+from app.sensorium.observations import CLUSTER_SCOPE, Observation
 
 T0 = 1_000_000.0
 
@@ -195,7 +195,7 @@ class TestNodes:
         eng.process(status("NotReady", name="n1", ns="", kind="node_status"))
         assert eng.process(event("SystemOOM", name="n1", involved_kind="Node")) == []
         fired = eng.process(status("Ready", ts=T0 + 1, name="n1", ns="", kind="node_status"))
-        assert [(f.namespace, f.object_name) for f in fired] == [("cluster", "n1")]
+        assert [(f.namespace, f.object_name) for f in fired] == [(CLUSTER_SCOPE, "n1")]
 
 
 class TestShadow:
