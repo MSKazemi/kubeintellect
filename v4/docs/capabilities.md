@@ -18,7 +18,7 @@ colleague: *"why is the payments pod crashing?"*
 
 ## What it can reach
 
-Every answer is grounded in live data from up to four sources:
+Every answer is grounded in live data from up to five sources:
 
 | Source | Tool | What it gives the agent |
 |---|---|---|
