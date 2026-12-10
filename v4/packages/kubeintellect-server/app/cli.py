@@ -573,6 +573,8 @@ def _setup_observability() -> None:
     if prom_ok and "GRAFANA_URL=" not in existing:
         additions += f"GRAFANA_URL={grafana_url}\n"
     if additions:
+        if existing and not existing.endswith("\n"):
+            additions = "\n" + additions
         with _CONFIG_FILE.open("a", encoding="utf-8") as f:
             f.write(additions)
 
@@ -640,6 +642,8 @@ def _setup_kind_with_samples() -> None:
     existing_text = _CONFIG_FILE.read_text(encoding="utf-8") if _CONFIG_FILE.exists() else ""
     lines = [l for l in existing_text.splitlines(keepends=True)
              if not l.startswith("KUBECONFIG_PATH=")]
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
     lines.append(f"KUBECONFIG_PATH={kube_path}\n")
     _CONFIG_FILE.write_text("".join(lines), encoding="utf-8")
 
@@ -856,6 +860,70 @@ _HELP = {
 }
 
 
+# Example text that earlier versions of `init` wrote as live values. A line holding exactly
+# this was never the user's own setting.
+_EXAMPLE_VALUES = {
+    "OPENAI_API_KEY": "sk-proj-...",
+    "AZURE_OPENAI_API_KEY": "your-key",
+    "AZURE_OPENAI_ENDPOINT": "https://your-resource.openai.azure.com/",
+    "DATABASE_URL": "postgresql://user:pass@localhost:5432/kubeintellect",
+    "LANGFUSE_PUBLIC_KEY": "pk-lf-...",
+    "LANGFUSE_SECRET_KEY": "sk-lf-...",
+}
+
+
+def _env_setting(line: str) -> tuple[str, str] | None:
+    """The (key, value) an env-file line sets, or None for a comment or a blank line."""
+    line = line.strip()
+    if not line or line.startswith("#") or "=" not in line:
+        return None
+    key, _, value = line.partition("=")
+    key = key.strip().removeprefix("export ").strip()
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+        value = value[1:-1]
+    return (key, value) if key else None
+
+
+def _env_settings(path: Path) -> dict[str, str]:
+    return dict(filter(None, map(_env_setting, path.read_text(encoding="utf-8").splitlines())))
+
+
+def _update_env_text(text: str, updates: dict[str, str], removed: set[str]) -> str:
+    """Change only the named settings in an env file; every other line stays byte for byte.
+
+    A line whose value already equals the update is kept as the user wrote it (quotes,
+    `export`). A key in `removed` is commented out, unless `updates` gives it a new value.
+    """
+    out: list[str] = []
+    seen: set[str] = set()
+    for line in text.splitlines(keepends=True):
+        setting = _env_setting(line)
+        if setting is not None:
+            key, value = setting
+            if key in updates:
+                seen.add(key)
+                if value != updates[key]:
+                    line = f"{key}={updates[key]}\n"
+            elif key in removed:
+                line = f"# {key}=\n"
+        out.append(line)
+    missing = [f"{key}={value}\n" for key, value in updates.items() if key not in seen]
+    if missing and out and not out[-1].endswith("\n"):
+        out.append("\n")
+    return "".join(out + missing)
+
+
+def _database_is_chosen(settings: dict[str, str]) -> bool:
+    """True when the config file already says which database to use."""
+    return bool(
+        settings.get("DATABASE_URL")
+        or settings.get("POSTGRES_PASSWORD")
+        or "USE_SQLITE" in settings
+        or settings.get("POSTGRES_HOST", "localhost") not in ("", "localhost")
+    )
+
+
 def cmd_init(_args: argparse.Namespace) -> None:
     """Interactively create or update ~/.kubeintellect/.env."""
     _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -875,8 +943,10 @@ def cmd_init(_args: argparse.Namespace) -> None:
         "KUBEINTELLECT_ADMIN_KEYS", "KUBEINTELLECT_OPERATOR_KEYS", "KUBEINTELLECT_READONLY_KEYS",
     )
     # 1. existing kubeintellect config (highest priority)
-    if _CONFIG_FILE.exists():
-        _load_dotenv_dict(_CONFIG_FILE, existing)
+    had_config = _CONFIG_FILE.exists()
+    if had_config:
+        existing = {k: v for k, v in _env_settings(_CONFIG_FILE).items()
+                    if _EXAMPLE_VALUES.get(k) != v}
     # 2. local .env in cwd
     _local_env = Path(".env")
     if _local_env.exists():
@@ -917,16 +987,22 @@ def cmd_init(_args: argparse.Namespace) -> None:
     # is public: never carry it over, and never let it decide the access level.
     from app.core.public_keys import is_public_api_key
 
-    for var in ("KUBEINTELLECT_ADMIN_KEYS", "KUBEINTELLECT_OPERATOR_KEYS",
-                "KUBEINTELLECT_READONLY_KEYS"):
-        own = ",".join(
-            k for k in (part.strip() for part in existing.get(var, "").split(","))
-            if k and not is_public_api_key(k)
-        )
-        if own:
-            existing[var] = own
-        else:
+    role_vars = ("KUBEINTELLECT_SUPERADMIN_KEYS", "KUBEINTELLECT_ADMIN_KEYS",
+                 "KUBEINTELLECT_OPERATOR_KEYS", "KUBEINTELLECT_READONLY_KEYS",
+                 "KUBEINTELLECT_DASHBOARD_KEYS")
+    public_roles: set[str] = set()  # roles whose value held a published key
+    for var in role_vars:
+        parts = [k for k in (part.strip() for part in existing.get(var, "").split(",")) if k]
+        own = [k for k in parts if not is_public_api_key(k)]
+        if own != parts:
+            public_roles.add(var)
+            existing[var] = ",".join(own)
+        if not own:
             existing.pop(var, None)
+
+    for k, example in _EXAMPLE_VALUES.items():  # the same text from ./.env or the shell
+        if existing.get(k) == example:
+            del existing[k]
 
     # kubectl check — install automatically if missing ────────────────────────
     if subprocess.run(["which", "kubectl"], capture_output=True).returncode != 0:
@@ -939,10 +1015,17 @@ def cmd_init(_args: argparse.Namespace) -> None:
     print(f"\n  {_bold('LLM Provider')}")
     print("    1  OpenAI        (api.openai.com)")
     print("    2  Azure OpenAI  (your own Azure deployment)")
-    current_provider = existing.get("LLM_PROVIDER", "openai")
-    current_choice = "2" if current_provider == "azure" else "1"
-    choice = input(f"\n  Choose [1/2] [{current_choice}]: ").strip() or current_choice
-    provider = "openai" if choice != "2" else "azure"
+    current_provider = existing.get("LLM_PROVIDER", "openai").strip().lower()
+    local = current_provider == "local"  # configured by hand; offer to keep it
+    if local:
+        print("    3  Local         (keep your self-hosted endpoint)")
+    current_choice = {"azure": "2", "local": "3"}.get(current_provider, "1")
+    options = "1/2/3" if local else "1/2"
+    choice = input(f"\n  Choose [{options}] [{current_choice}]: ").strip() or current_choice
+    if local and choice == "3":
+        provider = "local"
+    else:
+        provider = "openai" if choice != "2" else "azure"
     lines: list[str] = [f"LLM_PROVIDER={provider}\n"]
 
     if provider == "openai":
@@ -953,7 +1036,7 @@ def cmd_init(_args: argparse.Namespace) -> None:
             f"OPENAI_COORDINATOR_MODEL={existing.get('OPENAI_COORDINATOR_MODEL', 'gpt-4o')}\n",
             f"OPENAI_SUBAGENT_MODEL={existing.get('OPENAI_SUBAGENT_MODEL', 'gpt-4o-mini')}\n",
         ]
-    else:
+    elif provider == "azure":
         print()
         api_key = _ask("AZURE_OPENAI_API_KEY:", "AZURE_OPENAI_API_KEY",
                        help_text=_HELP["AZURE_OPENAI_API_KEY"])
@@ -984,16 +1067,17 @@ def cmd_init(_args: argparse.Namespace) -> None:
             if ans not in ("n", "no"):
                 _setup_demo_rca()
 
-    # Access level — admin for Kind/test, ask for existing clusters ───────────
-    if kind_created or not kube_path.exists():
-        # Local test cluster — full access is safe
-        access_level = "admin"
-    elif existing.get("KUBEINTELLECT_ADMIN_KEYS"):
+    # Access level — a key you already hold keeps its role; else admin for Kind/test,
+    # and ask for existing clusters ───────────────────────────────────────────
+    if existing.get("KUBEINTELLECT_ADMIN_KEYS"):
         access_level = "admin"
     elif existing.get("KUBEINTELLECT_OPERATOR_KEYS"):
         access_level = "operator"
     elif existing.get("KUBEINTELLECT_READONLY_KEYS"):
         access_level = "readonly"
+    elif kind_created or not kube_path.exists():
+        # Local test cluster — full access is safe
+        access_level = "admin"
     else:
         print(f"\n  {_bold('Access level for this cluster:')}")
         print("    1  admin     — full access, all operations (dev/test clusters)")
@@ -1023,8 +1107,7 @@ def cmd_init(_args: argparse.Namespace) -> None:
     # append is discarded by the template write below and replaced with a hardcoded guess. The
     # guess is right often enough on a default `kind` bridge (172.18.0.2) that the bug hides.
     if _CONFIG_FILE.exists():
-        _written: dict[str, str] = {}
-        _load_dotenv_dict(_CONFIG_FILE, _written)
+        _written = _env_settings(_CONFIG_FILE)
         for _k in ("PROMETHEUS_URL", "LOKI_URL", "GRAFANA_URL"):
             if _written.get(_k):
                 existing[_k] = _written[_k]
@@ -1079,14 +1162,14 @@ def cmd_init(_args: argparse.Namespace) -> None:
 # Choose your AI provider: openai or azure
 {_line("LLM_PROVIDER", "openai")}
 # OpenAI — get key at https://platform.openai.com/api-keys
-{_line("OPENAI_API_KEY", "sk-proj-...")}
+{_line("OPENAI_API_KEY", hint="sk-proj-...")}
 # Main reasoning model (e.g. gpt-4o, gpt-4.1)
 {_line("OPENAI_COORDINATOR_MODEL", "gpt-4o")}
 # Faster/cheaper model for subagents (e.g. gpt-4o-mini, gpt-4.1-mini)
 {_line("OPENAI_SUBAGENT_MODEL", "gpt-4o-mini")}
 # Azure OpenAI — get key at Azure Portal → your resource → Keys and Endpoint
-{_line("AZURE_OPENAI_API_KEY", "your-key")}
-{_line("AZURE_OPENAI_ENDPOINT", "https://your-resource.openai.azure.com/")}
+{_line("AZURE_OPENAI_API_KEY", hint="your-key")}
+{_line("AZURE_OPENAI_ENDPOINT", hint="https://your-resource.openai.azure.com/")}
 # Deployment names from Azure AI Foundry
 {_line("AZURE_COORDINATOR_DEPLOYMENT", "gpt-4o")}
 {_line("AZURE_SUBAGENT_DEPLOYMENT", "gpt-4o-mini")}
@@ -1096,7 +1179,7 @@ def cmd_init(_args: argparse.Namespace) -> None:
 # Set to false (or remove) to use PostgreSQL instead
 {_line("USE_SQLITE", "true")}
 # PostgreSQL — only needed when USE_SQLITE is not set
-{_line("DATABASE_URL", "postgresql://user:pass@localhost:5432/kubeintellect")}
+{_line("DATABASE_URL", hint="postgresql://user:pass@localhost:5432/kubeintellect")}
 {_line("POSTGRES_HOST", "localhost")}
 {_line("POSTGRES_PORT", "5432")}
 {_line("POSTGRES_DB", "kubeintellect")}
@@ -1128,10 +1211,23 @@ def cmd_init(_args: argparse.Namespace) -> None:
 # ── Langfuse LLM tracing (optional) ──────────────────────────────────────────
 # Sign up at https://cloud.langfuse.com or self-host
 {_line("LANGFUSE_ENABLED", "false")}
-{_line("LANGFUSE_HOST", "https://cloud.langfuse.com")}
-{_line("LANGFUSE_PUBLIC_KEY", "pk-lf-...")}
-{_line("LANGFUSE_SECRET_KEY", "sk-lf-...")}
+{_line("LANGFUSE_HOST", hint="https://cloud.langfuse.com")}
+{_line("LANGFUSE_PUBLIC_KEY", hint="pk-lf-...")}
+{_line("LANGFUSE_SECRET_KEY", hint="sk-lf-...")}
 """
+    if had_config:
+        # A re-run edits the user's file. Rewriting it from the template would drop every
+        # setting, comment and role key the wizard does not know about.
+        text = _CONFIG_FILE.read_text(encoding="utf-8")
+        on_disk = _env_settings(_CONFIG_FILE)
+        removed = {k for k, v in on_disk.items() if _EXAMPLE_VALUES.get(k) == v}
+        updates = {k: v for k, v in final.items() if v}
+        for var in public_roles & on_disk.keys():
+            if existing.get(var):
+                updates[var] = existing[var]
+            else:
+                removed.add(var)
+        env_content = _update_env_text(text, updates, removed)
     _CONFIG_FILE.write_text(env_content, encoding="utf-8")
 
     # Configure kube-q with the user key + local URL ───────────────────────────
@@ -1141,7 +1237,10 @@ def cmd_init(_args: argparse.Namespace) -> None:
     _kube_q_existing = _kube_q_env.read_text(encoding="utf-8") if _kube_q_env.exists() else ""
     _kube_q_lines = list(_kube_q_existing.splitlines(keepends=True))
     _kube_q_lines = [l for l in _kube_q_lines if not l.startswith(("KUBE_Q_URL=", "KUBE_Q_API_KEY="))]
-    _kube_q_lines += ["KUBE_Q_URL=http://localhost:8000\n", f"KUBE_Q_API_KEY={user_key}\n"]
+    if _kube_q_lines and not _kube_q_lines[-1].endswith("\n"):
+        _kube_q_lines[-1] += "\n"
+    client_key = user_key.split(",")[0].strip()  # a role may hold a list of keys
+    _kube_q_lines += ["KUBE_Q_URL=http://localhost:8000\n", f"KUBE_Q_API_KEY={client_key}\n"]
     _kube_q_env.write_text("".join(_kube_q_lines), encoding="utf-8")
 
     _level_label = {"admin": _err("admin  (full access)"),
@@ -1159,8 +1258,7 @@ def cmd_init(_args: argparse.Namespace) -> None:
     print(f"  {_ok('✓')}  API key:       {'generated — shown once, below' if key_is_new else 'kept'}")
 
     # Post-write validation ────────────────────────────────────────────────────
-    written: dict[str, str] = {}
-    _load_dotenv_dict(_CONFIG_FILE, written)
+    written = _env_settings(_CONFIG_FILE)
     issues = _validate_config(written)
     if issues:
         print(_warn("\n  Issues detected in the saved configuration:\n"))
@@ -1204,7 +1302,10 @@ def cmd_init(_args: argparse.Namespace) -> None:
 """)
 
     # Resolve database mode now so the systemd service starts without prompting ──
-    _ensure_database()
+    # Not over a choice already in the file: this reads the environment only, and would
+    # add USE_SQLITE=true to a file that points at PostgreSQL.
+    if not (had_config and _database_is_chosen(written)):
+        _ensure_database()
 
     # Offer systemd service so kq works on every new terminal automatically ────
     if _systemd_available():
@@ -1377,7 +1478,7 @@ def _ensure_database() -> None:
     existing = _CONFIG_FILE.read_text(encoding="utf-8") if _CONFIG_FILE.exists() else ""
     if "USE_SQLITE=" not in existing:
         with _CONFIG_FILE.open("a", encoding="utf-8") as f:
-            f.write("USE_SQLITE=true\n")
+            f.write(("\n" if existing and not existing.endswith("\n") else "") + "USE_SQLITE=true\n")
     if interactive:
         print(_ok("  ✓  SQLite mode enabled.") + " Data stored at ~/.kubeintellect/kubeintellect.db\n")
 
