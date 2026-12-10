@@ -484,7 +484,8 @@ def _requires_always_confirm(verb: str, args: list[str], stdin: str | None = Non
 def _is_unscoped_delete(args: list[str]) -> bool:
     """True for `delete --all` / `delete -A`: no object is named and no selector narrows the set."""
     for arg in args:
-        if arg == "--all" or arg.lower() == "--all=true":
+        # pflag reads `1`, `t` and `T` as true as well; only an explicit false narrows nothing away.
+        if arg == "--all" or (arg.startswith("--all=") and arg[6:].lower() not in ("false", "f", "0")):
             return True
     return _is_all_namespaces(args)
 
@@ -2044,6 +2045,13 @@ def _is_all_namespaces(args: list[str]) -> bool:
             return True
         if arg.startswith("--all-namespaces="):
             return arg.split("=", 1)[1].strip().lower() not in ("false", "0", "no")
+    # `-wA`, `-RA`, `-Aowide` and `-A=true` are the same flag.
+    end = args.index("--") if "--" in args else len(args)
+    for arg in args[:end]:
+        grouped = _in_shorthand_group(arg, "A")
+        if grouped:
+            rest = grouped[1]
+            return not rest.startswith("=") or rest[1:].lower() not in ("false", "f", "0")
     return False
 
 
