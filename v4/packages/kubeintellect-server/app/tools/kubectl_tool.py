@@ -1447,10 +1447,16 @@ def _external_manifest_source(verb: str, args: list[str]) -> str | None:
     guards one spelling of a command.
     """
     i = 1
+    end = args.index("--") if "--" in args else len(args)
+    # `-f` is `--follow` on `logs`, so only `-k` is looked for inside a group there.
+    wanted = "k" if verb in _FOLLOW_VERBS else "fk"
     while i < len(args):
         tok = args[i]
         name, value = tok, None
-        if tok.startswith("-") and "=" in tok:
+        grouped = _in_shorthand_group(tok, wanted, verb) if i < end else None
+        if grouped:  # `-Rf x`, `-Rfx`, `-Rf=x`: the flag is not at the start of the token
+            name, value = f"-{grouped[0]}", grouped[1].removeprefix("=") or None
+        elif tok.startswith("-") and "=" in tok:
             name, value = tok.split("=", 1)
         elif not tok.startswith("--") and tok[:2] in ("-f", "-k") and len(tok) > 2:
             name, value = tok[:2], tok[2:]
