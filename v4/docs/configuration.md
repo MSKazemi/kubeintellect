@@ -716,7 +716,7 @@ grounding rate of 0.70 and 0.61, which is why the default floor is 0.9.
 | `SESSION_IDENTITY_CLUSTER_ROLE` | `kubeintellect-session` | The ClusterRole it is bound to, by a RoleBinding in that namespace. |
 | `SESSION_IDENTITY_PROVISION` | `true` | Create the ServiceAccount + RoleBinding in a namespace on its first investigation. `false`: they must already exist (the server then needs only `serviceaccounts/token` on that name). |
 | `SESSION_IDENTITY_TOKEN_SECONDS` | `900` | TokenRequest lifetime, 600–86400 (the API server's minimum is 600); re-minted when under 120 s remain. Also used for the read-only identity. |
-| `READONLY_IDENTITY_ENABLED` | `false` (chart: `true`) | The `readonly` role runs kubectl as `READONLY_IDENTITY_SERVICE_ACCOUNT`, bound cluster-wide to the chart's read-only role, so the API server refuses its writes and Secret reads. Fails closed. Never provisioned by the server. |
+| `READONLY_IDENTITY_ENABLED` | `false` (chart: `true`) | The `readonly` role runs kubectl and helm as `READONLY_IDENTITY_SERVICE_ACCOUNT`, bound cluster-wide to the chart's read-only role, so the API server refuses its writes and Secret reads. Fails closed. Never provisioned by the server. |
 | `READONLY_IDENTITY_SERVICE_ACCOUNT` | `kubeintellect-readonly` | The read-only ServiceAccount. |
 | `READONLY_IDENTITY_NAMESPACE` | `""` | Where it lives; empty = the server pod's own namespace (the chart sets it). |
 | `AUTONOMY_A3_ALLOWLIST` | `""` | Patterns eligible for `A3` auto-fix, as `<playbook>/<namespace-glob>` entries, e.g. `CrashLoopBackOff/dev-*`. |

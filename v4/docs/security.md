@@ -704,9 +704,15 @@ review passes found and for the faked fix, while the repairs the pilots used (`s
 `create configmap`, `delete pod`) succeed; the server, holding only the chart's own roles, provisions and mints, and
 cannot mint a token for any other ServiceAccount.
 
-**Not covered:** `run_helm` keeps the server's identity — Helm stores releases in Secrets, so a Helm read needs Secret
-access; it is read-only and its output is redacted. Outside Helm both identities are off (`SESSION_IDENTITY_ENABLED`,
-`READONLY_IDENTITY_ENABLED`) because the ClusterRoles must exist first; render them with
+**Helm uses the same identity.** `run_helm` runs with the kubeconfig `run_kubectl` would use for the same request.
+Helm keeps releases in Secrets, and neither restricted identity above may read Secrets, so with the chart's own roles
+`helm list`, `status`, `get` and `history` come back `Forbidden` for a `readonly` turn and for a namespace-bound
+investigation; the answer says this is about the identity, not about which releases exist. For a restricted identity
+Helm's `HELM_KUBE*` environment variables are removed (they override the kubeconfig), and `HELM_DRIVER=sql` is refused
+(it reads releases from a database without asking the API server). If the identity cannot be had, helm does not run.
+
+**Not covered:** outside Helm charts both identities are off (`SESSION_IDENTITY_ENABLED`, `READONLY_IDENTITY_ENABLED`)
+because the ClusterRoles must exist first; render them with
 `helm template … --show-only templates/session-identity.yaml --show-only templates/rbac.yaml`.
 
 ### Exactly-once irreversible calls and single-use approvals (ADR-008) {#exactly-once-irreversible-calls-and-single-use-approvals-adr-008}

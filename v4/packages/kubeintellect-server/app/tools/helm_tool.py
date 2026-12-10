@@ -12,6 +12,11 @@ Safety layers:
                                    objects; those documents are removed from the output
   5. subprocess with shell=False — no shell interpolation
   6. Output cap                  — truncate at 6 000 chars
+  7. Identity                    — helm runs with the same kubeconfig `run_kubectl` would use for
+                                   this request (`kubectl_tool._kubectl_env`)
+
+Helm keeps releases in Secrets, so a restricted identity without Secret access gets Forbidden from
+the API server. That is the answer; this tool never retries as the server's own identity.
 
 Layers 3 and 4 were absent until 2026-08-20. "Read-only" was enforced against the *cluster*
 and not against *what may be read*, so this tool answered questions `run_kubectl` refuses:
@@ -23,18 +28,27 @@ product, not about one of its two tools.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import subprocess
+from typing import Annotated
 
 import yaml
 
-from langchain_core.tools import tool
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import InjectedToolArg, tool
 
 from app.core.config import settings
-from app.tools import kubectl_errors
+from app.tools import kubectl_errors, session_identity
 from app.tools.output_policy import mark_unavailable, truncation_marker, unavailable_notice
-from app.tools.kubectl_tool import _blocked_resources, _flag_value, _resource_spellings
+from app.tools.kubectl_tool import (
+    _blocked_resources,
+    _bound_namespace_of,
+    _flag_value,
+    _kubectl_env,
+    _resource_spellings,
+)
 from app.tools.namespace_guard import withheld_note
 from app.utils.logger import get_logger
 
@@ -234,8 +248,31 @@ def _filter_release_namespaces(output: str) -> str:
     return _noting_releases("".join(kept), len(lines) - len(kept))
 
 
+def _helm_env(config) -> tuple[dict[str, str], bool]:
+    """The environment helm runs with for this request, and whether it is a restricted identity.
+
+    The kubeconfig is the one `run_kubectl` would use. For a restricted one, Helm's own `HELM_KUBE*`
+    variables are removed because they override the kubeconfig, and the SQL release driver is refused
+    because it reads releases from a database without asking the API server.
+    """
+    env = _kubectl_env(config)
+    restricted = env["KUBECONFIG"] != os.path.expanduser(settings.KUBECONFIG_PATH)
+    if not restricted:
+        return env, False
+    if env.get("HELM_DRIVER", "").strip().lower() == "sql":
+        raise session_identity.IdentityUnavailable(
+            "HELM_DRIVER=sql reads releases from a database, which a restricted identity does not bound"
+        )
+    return {k: v for k, v in env.items() if not k.startswith("HELM_KUBE")}, True
+
+
 @tool
-def run_helm(command: str) -> str:
+def run_helm(
+    command: str,
+    # The annotation MUST stay exactly `RunnableConfig` (AGENTS.md safety invariant 6): widened,
+    # the run config is not injected and helm silently runs as the server's own identity.
+    config: Annotated[RunnableConfig, InjectedToolArg] = None,  # type: ignore[assignment]
+) -> str:
     """Run a read-only Helm command to inspect release state.
 
     Use this whenever you need to understand the current Helm release
@@ -318,10 +355,23 @@ def run_helm(command: str) -> str:
             "This is an infrastructure namespace."
         )
 
+    # ── 3c. Whose identity ────────────────────────────────────────────────────
+    try:
+        env, restricted = _helm_env(config)
+    except session_identity.IdentityUnavailable as exc:
+        logger.warning(f"run_helm: session identity unavailable, nothing run: {exc}")
+        return (
+            f"[Session identity unavailable] {exc}. This session may only use helm as its own "
+            "restricted Kubernetes identity, so nothing was run. Stop and report this; it is a "
+            "deployment problem, not something a different command can fix."
+        )
+
     # ── 4. Run with shell=False ───────────────────────────────────────────────
     try:
         proc = subprocess.run(
             tokens,
+            env=env,
+            shell=False,
             capture_output=True,
             text=True, encoding="utf-8", errors="replace",
             timeout=30,
@@ -338,6 +388,13 @@ def run_helm(command: str) -> str:
         return f"[Error] Failed to run helm: {exc}"
 
     stdout, stderr = proc.stdout or "", proc.stderr or ""
+    if restricted and proc.returncode != 0 and "unauthorized" in stderr.lower():
+        # Revoked or expired early: the next call mints a fresh token (as in run_kubectl).
+        bound = _bound_namespace_of(config)
+        if bound and settings.SESSION_IDENTITY_ENABLED:
+            session_identity.forget(bound)
+        else:
+            session_identity.forget(session_identity.READONLY_KEY)
 
     # ── 4b. Strip what run_kubectl would never have returned ──────────────────
     # Every `helm get`, not an enumerated pair of subcommands. This read the subcommand as the
@@ -369,6 +426,12 @@ def run_helm(command: str) -> str:
         # classified by the same patterns rather than a second copy of them.
         if kubectl_errors.interpret(detail)[0] in kubectl_errors.TERMINAL_PATTERNS:
             output += "\n" + unavailable_notice("The cluster is not reachable from here.")
+        if restricted and "forbidden" in detail.lower():
+            output += (
+                "\n[This session reads Helm as its own restricted Kubernetes identity. Helm keeps "
+                "releases in Secrets, which that identity may not be allowed to read. This says "
+                "nothing about which releases exist; do not retry.]"
+            )
         # `run_kubectl` has to record whether kubectl printed anything *before* its pipe
         # emulator runs, because `_apply_pipes("")` manufactures "(no matching lines)". Neither
         # helm filter does that — both are the identity on input with nothing in it, which
