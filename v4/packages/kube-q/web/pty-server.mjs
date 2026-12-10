@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { WebSocketServer } from "ws";
 import pty from "node-pty";
+import { originAllowed, parseOrigins } from "./pty-origin.mjs";
 
 // ── .env loader ───────────────────────────────────────────────────────────────
 
@@ -70,6 +71,7 @@ const PORT       = Number(process.env.PTY_PORT ?? 3001);
 const CMD        = process.env.PTY_CMD         ?? "kq";
 const ARGS       = process.env.PTY_ARGS ? process.env.PTY_ARGS.split(",") : [];
 const AUTH_TOKEN = process.env.PTY_AUTH_TOKEN ?? kqEnv.PTY_AUTH_TOKEN ?? "";
+const ALLOWED_ORIGINS = parseOrigins(kqEnv.PTY_ALLOWED_ORIGINS);
 
 if (AUTH_TOKEN) {
   console.log("[pty] auth: enabled (PTY_AUTH_TOKEN set)");
@@ -89,7 +91,15 @@ const server = createServer((req, res) => {
   }
 });
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({
+  server,
+  verifyClient: ({ req }) => {
+    // ignorePort: in dev the page is served by `next dev` on another port of this host.
+    const ok = originAllowed(req.headers, { token: AUTH_TOKEN, allowed: ALLOWED_ORIGINS, ignorePort: true });
+    if (!ok) console.warn(`[pty] origin reject ${req.headers.origin} (set PTY_ALLOWED_ORIGINS or PTY_AUTH_TOKEN)`);
+    return ok;
+  },
+});
 
 // ── Per-connection PTY lifecycle ──────────────────────────────────────────────
 

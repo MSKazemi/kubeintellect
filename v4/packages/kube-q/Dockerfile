@@ -30,6 +30,7 @@ COPY --from=web-builder /build/web/node_modules   node_modules
 COPY --from=web-builder /build/web/public         public
 COPY --from=web-builder /build/web/server.mjs     server.mjs
 COPY --from=web-builder /build/web/pty-server.mjs pty-server.mjs
+COPY --from=web-builder /build/web/pty-origin.mjs pty-origin.mjs
 
 EXPOSE 3000
 
