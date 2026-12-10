@@ -14,16 +14,16 @@ from collections.abc import Callable
 import httpx
 from rich.console import Group, RenderableType
 from rich.live import Live
-from rich.markdown import Markdown
+from rich.markup import escape
 from rich.panel import Panel
 from rich.spinner import Spinner
 from rich.text import Text
 
 from kube_q.cli.renderer import (
     NEW_SERVER_HINT,
-    _plain_output,
     console,
     error_timestamp,
+    is_output_plain,
     plan_panel,
     print_response,
     render_error_event,
@@ -31,6 +31,7 @@ from kube_q.cli.renderer import (
     render_status,
     render_tool_call,
 )
+from kube_q.cli.safe_output import SafeMarkdown
 from kube_q.core.config import DEFAULT_URL
 from kube_q.core.transport import (
     QUERY_RETRY_DELAYS,
@@ -41,6 +42,7 @@ from kube_q.core.transport import (
     describe_error,
     iter_sse,
     make_client,
+    safe_to_resend,
 )
 from kube_q.invocation import command_name
 
@@ -71,6 +73,29 @@ def unreachable_hint(url: str) -> str:
     )
 
 
+def _answer_body(answer: str, gate: str) -> RenderableType:
+    """The streamed answer, with any approval request kept out of the Markdown renderer.
+
+    ``gate`` is the server's approval message — the command, the cluster and the YAML. Markdown
+    can hide or restyle parts of it (a ``` line inside the YAML closes the code block early), so
+    it is shown character for character.
+    """
+    if is_output_plain():
+        return Text(answer + gate)
+    if not gate:
+        return SafeMarkdown(answer)
+    return Group(SafeMarkdown(answer), Text(gate))
+
+
+def _print_unsent_reply_warning() -> None:
+    console.print(
+        "[yellow]The connection dropped after your approval reply was sent, so it was "
+        "not sent again.[/yellow]\n"
+        "[dim]The change may or may not have run. Check the cluster before you answer "
+        "another approval request.[/dim]"
+    )
+
+
 def _stream_once(
     url: str,
     payload: dict,
@@ -89,6 +114,8 @@ def _stream_once(
     Rendering callbacks are injected so core transport logic has no Rich deps.
     """
     full_text = ""
+    answer_text = ""
+    gate_text = ""
     hitl_pending = False
     action_id: str | None = None
     last_usage: dict | None = None
@@ -126,9 +153,9 @@ def _stream_once(
                 )
                 return "", False, None, None
             if resp.status_code != 200:
-                body = resp.read().decode()
+                body = resp.read().decode(errors="replace")
                 live.stop()
-                console.print(f"[red][HTTP {resp.status_code}] {body}[/red]")
+                console.print(f"[red][HTTP {resp.status_code}] {escape(body)}[/red]")
                 return "", False, None, None
 
             first_token = True
@@ -154,7 +181,7 @@ def _stream_once(
                         msg = ki.get("message") or ki.get("phase") or ""
                         if msg and not first_token:
                             # Spinner is gone — drop a dim breadcrumb above the area.
-                            console.print(f"[muted]⚙ {msg}[/muted]")
+                            console.print(f"[muted]⚙ {escape(str(msg))}[/muted]")
                         elif msg:
                             body = Spinner(
                                 "dots",
@@ -197,7 +224,11 @@ def _stream_once(
                         live.transient = False
                         first_token = False
                     full_text += content
-                    body = Markdown(full_text) if not _plain_output else Text(full_text)
+                    if choice.get("hitl_required"):
+                        gate_text += content
+                    else:
+                        answer_text += content
+                    body = _answer_body(answer_text, gate_text)
                     live.update(_compose())
                 # Trust the side channel wherever it appears, exactly as non_stream_query
                 # does. This used to be nested under `finish == "stop"`, and the two are never
@@ -303,13 +334,16 @@ def stream_query(
                 return _stream_once(url, payload, headers, client, chat_path=chat_path,
                                     agent_name=agent_name)
             except httpx.TransportError as exc:
-                reason = describe_error(url, exc)
+                reason = escape(describe_error(url, exc))
                 if attempt == 0:
                     console.print(
                         f"\n{error_timestamp()}[red]Disconnected:[/red] {reason}"
                     )
                 else:
                     console.print(f"{error_timestamp()}[dim]    → {reason}[/dim]")
+                if not safe_to_resend(messages[-1]["content"], exc):
+                    _print_unsent_reply_warning()
+                    return "", False, None, None
 
     console.print(
         f"{error_timestamp()}[red]  All retries failed.[/red] "
@@ -371,14 +405,14 @@ def non_stream_query(
                     )
                     return "", False, None, None
                 if resp.status_code != 200:
-                    console.print(f"[red][HTTP {resp.status_code}] {resp.text}[/red]")
+                    console.print(f"[red][HTTP {resp.status_code}] {escape(resp.text)}[/red]")
                     return "", False, None, None
 
                 try:
                     data = resp.json()
                     _logger.debug("non_stream response body=%s", resp.text[:4000])
                 except json.JSONDecodeError as e:
-                    console.print(f"[red]Invalid JSON from server: {e}[/red]")
+                    console.print(f"[red]Invalid JSON from server: {escape(str(e))}[/red]")
                     _logger.error("non_stream invalid JSON: %s — body=%s", e, resp.text[:500])
                     return "", False, None, None
 
@@ -387,7 +421,8 @@ def non_stream_query(
                     text = choice_data["message"]["content"]
                 except (KeyError, IndexError) as e:
                     console.print(
-                        f"[red]Unexpected response structure (missing {e}): {data}[/red]"
+                        f"[red]Unexpected response structure (missing {escape(str(e))}): "
+                        f"{escape(str(data))}[/red]"
                     )
                     return "", False, None, None
 
@@ -407,17 +442,20 @@ def non_stream_query(
                 console.print(
                     f"[bold cyan]{agent_name}:[/bold cyan]  [dim]({elapsed:.1f}s{token_str})[/dim]"
                 )
-                print_response(text)
+                print_response(text, verbatim=bool(hitl_pending))
                 return text, hitl_pending, action_id, usage
 
             except httpx.TransportError as exc:
-                reason = describe_error(url, exc)
+                reason = escape(describe_error(url, exc))
                 if attempt == 0:
                     console.print(
                         f"\n{error_timestamp()}[red]Disconnected:[/red] {reason}"
                     )
                 else:
                     console.print(f"{error_timestamp()}[dim]    → {reason}[/dim]")
+                if not safe_to_resend(messages[-1]["content"], exc):
+                    _print_unsent_reply_warning()
+                    return "", False, None, None
 
     console.print(
         f"{error_timestamp()}[red]  All retries failed.[/red] "

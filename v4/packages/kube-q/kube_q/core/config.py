@@ -24,6 +24,36 @@ LOG_FILE   = CONFIG_DIR / "kube-q.log"
 # KubeIntellect is self-hosted: this is where `kubeintellect serve` listens.
 DEFAULT_URL = "http://localhost:8000"
 
+
+# ── Private files ─────────────────────────────────────────────────────────────
+# Everything under CONFIG_DIR can hold a secret: API keys in the .env files, and cluster data
+# and attached file contents in the history. The umask would leave them readable by every
+# account on the machine.
+
+def restrict(path: Path, mode: int = 0o600) -> None:
+    """Make *path* private to its owner. Warns rather than fails where that is not possible."""
+    try:
+        os.chmod(path, mode)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        logging.getLogger("kube_q").warning("cannot restrict %s: %s", path, exc)
+
+
+def ensure_private_dir() -> None:
+    """Create CONFIG_DIR, and close it to other accounts (also if it already existed)."""
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    restrict(CONFIG_DIR, 0o700)
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write *text* to *path*, readable by its owner only."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o600)
+    with open(fd, "w", encoding="utf-8") as f:
+        restrict(path)          # an existing file keeps its old mode until told otherwise
+        f.truncate(0)
+        f.write(text)
+
 # ── Config dataclass ──────────────────────────────────────────────────────────
 
 @dataclass
@@ -316,7 +346,7 @@ def load_config(strict: bool = True) -> Config:
     with a formatted error list. Tests pass strict=False to get the raw Config
     back regardless of validity.
     """
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    ensure_private_dir()
 
     # Precedence, lowest → highest. Every layer really can override the one below it; until
     # 2026-08-24 the first file loaded won instead, making a profile and a project-local `.env`
@@ -396,7 +426,7 @@ def setup_logging(log_level: str = "INFO", debug: bool = False) -> None:
     When *debug* is True the level is forced to DEBUG and a second handler
     writes brief lines to stderr so the user sees live HTTP chatter.
     """
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    ensure_private_dir()
 
     effective_level = logging.DEBUG if debug else getattr(logging, log_level.upper(), logging.INFO)
 
@@ -420,6 +450,7 @@ def setup_logging(log_level: str = "INFO", debug: bool = False) -> None:
             backupCount=3,
             encoding="utf-8",
         )
+        restrict(LOG_FILE)
         fh.setLevel(effective_level)
         fh.setFormatter(file_fmt)
         logger.addHandler(fh)

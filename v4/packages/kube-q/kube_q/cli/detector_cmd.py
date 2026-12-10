@@ -32,9 +32,10 @@ import json
 import sys
 import uuid
 
-from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
+from kube_q.cli.safe_output import SafeConsole
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client, server_detail
 from kube_q.invocation import as_invoked
@@ -53,7 +54,7 @@ def run(argv: list[str]) -> int:
     sub = argv[0]
     rest = argv[1:]
     cfg = load_config()
-    console = Console()
+    console = SafeConsole()
     base = f"{cfg.url.rstrip('/')}/v1/detectors"
     headers = build_headers(cfg.api_key, "detector", str(uuid.uuid4()))
 
@@ -96,9 +97,9 @@ def run(argv: list[str]) -> int:
                         data = r.json()
                     except Exception:  # noqa: BLE001 — a non-JSON error body is still a refusal
                         data = {}
-                    console.print(f"[yellow]Not staged.[/yellow] {_detail(r)}")
+                    console.print(f"[yellow]Not staged.[/yellow] {escape(_detail(r))}")
                     for err in data.get("errors", []) or []:
-                        console.print(f"  [red]·[/red] {err}")
+                        console.print(f"  [red]·[/red] {escape(str(err))}")
                     if data.get("compiled") is not None:
                         console.print_json(json.dumps(data.get("compiled")))
                     return 3
@@ -108,20 +109,21 @@ def run(argv: list[str]) -> int:
                 source = (data.get("compilation") or {}).get("source")
                 if staged:
                     console.print(
-                        f"[green]Staged shadow detector[/green] [cyan]{data['name']}[/cyan]"
+                        "[green]Staged shadow detector[/green] "
+                        f"[cyan]{escape(str(data['name']))}[/cyan]"
                         + (" [dim](stored compilation reused)[/dim]" if source == "stored" else "")
                     )
                 elif data.get("stored"):
                     # 202: the row exists but no engine here has loaded it. Not exit 0 — nothing
                     # is watching yet — and not 3 — something WAS stored, and re-running the same
                     # command reuses that compilation and re-checks.
-                    console.print(
-                        f"[yellow]Stored but NOT loaded:[/yellow] [cyan]{data.get('name')}[/cyan]")
-                    console.print(f"  {data.get('staged_reason', '')}")
+                    name = escape(str(data.get("name")))
+                    console.print(f"[yellow]Stored but NOT loaded:[/yellow] [cyan]{name}[/cyan]")
+                    console.print(f"  {escape(str(data.get('staged_reason', '')))}")
                 else:
                     console.print("[yellow]Not staged.[/yellow]")
                     for err in data.get("errors", []):
-                        console.print(f"  [red]·[/red] {err}")
+                        console.print(f"  [red]·[/red] {escape(str(err))}")
                 console.print_json(json.dumps(data.get("compiled", {})))
                 # The exit code is the only machine-readable signal of whether a detector is on
                 # duty. Returning 0 for a refusal told `kq detector new … && …` that a detector
@@ -144,10 +146,10 @@ def run(argv: list[str]) -> int:
                 for col in ("name", "source", "status", "reviewed_by", "created_from"):
                     table.add_column(col)
                 for d in dets:
-                    table.add_row(
+                    table.add_row(*(escape(str(cell)) for cell in (
                         d.get("name", ""), d.get("source", ""), d.get("status", ""),
                         d.get("reviewed_by") or "", str(d.get("created_from") or "")[:40],
-                    )
+                    )))
                 console.print(table)
                 return 0
 
@@ -170,14 +172,15 @@ def run(argv: list[str]) -> int:
                     cap = body["buffer"].get("capacity")
                     caveats.append(
                         f"the {cap}-firing buffer is full, so older firings were dropped")
-                console.print(f"[cyan]{rest[0]}[/cyan]: {len(found)} shadow firing(s)")
+                console.print(f"[cyan]{escape(rest[0])}[/cyan]: {len(found)} shadow firing(s)")
                 if caveats:
                     console.print(
                         f"  [yellow]⚠[/yellow] not a measurement of precision — "
-                        f"{' and '.join(caveats)}.")
+                        f"{escape(' and '.join(caveats))}.")
                 for f in found[-20:]:
                     where = f"{f.get('namespace')}/{f.get('object')}"
-                    console.print(f"  · {where} — {f.get('evidence', '')[:70]}")
+                    evidence = escape(str(f.get("evidence", ""))[:70])
+                    console.print(f"  · {escape(where)} — {evidence}")
                 return 0
 
             if sub in ("promote", "reject"):
@@ -195,23 +198,25 @@ def run(argv: list[str]) -> int:
                     # It was exit 1, "the request failed", indistinguishable from the store
                     # being down — so a script's retry loop would retry a dead detector forever.
                     console.print(
-                        f"[red]✗ {rest[0]} was NOT {action}d[/red] — {_detail(r)}")
+                        f"[red]✗ {escape(rest[0])} was NOT {action}d[/red] — "
+                        f"{escape(_detail(r))}")
                     console.print(
                         "[dim]Nothing changed. The detector was rejected on its merits, not the "
                         "request — retrying will not help.[/dim]")
                     return 3
                 if r.status_code == 404:
                     # Says which thing is missing. "Detector command failed" reads as our side.
-                    console.print(f"[red]No detector named '{rest[0]}'.[/red]")
+                    console.print(f"[red]No detector named '{escape(rest[0])}'.[/red]")
                     return 1
                 r.raise_for_status()
-                console.print(f"[green]{rest[0]} → {r.json().get('status')}[/green]")
+                status = escape(str(r.json().get("status")))
+                console.print(f"[green]{escape(rest[0])} → {status}[/green]")
                 return 0
 
             print(as_invoked(__doc__ or ""))
             return 2
     except Exception as exc:
-        console.print(f"[red]Detector command failed:[/red] {explain(exc)}")
+        console.print(f"[red]Detector command failed:[/red] {escape(explain(exc))}")
         return 1
 
 

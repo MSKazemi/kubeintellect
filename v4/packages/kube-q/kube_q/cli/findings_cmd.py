@@ -12,10 +12,10 @@ import sys
 import time
 import uuid
 
-from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
+from kube_q.cli.safe_output import SafeConsole
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client
 from kube_q.invocation import as_invoked
@@ -37,7 +37,7 @@ def run(argv: list[str]) -> int:
         return 2
 
     cfg = load_config()
-    console = Console()
+    console = SafeConsole()
     url = f"{cfg.url.rstrip('/')}/v1/findings"
     headers = build_headers(cfg.api_key, "findings", str(uuid.uuid4()))
 
@@ -47,7 +47,7 @@ def run(argv: list[str]) -> int:
             response.raise_for_status()
             data = response.json()
     except Exception as exc:
-        console.print(f"[red]Findings fetch failed:[/red] {explain(exc)}")
+        console.print(f"[red]Findings fetch failed:[/red] {escape(explain(exc))}")
         return 1
 
     state = data.get("sensorium")
@@ -60,7 +60,7 @@ def run(argv: list[str]) -> int:
         # names which one; say that instead of guessing.
         reason = data.get("sensorium_reason")
         if reason:
-            console.print(f"[yellow]Sensorium is not perceiving[/yellow] — {reason}")
+            console.print(f"[yellow]Sensorium is not perceiving[/yellow] — {escape(str(reason))}")
         else:
             # A server older than `sensorium_reason` cannot say which of the four it is,
             # and neither can we. Say that, rather than picking the likeliest cause.
@@ -73,14 +73,14 @@ def run(argv: list[str]) -> int:
         # No watch stream is connected, so an empty list is "not watching", not
         # "nothing wrong". Never print the reassuring green line here.
         console.print(
-            f"[red]Sensorium is not watching[/red] (state: {state}) — "
+            f"[red]Sensorium is not watching[/red] (state: {escape(str(state))}) — "
             "an empty result here does NOT mean the cluster is healthy."
         )
         for st in data.get("streams", []):
             mark = "stopped" if st.get("stopped") else "reconnecting"
             console.print(
-                f"  [yellow]•[/yellow] {st.get('name', '?')}: {mark}"
-                f" — {st.get('last_error') or 'no reason recorded'}"
+                f"  [yellow]•[/yellow] {escape(str(st.get('name', '?')))}: {mark}"
+                f" — {escape(str(st.get('last_error') or 'no reason recorded'))}"
             )
         if not data.get("streams"):
             console.print("  [yellow]•[/yellow] no watch streams have started yet")
@@ -94,9 +94,8 @@ def run(argv: list[str]) -> int:
             "[red]Predictive detection is blind[/red] — Prometheus could not be queried, "
             "so no predicted finding could have fired."
         )
-        console.print(
-            f"  [yellow]•[/yellow] {data.get('predictive_error') or 'no reason recorded'}"
-        )
+        why = escape(str(data.get("predictive_error") or "no reason recorded"))
+        console.print(f"  [yellow]•[/yellow] {why}")
 
     # Same rule for the instant PromQL predicates (#20): a query that could not run is not a
     # condition that does not hold. Older servers omit the field, which reads as not blind.
@@ -106,9 +105,8 @@ def run(argv: list[str]) -> int:
             "[red]PromQL detection is blind[/red] — a detector query could not be evaluated, "
             "so a metric-side finding may not have fired."
         )
-        console.print(
-            f"  [yellow]•[/yellow] {data.get('promql_error') or 'no reason recorded'}"
-        )
+        why = escape(str(data.get("promql_error") or "no reason recorded"))
+        console.print(f"  [yellow]•[/yellow] {why}")
 
     # `active` needs only one connected stream. The others may be refused or still retrying.
     down = (
@@ -141,7 +139,7 @@ def run(argv: list[str]) -> int:
         )
         console.print(
             f"  [yellow]•[/yellow] observation queue high-water "
-            f"{queue.get('high_water', 'not reported')}"
+            f"{escape(str(queue.get('high_water', 'not reported')))}"
         )
 
     # Everything else the server knows it cannot see. Some of it, a namespace scope for one,
@@ -190,7 +188,7 @@ def run(argv: list[str]) -> int:
     table.add_column("evidence")
     for f in findings:
         fired = time.strftime("%H:%M:%S", time.localtime(f.get("fired_at", 0)))
-        evidence = str(f.get("evidence", ""))[:70]
+        evidence = escape(str(f.get("evidence", ""))[:70])
         # Predicted (anticipatory, ADR-010) findings are flagged inline so the
         # table keeps its column layout.
         if f.get("severity") == "predicted":
@@ -199,9 +197,9 @@ def run(argv: list[str]) -> int:
             evidence = f"[magenta]⚠ predicted{eta_txt}[/magenta] " + evidence
         table.add_row(
             fired,
-            f.get("playbook", "?"),
-            f.get("namespace", ""),
-            f.get("object", ""),
+            escape(str(f.get("playbook", "?"))),
+            escape(str(f.get("namespace", ""))),
+            escape(str(f.get("object", ""))),
             evidence,
         )
     console.print(table)

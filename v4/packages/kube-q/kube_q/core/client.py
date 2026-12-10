@@ -55,8 +55,10 @@ from kube_q.core.transport import (
     describe_error,
     health_failure_reason,
     health_status_reason,
+    is_gate_reply,
     iter_sse,
     make_client,
+    safe_to_resend,
 )
 
 _logger = logging.getLogger(__name__)
@@ -126,7 +128,8 @@ class KubeQClient:
         sid = session_id or str(uuid.uuid4())
         request_id = f"req-{uuid.uuid4()}"
         content = text
-        if namespace:
+        # A prefixed "approve" is no longer an approval: the server would cancel the change.
+        if namespace and not is_gate_reply(text):
             content = f"[context: namespace={namespace}] {content}"
 
         messages = [{"role": "user", "content": content}]
@@ -165,6 +168,8 @@ class KubeQClient:
                 except httpx.TransportError as exc:
                     reason = describe_error(self.url, exc)
                     _logger.warning("attempt %d failed: %s", attempt, reason)
+                    if not safe_to_resend(content, exc):
+                        break
                     if attempt < len(QUERY_RETRY_DELAYS):
                         time.sleep(QUERY_RETRY_DELAYS[attempt])
 
@@ -191,7 +196,8 @@ class KubeQClient:
         sid = session_id or str(uuid.uuid4())
         rid = request_id or f"req-{uuid.uuid4()}"
         content = text
-        if namespace:
+        # A prefixed "approve" is no longer an approval: the server would cancel the change.
+        if namespace and not is_gate_reply(text):
             content = f"[context: namespace={namespace}] {content}"
 
         messages = [{"role": "user", "content": content}]
@@ -227,8 +233,8 @@ class KubeQClient:
                             _warn_if_lossy(stats)
                     return  # clean end of stream
                 except httpx.TransportError as exc:
-                    if yielded_any:
-                        raise  # partial stream: can't retry without duplicate delivery
+                    if yielded_any or not safe_to_resend(content, exc):
+                        raise  # partial stream or delivered approval: never send twice
                     last_exc = exc
                     reason = describe_error(self.url, exc)
                     _logger.warning("stream attempt %d failed: %s", attempt, reason)
@@ -319,7 +325,8 @@ class AsyncKubeQClient:
         """
         sid = session_id or str(uuid.uuid4())
         request_id = f"req-{uuid.uuid4()}"
-        content = f"[context: namespace={namespace}] {text}" if namespace else text
+        prefixed = namespace and not is_gate_reply(text)
+        content = f"[context: namespace={namespace}] {text}" if prefixed else text
         messages = [{"role": "user", "content": content}]
         payload = build_payload(messages, user, False, self.model)
         headers = build_headers(self.api_key, sid, request_id)
@@ -352,6 +359,8 @@ class AsyncKubeQClient:
                 except httpx.TransportError as exc:
                     reason = describe_error(self.url, exc)
                     _logger.warning("async query attempt %d failed: %s", attempt, reason)
+                    if not safe_to_resend(content, exc):
+                        break
                     if attempt < len(QUERY_RETRY_DELAYS):
                         import asyncio
                         await asyncio.sleep(QUERY_RETRY_DELAYS[attempt])
@@ -377,7 +386,8 @@ class AsyncKubeQClient:
 
         sid = session_id or str(uuid.uuid4())
         rid = request_id or f"req-{uuid.uuid4()}"
-        content = f"[context: namespace={namespace}] {text}" if namespace else text
+        prefixed = namespace and not is_gate_reply(text)
+        content = f"[context: namespace={namespace}] {text}" if prefixed else text
         messages = [{"role": "user", "content": content}]
         payload = build_payload(messages, user, True, self.model)
         headers = build_headers(self.api_key, sid, rid, accept="text/event-stream")
@@ -412,8 +422,8 @@ class AsyncKubeQClient:
                             _warn_if_lossy(stats)  # see the sync twin: a `break` closes us here
                     return  # clean end of stream
                 except httpx.TransportError as exc:
-                    if yielded_any:
-                        raise  # partial stream: can't retry without duplicate delivery
+                    if yielded_any or not safe_to_resend(content, exc):
+                        raise  # partial stream or delivered approval: never send twice
                     last_exc = exc
                     reason = describe_error(self.url, exc)
                     _logger.warning("async stream attempt %d failed: %s", attempt, reason)

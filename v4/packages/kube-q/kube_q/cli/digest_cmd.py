@@ -8,9 +8,9 @@ from __future__ import annotations
 import sys
 import uuid
 
-from rich.console import Console
-from rich.markdown import Markdown
+from rich.markup import escape
 
+from kube_q.cli.safe_output import SafeConsole, SafeMarkdown
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client
 from kube_q.invocation import as_invoked
@@ -32,7 +32,7 @@ def run(argv: list[str]) -> int:
         return 2
 
     cfg = load_config()
-    console = Console()
+    console = SafeConsole()
     url = f"{cfg.url.rstrip('/')}/v1/digest"
     headers = build_headers(cfg.api_key, "digest", str(uuid.uuid4()))
     try:
@@ -41,10 +41,10 @@ def run(argv: list[str]) -> int:
                 url, headers=headers, params={"hours": hours, "format": "markdown"}
             )
             response.raise_for_status()
-            console.print(Markdown(response.json().get("markdown", "")))
+            console.print(SafeMarkdown(response.json().get("markdown", "")))
             return 0
     except Exception as exc:
-        console.print(f"[red]Digest fetch failed:[/red] {explain(exc)}")
+        console.print(f"[red]Digest fetch failed:[/red] {escape(explain(exc))}")
         return 1
 
 

@@ -6,13 +6,13 @@ and side-channel event renderers for the CLI.
 import datetime
 import sys
 
-from rich.console import Console
 from rich.live import Live
-from rich.markdown import Markdown
+from rich.markup import escape
 from rich.panel import Panel
 from rich.spinner import Spinner
 from rich.text import Text
 
+from kube_q.cli.safe_output import SafeConsole, SafeMarkdown, clean
 from kube_q.cli.theme import PLAN_ICONS, get_theme
 from kube_q.invocation import command_name
 
@@ -25,7 +25,7 @@ def error_timestamp() -> str:
 # Themed once here (see kube_q.cli.theme). Tests and other modules import this
 # singleton, so the theme applies everywhere markup is printed.
 
-console = Console(highlight=False, theme=get_theme())
+console = SafeConsole(highlight=False, theme=get_theme())
 
 # ── ANSI colour helpers (used for input() prompts only) ──────────────────────
 
@@ -103,9 +103,9 @@ def _print_not_connected_panel(url: str, reason: str) -> None:
     """Show an actionable panel when the backend is unreachable."""
     ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     console.print(Panel(
-        f"[red bold]✗ Cannot reach:[/red bold] {url}\n"
+        f"[red bold]✗ Cannot reach:[/red bold] {escape(url)}\n"
         f"[dim]  Time:   {ts}[/dim]\n"
-        f"[dim]  Reason: {reason}[/dim]\n\n"
+        f"[dim]  Reason: {escape(reason)}[/dim]\n\n"
         "[bold]To configure the backend URL:[/bold]\n"
         f"  [yellow]{command_name()} --url http://HOST:8000[/yellow]"
         "          One-time launch flag\n"
@@ -132,6 +132,11 @@ def set_output_plain(plain: bool) -> None:
     _plain_output = plain
 
 
+def is_output_plain() -> bool:
+    """True under ``--output plain``. Read at call time, not copied at import."""
+    return _plain_output
+
+
 # ── Response rendering ────────────────────────────────────────────────────────
 
 # Maximum number of lines before auto-paging, regardless of actual terminal height.
@@ -146,12 +151,16 @@ def _should_use_pager(text: str) -> bool:
     return text.count("\n") > threshold
 
 
-def print_response(text: str) -> None:
-    """Render assistant response, paging long output. Respects --output plain."""
+def print_response(text: str, *, verbatim: bool = False) -> None:
+    """Render assistant response, paging long output. Respects --output plain.
+
+    ``verbatim`` skips Markdown. It is for a message the operator approves from: what is shown
+    has to be the characters that were sent.
+    """
     if _plain_output:
-        print(text)
+        print(clean(text))
         return
-    md = Markdown(text)
+    md = Text(text) if verbatim else SafeMarkdown(text)
     if _should_use_pager(text):
         with console.pager(styles=False):
             console.print(md)
@@ -177,25 +186,27 @@ def render_status(event: dict, live: Live, first_token: bool) -> None:
     if first_token:
         live.update(Spinner("dots", text=Text.assemble((" ", ""), (msg, "dim cyan"))))
     else:
-        console.print(f"[dim]⚙ {msg}[/dim]")
+        console.print(f"[dim]⚙ {escape(str(msg))}[/dim]")
 
 
 def render_tool_call(event: dict) -> None:
     """Render a ``tool_call`` side-channel event above the live area."""
     tool = event.get("tool", "")
     msg = event.get("message", "")
+    # `Text`, not markup: the message carries the command that ran, and `[...]` inside a
+    # command must not be read as a style tag and disappear from what the operator sees.
     if tool and msg:
-        console.print(f"[dim cyan]⚙ {tool}[/dim cyan][dim] → {msg}[/dim]")
+        console.print(Text.assemble((f"⚙ {tool}", "dim cyan"), (f" → {msg}", "dim")))
     elif tool:
-        console.print(f"[dim cyan]⚙ {tool}[/dim cyan]")
+        console.print(Text(f"⚙ {tool}", style="dim cyan"))
     elif msg:
-        console.print(f"[dim]⚙ {msg}[/dim]")
+        console.print(Text(f"⚙ {msg}", style="dim"))
 
 
 def render_error_event(event: dict) -> None:
     """Render an ``error`` side-channel event."""
     console.print(
-        f"{error_timestamp()}[red]✗ {event.get('message', str(event))}[/red]"
+        f"{error_timestamp()}[red]✗ {escape(str(event.get('message', str(event))))}[/red]"
     )
 
 
@@ -222,7 +233,7 @@ def plan_panel(event: dict) -> Panel | None:
             desc = str(s)
             status = "pending"
         icon = PLAN_ICONS.get(status, PLAN_ICONS["pending"])
-        parts.append(f"  {icon} [accent]{i}.[/accent] {desc}")
+        parts.append(f"  {icon} [accent]{i}.[/accent] {escape(str(desc))}")
     return Panel(
         "\n".join(parts),
         title="[plan.title]Investigation Plan[/plan.title]",
@@ -253,9 +264,9 @@ def render_status_footer(
     """
     parts: list[str] = []
     if kube_context:
-        parts.append(f"[footer.key]ctx[/footer.key] {kube_context}")
+        parts.append(f"[footer.key]ctx[/footer.key] {escape(kube_context)}")
     if namespace:
-        parts.append(f"[footer.key]ns[/footer.key] {namespace}")
+        parts.append(f"[footer.key]ns[/footer.key] {escape(namespace)}")
     if total_tokens:
         parts.append(f"{total_tokens:,} tok")
     if cost:
@@ -271,13 +282,16 @@ def render_hitl_panel(command: str | None = None) -> None:
     ``command`` is the proposed command/action text when the server provides it;
     otherwise a generic approval prompt is shown.
     """
-    body = "[warn]This action needs your approval before it runs.[/warn]\n"
+    body = Text.from_markup("[warn]This action needs your approval before it runs.[/warn]\n")
     if command:
-        body += f"\n[muted]Proposed:[/muted]\n  [bold]{command}[/bold]\n"
-    body += (
+        # Appended as plain text: the command must read exactly as it will run.
+        body.append_text(Text.from_markup("\n[muted]Proposed:[/muted]\n  "))
+        body.append(command, style="bold")
+        body.append("\n")
+    body.append_text(Text.from_markup(
         "\n[accent]/approve[/accent] to run it"
         "    [accent]/deny[/accent] to cancel"
-    )
+    ))
     console.print(Panel(
         body,
         title="[warn]Approval required[/warn]",
@@ -305,8 +319,8 @@ def format_search_results(results: list[dict]) -> None:
     )
     for r in results:
         snippet = r.get("snippet") or ""
-        snippet = snippet.replace(">>>", "[bold yellow]").replace("<<<", "[/bold yellow]")
-        title = r.get("title") or "[dim](untitled)[/dim]"
+        snippet = escape(snippet).replace(">>>", "[bold yellow]").replace("<<<", "[/bold yellow]")
+        title = escape(r["title"]) if r.get("title") else "[dim](untitled)[/dim]"
         updated = (r.get("updated_at") or "")[:16].replace("T", " ")
         table.add_row(
             (r.get("session_id") or "")[:8],
@@ -335,7 +349,7 @@ def format_branches(branches: list[dict], current_id: str) -> None:
     )
     for b in branches:
         marker = "[bold cyan]→[/bold cyan]" if b["session_id"] == current_id else ""
-        title = b.get("title") or "[dim](untitled)[/dim]"
+        title = escape(b["title"]) if b.get("title") else "[dim](untitled)[/dim]"
         updated = (b.get("updated_at") or "")[:16].replace("T", " ")
         bp = str(b.get("branch_point") or "—")
         table.add_row(
@@ -385,9 +399,9 @@ def _print_sessions_table(sessions: list[dict]) -> None:
         show_lines=False,
     )
     for s in sessions:
-        title = s["title"] or "[dim](untitled)[/dim]"
-        ns = s["namespace"] or "[dim]—[/dim]"
-        ctx = s.get("kube_context") or "[dim]—[/dim]"
+        title = escape(s["title"]) if s["title"] else "[dim](untitled)[/dim]"
+        ns = escape(s["namespace"]) if s["namespace"] else "[dim]—[/dim]"
+        ctx = escape(s["kube_context"]) if s.get("kube_context") else "[dim]—[/dim]"
         updated = s["updated_at"][:19].replace("T", " ") if s["updated_at"] else "—"
         total_tok = s.get("total_tokens", 0)
         tok_str = f"{total_tok:,}" if total_tok else "[dim]—[/dim]"

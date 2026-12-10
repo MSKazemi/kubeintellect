@@ -9,11 +9,12 @@ import re
 
 from prompt_toolkit.shortcuts import radiolist_dialog
 from prompt_toolkit.styles import Style as PTStyle
-from rich.markdown import Markdown
+from rich.markup import escape
 from rich.rule import Rule
 
 from kube_q.cli import store
 from kube_q.cli.renderer import _print_sessions_table, console, print_store_failure
+from kube_q.cli.safe_output import SafeMarkdown
 from kube_q.core.session import SessionState
 
 # ── Interactive session picker ────────────────────────────────────────────────
@@ -66,7 +67,8 @@ def _pick_session_interactive(limit: int = 20) -> str | None:
             style=_PICKER_STYLE,
         ).run()
     except Exception as exc:  # noqa: BLE001
-        console.print(f"[warn]Picker unavailable ({exc}). Showing table instead.[/warn]")
+        why = escape(str(exc))
+        console.print(f"[warn]Picker unavailable ({why}). Showing table instead.[/warn]")
         _print_sessions_table(sessions)
         return None
     return result
@@ -117,12 +119,12 @@ def _render_message(msg: dict, index: int, user_name: str, agent_name: str) -> N
     marker = f"[muted]\\[#{index}][/muted] "
     if role == "user":
         display = _CONTEXT_PREFIX_RE.sub("", content)
-        console.print(f"{marker}[user]{user_name}:[/user] {display}")
+        console.print(f"{marker}[user]{user_name}:[/user] {escape(display)}")
     elif role == "assistant":
         console.print(f"{marker}[agent]{agent_name}:[/agent]")
-        console.print(Markdown(content))
+        console.print(SafeMarkdown(content))
     else:
-        console.print(f"{marker}[muted]{role}:[/muted] {content}")
+        console.print(f"{marker}[muted]{escape(str(role))}:[/muted] {escape(content)}")
 
 
 def _replay_history(

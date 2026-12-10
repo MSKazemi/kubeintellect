@@ -18,9 +18,10 @@ from __future__ import annotations
 import sys
 import uuid
 
-from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
+from kube_q.cli.safe_output import SafeConsole
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client
 from kube_q.invocation import as_invoked
@@ -52,7 +53,7 @@ def run(argv: list[str]) -> int:
     argv, user = _peek_user(argv)
     sub, rest = argv[0], argv[1:]
     cfg = load_config()
-    console = Console()
+    console = SafeConsole()
     base = f"{cfg.url.rstrip('/')}/v1/preferences"
     headers = build_headers(cfg.api_key, "preferences", str(uuid.uuid4()))
 
@@ -70,7 +71,7 @@ def run(argv: list[str]) -> int:
                 r = client.put(base, headers=headers,
                                json={"user": user, "key": key, "value": value})
                 r.raise_for_status()
-                console.print(f"[green]remembered[/green] {key} = {value}")
+                console.print(f"[green]remembered[/green] {escape(key)} = {escape(value)}")
                 return 0
             if sub == "forget":
                 if len(rest) != 1:
@@ -78,22 +79,23 @@ def run(argv: list[str]) -> int:
                     return 2
                 r = client.delete(f"{base}/{rest[0]}", headers=headers, params={"user": user})
                 r.raise_for_status()
-                console.print(f"[green]forgotten[/green] {rest[0]}")
+                console.print(f"[green]forgotten[/green] {escape(rest[0])}")
                 return 0
     except Exception as exc:
-        console.print(f"[red]preference command failed:[/red] {explain(exc)}")
+        console.print(f"[red]preference command failed:[/red] {escape(explain(exc))}")
         return 1
 
     print(as_invoked(__doc__ or ""))
     return 2
 
 
-def _print_list(console: Console, data: dict) -> int:
+def _print_list(console: SafeConsole, data: dict) -> int:
     prefs = data.get("preferences", [])
     if not prefs:
-        console.print(f"[dim]No preferences remembered for user '{data.get('user')}'.[/dim]")
+        user = escape(str(data.get("user")))
+        console.print(f"[dim]No preferences remembered for user '{user}'.[/dim]")
         return 0
-    table = Table(title=f"Operator preferences · {data.get('user')}")
+    table = Table(title=f"Operator preferences · {escape(str(data.get('user')))}")
     table.add_column("key", style="cyan")
     table.add_column("value")
     table.add_column("source", style="dim")
@@ -101,7 +103,8 @@ def _print_list(console: Console, data: dict) -> int:
     for p in prefs:
         src = p.get("source", "explicit")
         conf = "" if src == "explicit" else f"{float(p.get('confidence', 0)):.0%}"
-        table.add_row(p.get("key", ""), str(p.get("value", "")), src, conf)
+        cells = (p.get("key", ""), p.get("value", ""), src, conf)
+        table.add_row(*(escape(str(cell)) for cell in cells))
     console.print(table)
     return 0
 

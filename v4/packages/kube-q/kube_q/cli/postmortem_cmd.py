@@ -15,8 +15,9 @@ import sys
 import uuid
 
 from rich.console import Console
-from rich.markdown import Markdown
+from rich.markup import escape
 
+from kube_q.cli.safe_output import SafeConsole, SafeMarkdown
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client
 from kube_q.invocation import as_invoked
@@ -61,7 +62,7 @@ def run(argv: list[str]) -> int:
     episode_id = argv[0]
 
     cfg = load_config()
-    console = Console()
+    console = SafeConsole()
     url = f"{cfg.url.rstrip('/')}/v1/episodes/{episode_id}/postmortem"
     headers = build_headers(cfg.api_key, "postmortem", str(uuid.uuid4()))
     try:
@@ -69,10 +70,10 @@ def run(argv: list[str]) -> int:
             response = client.get(url, headers=headers, params={"format": "markdown"})
             response.raise_for_status()
             body = response.json()
-            console.print(Markdown(body.get("markdown", "")))
+            console.print(SafeMarkdown(body.get("markdown", "")))
             return _verdict_exit(body, console)
     except Exception as exc:
-        console.print(f"[red]Postmortem fetch failed:[/red] {explain(exc)}")
+        console.print(f"[red]Postmortem fetch failed:[/red] {escape(explain(exc))}")
         return 1
 
 

@@ -26,9 +26,10 @@ import sys
 import uuid
 
 from ki_protocol.record import GAP_KIND, summarise_record
-from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
+from kube_q.cli.safe_output import SafeConsole
 from kube_q.core.config import load_config
 from kube_q.core.transport import (
     build_headers,
@@ -65,7 +66,7 @@ def run(argv: list[str]) -> int:
 
     episode_id = argv[0]
     cfg = load_config()
-    console = Console()
+    console = SafeConsole()
 
     url = f"{cfg.url.rstrip('/')}/v1/episodes/{episode_id}/replay"
     headers = build_headers(cfg.api_key, episode_id, str(uuid.uuid4()))
@@ -80,7 +81,7 @@ def run(argv: list[str]) -> int:
                     response.read()
                     console.print(
                         f"[red]The decision log is unavailable[/red] — "
-                        f"{_detail(response)}\n"
+                        f"{escape(_detail(response))}\n"
                         f"[dim]This is NOT a statement that episode '{episode_id}' has no "
                         f"records. Check that the flight recorder is enabled and its database "
                         f"is reachable: [bold]kubeintellect status[/bold][/dim]"
@@ -99,7 +100,7 @@ def run(argv: list[str]) -> int:
                     response.read()
                     console.print(
                         f"[red]✗ CHAIN BROKEN — every record has been removed[/red] — "
-                        f"{_detail(response)}\n"
+                        f"{escape(_detail(response))}\n"
                         f"[dim]This is NOT the episode never existing; the chain anchor proves "
                         f"records were written. Treat the audit trail as compromised.[/dim]"
                     )
@@ -127,7 +128,9 @@ def run(argv: list[str]) -> int:
                         continue
                     if event.get("type") == _GAP_TYPE:
                         gaps.append(event)
-                    table.add_row(str(seq), event.get("type", "?"), _summarise(event))
+                    table.add_row(
+                        str(seq), escape(str(event.get("type", "?"))), escape(_summarise(event))
+                    )
                     seq += 1
 
                 console.print(table)
@@ -163,7 +166,7 @@ def run(argv: list[str]) -> int:
                     if meta.get("chain_valid")
                     else "[red]✗ CHAIN BROKEN — records may have been tampered with[/red]"
                 )
-                console.print(f"{meta.get('records', seq)} records · {verdict}")
+                console.print(f"{escape(str(meta.get('records', seq)))} records · {verdict}")
                 if not meta.get("chain_valid"):
                     return 3
                 if gaps:
@@ -178,12 +181,14 @@ def run(argv: list[str]) -> int:
                         "but they are not the whole sequence."
                     )
                     for g in gaps:
-                        console.print(f"  [dim]· {g.get('dropped', '?')} lost — "
-                                      f"{g.get('reason', 'cause not recorded')}[/dim]")
+                        console.print(
+                            f"  [dim]· {escape(str(g.get('dropped', '?')))} lost — "
+                            f"{escape(str(g.get('reason', 'cause not recorded')))}[/dim]"
+                        )
                     return 5
                 return 0
     except Exception as exc:
-        console.print(f"[red]Replay failed:[/red] {explain(exc)}")
+        console.print(f"[red]Replay failed:[/red] {escape(explain(exc))}")
         return 1
 
 
