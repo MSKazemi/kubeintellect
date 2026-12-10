@@ -18,6 +18,8 @@ Semantics (per design/v4/detector-predicates.md):
   AND or NOT.
 - **Watch gaps**: when a Pod or Node watch drops, what it said is old. Composite statuses become
   unknown, and a key a status armed does not fire on the clock until that object is seen again.
+  An object not seen `_RELIST_SETTLE` seconds after the watch started delivering again was
+  deleted in the gap: its state is dropped. A watch that delivers nothing proves nothing.
 - **Zero tokens**: nothing in this module calls an LLM. Firings become
   Findings: an in-memory ring (served by /v1/findings) plus a flight-recorder
   entry under episode "findings:<cluster_id>".
@@ -52,6 +54,7 @@ logger = get_logger(__name__)
 
 _EVENT_ARM_TTL = 600.0   # seconds an event-armed key survives without a new match
 _TICK_INTERVAL = 1.0
+_RELIST_SETTLE = 60.0    # how long a reconnected watch has to list the objects that still exist
 _TREND_INTERVAL = 60.0       # range queries are expensive — poll once a minute
 _PROMQL_INTERVAL = 30.0      # instant queries; overridden by PROMQL_DETECTION_INTERVAL_SECONDS
 _PROMQL_MIN_INTERVAL = 5.0   # floor: a 0 or negative setting must not become a hot loop
@@ -105,6 +108,8 @@ class DetectorEngine:
     _shadow_composites: CompositeTracker = field(
         default_factory=lambda: CompositeTracker(_EVENT_ARM_TTL))
     _tick_task: asyncio.Task | None = None
+    # Dropped watch scope → when it first delivered again (None: it has not).
+    _relisted: dict[tuple[str, str], float | None] = field(default_factory=dict)
     # Predictive-detection visibility (ADR-010). None ⇒ the last trend sweep reached Prometheus.
     # Set ⇒ it did not, and every "no prediction" since then is an absence of evidence, not
     # evidence of absence. Surfaced by GET /v1/findings as `predictive: blind`.
@@ -126,6 +131,10 @@ class DetectorEngine:
             self._watch_lost(obs)
             return []
         now = obs.ts
+        if self._relisted and obs.kind in ("pod_status", "node_status"):
+            for scope, since in self._relisted.items():
+                if since is None and scope[0] == obs.kind and scope[1] in ("", obs.namespace):
+                    self._relisted[scope] = now
         fired: list[Finding] = []
         deleted = _is_deletion(obs)
         for det in self.detectors:
@@ -224,6 +233,23 @@ class DetectorEngine:
                     state.unconfirmed = scope
         self._composites.forget_status(scope)
         self._shadow_composites.forget_status(scope)
+        self._relisted[scope] = None
+
+    def _expire_unlisted(self, now: float) -> None:
+        """Drop the state of objects deleted while their watch was disconnected."""
+        gone = {scope for scope, since in self._relisted.items()
+                if since is not None and now - since > _RELIST_SETTLE}
+        if not gone:
+            return
+        for states in (self._states, self._shadow_states):
+            for key, state in list(states.items()):
+                # A PromQL-armed key is settled by its own queries, not by the watch.
+                if state.unconfirmed in gone and state.source != "promql":
+                    del states[key]
+        self._composites.drop_unconfirmed(gone)
+        self._shadow_composites.drop_unconfirmed(gone)
+        for scope in gone:
+            del self._relisted[scope]
 
     def _emit_shadow(self, det: DetectBlock, namespace: str, name: str, state: _KeyState) -> Finding:
         state.fired = True
@@ -255,6 +281,7 @@ class DetectorEngine:
     def tick(self, now: float | None = None) -> list[Finding]:
         """Fire armed-and-debounced keys; expire stale event arms."""
         now = now if now is not None else time.time()
+        self._expire_unlisted(now)
         fired: list[Finding] = []
         for key, state in list(self._states.items()):
             playbook, namespace, name = key

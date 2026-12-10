@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from app.detectors import engine as engine_module
 from app.detectors.engine import DetectorEngine
 from app.detectors.models import parse_detect_block
 from app.sensorium import k8s_watcher as W
@@ -99,6 +100,60 @@ class TestArmedStatusKeys:
         eng.process(status("CrashLoopBackOff"))
         eng.process(gap(T0 + 1))
         assert len(eng.process(status("CrashLoopBackOff", ts=T0 + 120))) == 1
+
+
+def node_status(value, ts=T0, name="n1"):
+    return Observation(kind="node_status", cluster_id="t", namespace=CLUSTER_SCOPE, name=name,
+                       fields={"status": value, "healthy": value == "Ready",
+                               "watch_type": "ADDED"}, ts=ts)
+
+
+NODE_DOWN = {"watch_predicates": [{"kind": "Node", "status_regex": "^NotReady"}]}
+
+
+class TestObjectsDeletedWhileDisconnected:
+    @pytest.mark.parametrize("shadow", [False, True])
+    def test_a_held_node_that_is_not_listed_again_is_forgotten(self, shadow):
+        eng = engine(NODE_DOWN, shadow)
+        states = eng._shadow_states if shadow else eng._states
+        eng.process(node_status("NotReady"))
+        eng.process(gap(T0 + 1, resource_kind="node_status"))
+        eng.process(node_status("Ready", ts=T0 + 10, name="n2"))
+        eng.tick(T0 + 11 + engine_module._RELIST_SETTLE)
+        assert states == {}
+
+    def test_a_node_listed_again_stays_held_and_does_not_refire(self):
+        eng = engine(NODE_DOWN)
+        eng.process(node_status("NotReady"))
+        eng.process(gap(T0 + 1, resource_kind="node_status"))
+        eng.process(node_status("NotReady", ts=T0 + 10))
+        eng.tick(T0 + 5000)
+        eng.process(node_status("NotReady", ts=T0 + 5001))
+        assert len(eng.findings) == 1
+
+    def test_nothing_is_forgotten_while_the_watch_delivers_nothing(self):
+        eng = engine(NODE_DOWN)
+        eng.process(node_status("NotReady"))
+        eng.process(gap(T0 + 1, resource_kind="node_status"))
+        eng.tick(T0 + 5000)
+        assert len(eng._states) == 1
+
+    def test_a_deleted_pod_does_not_fire_after_the_relist(self):
+        eng = engine(CRASHLOOPING)
+        eng.process(status("CrashLoopBackOff"))
+        eng.process(gap(T0 + 1))
+        eng.process(status("Running", ts=T0 + 2, name="web-2"))
+        assert eng.tick(T0 + 3 + engine_module._RELIST_SETTLE) == []
+        assert eng._states == {}
+
+    def test_a_deleted_object_leaves_no_composite_state(self):
+        eng = engine(RUNNING_BUT_UNHEALTHY)
+        eng.process(status("Running"))
+        eng.process(unhealthy(T0))
+        eng.process(gap(T0 + 1))
+        eng.process(status("Running", ts=T0 + 2, name="web-2"))
+        eng.tick(T0 + 3 + engine_module._RELIST_SETTLE)
+        assert [key[2] for key in eng._composites._states] == ["web-2"]
 
 
 def _pod(name="web-1") -> bytes:

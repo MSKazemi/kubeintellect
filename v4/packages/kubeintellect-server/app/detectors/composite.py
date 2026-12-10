@@ -183,6 +183,12 @@ class CompositeTracker:
                 state.status = state.status_evidence = ""
                 state.unconfirmed = scope
 
+    def drop_unconfirmed(self, scopes: set[tuple[str, str]]) -> None:
+        """Forget objects the relisted watches of `scopes` did not bring back."""
+        for key, state in list(self._states.items()):
+            if state.unconfirmed in scopes:
+                del self._states[key]
+
     def tick(self, detectors: tuple[DetectBlock, ...], now: float) -> list[tuple[DetectBlock, Due]]:
         """Fire what has outlasted its debounce; let windows lapse; drop empty state."""
         by_name = {d.playbook: d for d in detectors if d.composite is not None}
