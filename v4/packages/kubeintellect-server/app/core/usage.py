@@ -29,6 +29,7 @@ import contextvars
 from collections.abc import Iterator
 from contextlib import contextmanager
 from threading import Lock
+from types import SimpleNamespace
 from typing import Any
 
 from langchain_core.callbacks import BaseCallbackHandler
@@ -145,6 +146,26 @@ def _extract(response: Any) -> tuple[int, int]:
             completion = usage.get("completion_tokens", usage.get("output_tokens", 0))
             return int(prompt or 0), int(completion or 0)
     return 0, 0
+
+
+def record_unmetered_reply(reply: Any) -> None:
+    """Count a model call made directly, outside any request or turn, from the reply it returned.
+
+    For the few calls that run no graph, so no `TokenMeterCallback` is attached to them. Does
+    nothing when a meter is bound: whoever bound it already collects its calls through the
+    callback, and counting the reply here as well would count it twice. Never raises.
+    """
+    if _meter_var.get() is not None:
+        return
+    try:
+        response = SimpleNamespace(
+            generations=[[SimpleNamespace(message=reply)]],
+            llm_output=getattr(reply, "response_metadata", None),
+        )
+        prompt, completion = _extract(response)
+        UsageMeter().add(input_tokens=prompt, output_tokens=completion)
+    except Exception:  # noqa: BLE001 - accounting must never break the caller
+        return
 
 
 class TokenMeterCallback(BaseCallbackHandler):

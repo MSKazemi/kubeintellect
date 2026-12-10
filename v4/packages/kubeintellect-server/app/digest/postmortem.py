@@ -16,6 +16,7 @@ import time
 from datetime import datetime
 
 from app.core.config import settings
+from app.core.usage import record_unmetered_reply
 from app.db import flight_recorder
 from app.api.v1.change_details import for_role
 from app.utils.logger import get_logger
@@ -284,6 +285,7 @@ async def synthesize_narrative(pm: dict) -> str | None:
         grounding = _evidence_text(pm)
         llm = get_synthesis_llm()
         resp = await llm.ainvoke([SystemMessage(content=system), HumanMessage(content=grounding)])
+        record_unmetered_reply(resp)
         return reply_text(resp).strip() or None
     except Exception as exc:
         logger.warning(f"postmortem: narrative synthesis failed (using timeline only): {exc}")

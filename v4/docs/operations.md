@@ -51,7 +51,10 @@ approval that a person answers from chat is not affected.
 mode.** Transaction- or statement-mode pooling (PgBouncer `pool_mode =
 transaction`) is not supported with more than one replica: replicas can share
 one server session, and PostgreSQL then grants the same lock to each of them, so
-both lead.
+both lead. Such a pooler can also keep the server session, and with it the
+advisory lock, after the replica that took it has lost its connection; until that
+server session ends, no replica can become leader. This applies to a single
+replica too.
 
 LLM latency and provider rate limits — not CPU — are the usual bottleneck. The
 coordinator and subagents use separate models (`gpt-4o` / `gpt-4o-mini` by

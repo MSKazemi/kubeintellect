@@ -340,6 +340,8 @@ async def _run_investigation(finding: Finding, level: str, session_id: str) -> N
             f" level={level} auto_fix={auto_fix} session={session_id}"
         )
         try:
+            from app.agent.workflow import pop_turn_error
+
             # The cluster's name, before the first turn: inside a session it must only be read from the cache, never
             # computed with the server's kubeconfig (pilot run 3, P13). Usually already done at server startup.
             from app.cluster_id import resolve_at_startup
@@ -372,6 +374,13 @@ async def _run_investigation(finding: Finding, level: str, session_id: str) -> N
                     logger.warning("watchtower: A3 auto-fix not applied: %s session=%s", _STOOD_DOWN, session_id)
                     _conclude(finding, session_id, "error", {"error": _STOOD_DOWN})
                     return
+                # Read here, not after the apply turn: a failed propose turn must be recorded, and must not
+                # be mistaken for the apply turn's ending. `error` does not open the breaker.
+                propose_error = pop_turn_error(session_id)
+                if propose_error is not None:
+                    logger.warning(f"watchtower_escalated session={session_id} outcome=error: {propose_error}")
+                    _conclude(finding, session_id, "error", {"error": propose_error})
+                    return
                 grounding = await _turn_grounding(session_id)
                 from app.cortex.verify import grounding_permits_autofix
                 if not grounding_permits_autofix(grounding):
@@ -395,8 +404,6 @@ async def _run_investigation(finding: Finding, level: str, session_id: str) -> N
                 )
             else:
                 await _run_turn(ask, session_id, auto_approve=auto_fix, bound_namespace=finding.namespace)
-            from app.agent.workflow import pop_turn_error
-
             from app.tools.kubectl_tool import _executed_writes, session_is_stuck
 
             turn_error = pop_turn_error(session_id)

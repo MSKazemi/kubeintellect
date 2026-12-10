@@ -35,6 +35,7 @@ import json
 import re
 import time
 
+from app.core.usage import record_unmetered_reply
 from app.detectors.models import (
     EVALUATED_PREDICATE_KEYS,
     DetectBlock,
@@ -209,6 +210,7 @@ async def compile_nl_to_detect_block(description: str) -> tuple[dict | None, dic
         resp = await llm.ainvoke(
             [SystemMessage(content=system), HumanMessage(content=description)]
         )
+        record_unmetered_reply(resp)
     except CompilerUnavailable:
         raise
     except Exception as exc:
