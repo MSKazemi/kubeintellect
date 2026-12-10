@@ -129,6 +129,32 @@ async def test_a_stand_down_between_the_checks_and_the_write_still_refuses_it(cl
 
 
 @pytest.mark.asyncio
+async def test_a_write_refused_after_the_effect_guard_claimed_it_is_recorded(cluster, monkeypatch):
+    """An intent with no recorded effect reads as "nobody knows what the cluster did"; here nothing was run."""
+    from app.tools import effect_guard
+
+    admission = effect_guard.Admission()
+    settled: list[tuple[object, str]] = []
+
+    def settle(adm, output):
+        settled.append((adm, output))
+        return output
+
+    monkeypatch.setattr(effect_guard, "admit", lambda *a, **k: admission)
+    monkeypatch.setattr(effect_guard, "settle", settle)
+    monkeypatch.setattr(kt, "_capture_rollback_point", lambda *a, **k: fence.stand_down())
+
+    async def turn(ask, session_id, **kw):
+        _kubectl(session_id, WRITE)
+
+    monkeypatch.setattr(wt, "_run_turn", turn)
+    await wt._investigate(_finding(), "A3")
+
+    assert cluster.writes == []
+    assert settled == [(admission, fence.REFUSAL)]
+
+
+@pytest.mark.asyncio
 async def test_writes_that_ran_before_the_stand_down_are_judged_on_the_workload(cluster, monkeypatch):
     from app.autonomy import verify
 

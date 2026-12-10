@@ -2980,7 +2980,8 @@ def run_kubectl(
     # Again at the last moment: the dry run and the rollback capture above take long enough to lose leadership in.
     if unattended_write and fence.fenced(thread_id):
         logger.warning(f"run_kubectl: write refused, this replica stood down session={thread_id}: {cmd!r}")
-        return fence.REFUSAL
+        # The effect guard may have claimed this call already: record the refusal, so the claim is not left open.
+        return effect_guard.settle(admission, fence.REFUSAL)
     if guard_fp:
         # Counted before it runs: a write that times out may still have reached the cluster (third review pass).
         with _guard_lock:
