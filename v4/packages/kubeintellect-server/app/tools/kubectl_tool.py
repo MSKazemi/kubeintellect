@@ -1276,6 +1276,14 @@ def _unfilterable_format_message(out_format: str, listing: str) -> str:
     )
 
 
+def _output_format(args: list[str], verb: str) -> str | None:
+    """The format kubectl will render in. `--template` alone selects go-template, with no `-o` at all."""
+    out_format = _flag_value(args, "-o", "--output", verb)
+    if not out_format and any(a == "--template" or a.startswith("--template=") for a in args[1:]):
+        return "go-template"
+    return out_format
+
+
 def _filter_structured_namespaces(output: str, out_format: str, blocked: frozenset[str]) -> str:
     """Drop blocked namespaces from a `-o json` / `-o yaml` listing.
 
@@ -1346,7 +1354,7 @@ def _filter_namespace_output(verb: str, args: list[str], output: str) -> str:
         return output
 
     blocked = settings.kubectl_blocked_namespaces
-    out_format = _flag_value(args, "-o", "--output", verb)
+    out_format = _output_format(args, verb)
 
     if verb == "describe":
         return _filter_described_namespaces(output, blocked)
@@ -1375,7 +1383,11 @@ def _filter_namespace_output(verb: str, args: list[str], output: str) -> str:
     result, dropped = [], 0
     for line in lines:
         parts = line.split()
-        if not parts or parts[0] == "NAME" or parts[0].lower() not in blocked:
+        # `--show-kind` and mixed listings print `namespace/<name>` in the NAME column.
+        kind, slash, name = parts[0].lower().rpartition("/") if parts else ("", "", "")
+        if slash and not kind.startswith("namespace"):
+            name = ""
+        if not parts or parts[0] == "NAME" or name not in blocked:
             result.append(line)
         else:
             dropped += 1
@@ -2091,7 +2103,7 @@ def _filter_all_namespaces_output(verb: str, args: list[str], output: str) -> st
         return output
 
     blocked = settings.kubectl_blocked_namespaces
-    out_format = _flag_value(args, "-o", "--output", verb)
+    out_format = _output_format(args, verb)
 
     if out_format == "name" or (out_format and "jsonpath" in out_format):
         return (
