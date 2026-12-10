@@ -369,6 +369,22 @@ class TestANodeIsClusterScoped:
         assert level_for_namespace("cluster") == "A3"
         assert a3_allowed("CrashLoopBackOff", "cluster") is True
 
+    @pytest.mark.parametrize("kind", ["PersistentVolume", "ClusterRole", "Namespace"])
+    def test_an_event_about_any_cluster_scoped_object_does_not_inherit_default(
+            self, monkeypatch, kind):
+        from app.autonomy.ladder import a3_allowed
+
+        obs = W._event_observation({"object": {
+            "kind": "Event", "type": "Warning", "reason": "VolumeFailedDelete", "message": "m",
+            "involvedObject": {"kind": kind, "name": "thing"},
+            "metadata": {"namespace": "default"},
+        }}, "c1")
+        assert obs is not None
+        assert obs.namespace == CLUSTER_SCOPE
+        monkeypatch.setattr(settings, "AUTONOMY_LEVEL", "A3")
+        monkeypatch.setattr(settings, "AUTONOMY_A3_ALLOWLIST", "X/*")
+        assert a3_allowed("X", obs.namespace) is False
+
     def test_the_cluster_scope_override_is_not_reported_as_dead(self, monkeypatch):
         from app.autonomy.ladder import level_for_namespace
         from app.core.config_audit import autonomy_override_problems

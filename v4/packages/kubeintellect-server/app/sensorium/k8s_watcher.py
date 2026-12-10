@@ -229,8 +229,10 @@ def _event_observation(doc: dict, cluster_id: str) -> Observation | None:
         return None
     involved = obj.get("involvedObject", {})
     namespace = involved.get("namespace", obj.get("metadata", {}).get("namespace", ""))
-    if involved.get("kind") == "Node":
-        namespace = CLUSTER_SCOPE      # the Event lives in `default`; the Node does not
+    if involved.get("kind") and not involved.get("namespace"):
+        # A cluster-scoped object (Node, PersistentVolume, ...): the Event itself lives in
+        # `default`, the object does not, and must not inherit that namespace's autonomy level.
+        namespace = CLUSTER_SCOPE
     received = time.time()
     return Observation(
         kind="event",

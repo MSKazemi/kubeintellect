@@ -20,8 +20,8 @@ autonomous action regardless of configuration — the watchtower never
 investigates or mutates infra namespaces on its own.
 
 A **cluster-scoped** object has no namespace at all, so this model cannot evaluate it: a
-finding about a Node carries the placeholder `CLUSTER_SCOPE`, and one about another such
-object may carry `namespace=""`.
+finding about a Node or another such object carries the placeholder `CLUSTER_SCOPE` (or
+`namespace=""`).
 Until 2026-08-20 that fell through to the configured default, which meant an operator who
 wrote `AUTONOMY_A3_ALLOWLIST="SomePlaybook/*"` — a glob this module documents and supports —
 silently made **Nodes auto-fixable**, the object where an unattended remediation (cordon,
