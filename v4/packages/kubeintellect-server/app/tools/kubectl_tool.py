@@ -469,6 +469,10 @@ def _requires_always_confirm(verb: str, args: list[str], stdin: str | None = Non
     operand = _operand_after_verb(args)
     if verb == "set" and operand in _ALWAYS_CONFIRM_SET_SUBCOMMANDS:
         return True
+    # `delete -f -` names its objects in the manifest; `replace --force` deletes and recreates them.
+    deletes = verb == "delete" or (verb == "replace" and any(a.startswith("--force") for a in args[1:]))
+    if deletes and any(_is_cascading_type(kind) for kind in _manifest_kinds(stdin)):
+        return True
     if verb == "delete":
         # The type word can be a list (`ns,pods`), fully qualified (`namespaces.v1.`), plural of a short name
         # (`crds`), or carried by a later `TYPE/NAME` operand.
@@ -2259,6 +2263,13 @@ def _check_protected_access(verb: str, args: list[str], stdin: str | None = None
     blocked = settings.kubectl_blocked_namespaces
     candidates = [_extract_namespace(args, verb), *_targeted_namespaces(verb, args)]
     candidates.extend(sorted(_manifest_namespaces(stdin)))
+    # A `kind: Namespace` object names its namespace in `metadata.name`. Kept out of `_manifest_namespaces`, which
+    # also decides whether a bound session stays inside its namespace: a Namespace object is cluster-scoped.
+    candidates.extend(
+        str(doc["metadata"].get("name", ""))
+        for doc in _manifest_docs(stdin)
+        if str(doc.get("kind", "")).lower() == "namespace" and isinstance(doc.get("metadata"), dict)
+    )
     for ns in candidates:
         # Case-folded on both sides: the blocklist is folded in `config.py`, and the value here
         # comes from an LLM-written command line or a manifest, not from a validated API object.
