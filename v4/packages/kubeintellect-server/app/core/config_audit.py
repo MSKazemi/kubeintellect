@@ -44,6 +44,7 @@ from __future__ import annotations
 import re
 
 from app.core.config import settings
+from app.core.public_keys import is_public_api_key
 
 # RFC 1123 label — what the Kubernetes API server accepts as a namespace name.
 _RFC1123_LABEL = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
@@ -241,9 +242,8 @@ def unenforceable_guard_config() -> list[str]:
 def log_public_api_keys() -> None:
     """Report configured keys that are text from our own docs, so anyone can know them.
 
-    `$(` is a shell command pasted into `.env`, where nothing runs it. A leading `#` is a hint
-    from the example file, which Docker Compose reads as the value of an empty setting. Reported,
-    not rejected: refusing the key would break a running install. The key is never logged.
+    See :mod:`app.core.public_keys` for what counts. Reported, not rejected: refusing the key
+    would break a running install. The key is never logged.
     """
     from app.utils.logger import get_logger
 
@@ -256,10 +256,10 @@ def log_public_api_keys() -> None:
         "DEMO_KEY_HMAC_SECRET": {(settings.DEMO_KEY_HMAC_SECRET or "").strip()},
     }
     for name, values in configured.items():
-        if any("$(" in value or value.startswith("#") for value in values):
+        if any(is_public_api_key(value) for value in values):
             get_logger(__name__).error(
-                f"public_api_key: {name} holds text copied from the documentation or the "
-                "example env file, so anyone can know it. Rotate it now: run "
+                f"public_api_key: {name} holds an example key or placeholder copied from the "
+                "documentation or an example env file, so anyone can know it. Rotate it now: run "
                 "`openssl rand -hex 20` in a terminal, replace the value with the output "
                 "(or remove it if you do not use it) and restart."
             )

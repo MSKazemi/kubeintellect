@@ -34,15 +34,16 @@ five empty (and `DEMO_KEY_HMAC_SECRET` unset) to disable auth — useful for loc
 dev or trusted networks.
 
 ```bash
-KUBEINTELLECT_SUPERADMIN_KEYS=ki-su-rootkey
-KUBEINTELLECT_ADMIN_KEYS=ki-admin-abc123,ki-admin-def456
-KUBEINTELLECT_OPERATOR_KEYS=ki-op-xyz789
-KUBEINTELLECT_READONLY_KEYS=ki-ro-qwerty
-KUBEINTELLECT_DASHBOARD_KEYS=ki-dash-asdfgh
+# Paste generated keys after the "=". Separate several keys with a comma.
+KUBEINTELLECT_SUPERADMIN_KEYS=
+KUBEINTELLECT_ADMIN_KEYS=
+KUBEINTELLECT_OPERATOR_KEYS=
+KUBEINTELLECT_READONLY_KEYS=
+KUBEINTELLECT_DASHBOARD_KEYS=
 ```
 
 - Comma-separated — multiple keys per role are supported (useful for rotating keys without downtime).
-- Keys are passed as HTTP Bearer tokens: `Authorization: Bearer ki-admin-abc123`
+- Keys are passed as HTTP Bearer tokens: `Authorization: Bearer <key>`
 - The role is resolved once per request in `app/api/v1/auth.py` and injected into the LangGraph config as `user_role`.
 
 Generate a key: `openssl rand -hex 20`
@@ -1440,16 +1441,16 @@ opt-in and independent of the V2 controls above.
 ### Key rotation (zero-downtime)
 
 ```bash
-# 1. Add new key to the comma-separated list in .env
-KUBEINTELLECT_ADMIN_KEYS=ki-admin-old,ki-admin-new
+# 1. In .env, add the new key to the comma-separated list:
+#    KUBEINTELLECT_ADMIN_KEYS=<current-key>,<new-key>
 
 # 2. Redeploy
 make vm-deploy
 
 # 3. Distribute new key to users, revoke old key
 
-# 4. Remove old key from .env, redeploy again
-KUBEINTELLECT_ADMIN_KEYS=ki-admin-new
+# 4. Remove the old key from .env, then redeploy again:
+#    KUBEINTELLECT_ADMIN_KEYS=<new-key>
 make vm-deploy
 ```
 

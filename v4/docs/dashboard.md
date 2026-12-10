@@ -67,13 +67,13 @@ Put it in `dashboard-values.yaml`, in both places:
 
 ```yaml
 secrets:
-  dashboardApiKeys: "<the key>"
+  dashboardApiKeys: ""    # paste the key here
 grafanaDashboard:
   enabled: true
   headlampUrl: "https://headlamp.example.com"   # optional, for the links on detections
   datasource:
     enabled: true
-    key: "<the key>"
+    key: ""               # and the same key here
     # namespace: monitoring                     # Grafana's namespace
 serviceMonitor:
   enabled: true

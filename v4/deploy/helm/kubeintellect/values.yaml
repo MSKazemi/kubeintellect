@@ -352,7 +352,7 @@ secrets:
   #   admin    — high + medium risk ops, HITL-gated
   #   operator — medium risk only (create, apply, scale, exec…), HITL-gated; delete/drain blocked
   #   readonly — read-only; all writes rejected
-  # Example: --set secrets.adminApiKeys="ki-admin-abc123"
+  # Example: --set secrets.adminApiKeys="ki-admin-$(openssl rand -hex 20)"
   adminApiKeys: ""
   operatorApiKeys: ""
   readonlyApiKeys: ""

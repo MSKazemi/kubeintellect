@@ -162,8 +162,8 @@ def _validate_config(cfg: dict) -> list[_Issue]:
         issues.append(_Issue(
             "KUBEINTELLECT_ADMIN_KEYS", "warn",
             "No admin API key configured — server runs in open-access mode.",
-            "To enable authentication add to ~/.kubeintellect/.env:\n"
-            "         KUBEINTELLECT_ADMIN_KEYS=ki-admin-<your-key>\n"
+            "To enable authentication, run 'openssl rand -hex 20' and put its output in\n"
+            "         ~/.kubeintellect/.env as KUBEINTELLECT_ADMIN_KEYS.\n"
             "         Run 'kubeintellect init' to generate a key automatically.",
         ))
 
@@ -913,6 +913,21 @@ def cmd_init(_args: argparse.Namespace) -> None:
         value = input(f"  {prompt}{display}{hint}\n  > ").strip()
         return value or current
 
+    # A key copied from our docs, or the placeholder an earlier `init` wrote as a real value,
+    # is public: never carry it over, and never let it decide the access level.
+    from app.core.public_keys import is_public_api_key
+
+    for var in ("KUBEINTELLECT_ADMIN_KEYS", "KUBEINTELLECT_OPERATOR_KEYS",
+                "KUBEINTELLECT_READONLY_KEYS"):
+        own = ",".join(
+            k for k in (part.strip() for part in existing.get(var, "").split(","))
+            if k and not is_public_api_key(k)
+        )
+        if own:
+            existing[var] = own
+        else:
+            existing.pop(var, None)
+
     # kubectl check — install automatically if missing ────────────────────────
     if subprocess.run(["which", "kubectl"], capture_output=True).returncode != 0:
         # Not required: kubectl is how the server talks to a cluster, and `init` only writes
@@ -1096,13 +1111,13 @@ def cmd_init(_args: argparse.Namespace) -> None:
 # Comma-separated API keys per role. Leave unset for open access (dev only).
 # Generate a key:  openssl rand -hex 20
 # Full access — create, delete, scale, drain
-{_line("KUBEINTELLECT_ADMIN_KEYS", "ki-admin-...")}
+{_line("KUBEINTELLECT_ADMIN_KEYS", hint="ki-admin-...")}
 # Write access — create, scale, apply; no deletes or drains
-{_line("KUBEINTELLECT_OPERATOR_KEYS", "ki-op-...")}
+{_line("KUBEINTELLECT_OPERATOR_KEYS", hint="ki-op-...")}
 # Read-only — queries and describe only, no changes
-{_line("KUBEINTELLECT_READONLY_KEYS", "ki-ro-...")}
+{_line("KUBEINTELLECT_READONLY_KEYS", hint="ki-ro-...")}
 # For a dashboard — can only read findings, digest, status and its own role
-{_line("KUBEINTELLECT_DASHBOARD_KEYS", "ki-dash-...")}
+{_line("KUBEINTELLECT_DASHBOARD_KEYS", hint="ki-dash-...")}
 
 # ── Observability (optional) ──────────────────────────────────────────────────
 # Set automatically by 'kubeintellect init' when observability stack is installed

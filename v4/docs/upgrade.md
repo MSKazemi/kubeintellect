@@ -165,19 +165,24 @@ These changes are in `CHANGELOG.md` under **[2.10.3]**. There is no database mig
 
 ### Rotate API keys you copied from our files
 
-If you set up with Docker Compose, check your `.env` now. Two of our own instructions produced
-keys that anyone can read:
+Check your `.env` now (`~/.kubeintellect/.env` if you used `kubeintellect init`). Our own files
+produced keys that anyone can read:
 
-- The install steps showed `KUBEINTELLECT_ADMIN_KEYS=ki-admin-$(openssl rand -hex 10)`. `.env` is
-  not a shell script, so that text itself became your admin key.
+- `kubeintellect init` wrote `ki-admin-...`, `ki-op-...`, `ki-ro-...` and `ki-dash-...` as real
+  keys for the roles you did not choose.
+- The Docker Compose steps showed `KUBEINTELLECT_ADMIN_KEYS=ki-admin-$(openssl rand -hex 10)`.
+  `.env` is not a shell script, so that text itself became your admin key.
 - `.env.example` had lines such as `KUBEINTELLECT_ADMIN_KEYS=   # e.g. ki-admin-...`. Docker Compose
   reads the comment as the value, so every one of the admin, operator, read-only and dashboard
   lines you left unfilled is a valid, public key.
+- Our pages showed example keys such as `ki-admin-abc123` and placeholders such as
+  `<pick-a-strong-token>`. A copied one works as a key.
 
 For each such line, run `openssl rand -hex 20` in a terminal and paste the output as the value, or
-delete the text after `=` if you do not use that role (keep at least one key set). Then run
-`docker compose up -d` and update your clients. The server now logs `public_api_key:` at startup
-for each affected setting. It still accepts the key, so nothing stops working before you rotate it.
+delete the line if you do not use that role (keep at least one key set). Then restart the server
+(`docker compose up -d` for Compose) and update your clients. The server now logs `public_api_key:`
+at startup for each affected setting. It still accepts the key, so nothing stops working before you
+rotate it.
 
 ---
 
@@ -333,7 +338,7 @@ change can stop a Helm release from starting. `kube-q` stays at 1.7.0.
 with `REQUIRE_AUTH=true but no API keys are configured`. Add a key to the upgrade command:
 
 ```bash
---set-string secrets.adminApiKeys="<a long random string>"
+--set-string secrets.adminApiKeys="ki-admin-$(openssl rand -hex 20)"
 ```
 
 or set `config.requireAuth=false` if an open API is what you intend; every caller that

@@ -134,7 +134,8 @@ Add the rest to `v4/.env` (never commit it):
 ```env
 # LLM (from step 2) — already set
 DATABASE_URL=postgresql://<user>:<password>@<host>:5432/kubeintellect
-KUBEINTELLECT_ADMIN_KEYS=<pick-a-strong-token>
+# Run `openssl rand -hex 20` in a terminal and paste its output after the "=".
+KUBEINTELLECT_ADMIN_KEYS=
 ```
 
 ## 7. Deploy

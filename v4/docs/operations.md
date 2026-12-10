@@ -41,13 +41,14 @@ Keys are plain comma-separated bearer tokens per role
 alongside the old, then removing the old** once clients have moved:
 
 ```bash
-# 1. Add the new key (both valid during the cutover):
-kubeintellect set KUBEINTELLECT_ADMIN_KEYS=ki-admin-OLD,ki-admin-NEW
+# 1. Add the new key (both valid during the cutover). Set OLD_KEY to your current key first.
+NEW_KEY="ki-admin-$(openssl rand -hex 20)"
+kubeintellect set KUBEINTELLECT_ADMIN_KEYS="${OLD_KEY:?set it to your current key},$NEW_KEY"
 
-# 2. Move clients to ki-admin-NEW (update ~/.kube-q/.env / KUBE_Q_API_KEY).
+# 2. Move clients to the new key (update ~/.kube-q/.env / KUBE_Q_API_KEY).
 
 # 3. Drop the old key:
-kubeintellect set KUBEINTELLECT_ADMIN_KEYS=ki-admin-NEW
+kubeintellect set KUBEINTELLECT_ADMIN_KEYS="$NEW_KEY"
 ```
 
 `kubeintellect set` restarts the systemd service automatically so the change
