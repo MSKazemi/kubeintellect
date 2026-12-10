@@ -10,6 +10,7 @@ Every request goes through `httpx.MockTransport`: no real Tempo is contacted.
 from __future__ import annotations
 
 import base64
+import time
 
 import httpx
 import pytest
@@ -375,6 +376,13 @@ class TestRedaction:
         out = search(trace_id=_TRACE_ID)
         assert "hunter2" not in out, out
 
+    def test_a_long_unbroken_value_does_not_stall_the_redaction(self, tempo):
+        attrs = {"payload": "a" * 100_000, "dotted": "a." * 50_000}
+        tempo(_answer(_trace(_resource("shop", "prod", [_span("q", error="x", attrs=attrs)]))))
+        began = time.monotonic()
+        out = search(trace_id=_TRACE_ID)
+        assert time.monotonic() - began < 30
+        assert "chars omitted" in out
 
 # ── Registration ─────────────────────────────────────────────────────────────
 

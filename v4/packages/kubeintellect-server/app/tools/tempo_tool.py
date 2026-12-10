@@ -65,11 +65,13 @@ _SECRET_KEY_RE = re.compile(
     r"(?i)password|passwd|pwd|secret|token(?!s)|api[_\-]?key|authorization|cookie|credential"
     r"|signature"
 )
-_USERINFO_RE = re.compile(r"(\b[a-z][a-z0-9+.\-]*://)[^/\s@'\"]+@", re.IGNORECASE)
+# Span values are as long as the application made them, so every repeat is bounded: an
+# unbounded one makes these patterns quadratic in the length of an unbroken run.
+_USERINFO_RE = re.compile(r"(\b[a-z][a-z0-9+.\-]{0,32}://)[^/\s@'\"]+@", re.IGNORECASE)
 # `access_token=x`, `X-Api-Key: x`, `PASSWORD 'x'`, `{"password": "x"}` — wherever they sit.
 _ASSIGNMENT_RE = re.compile(
-    r"(?i)([\w\-]*(?:password|passwd|pwd|secret|token|api[_\-]?key|authorization|cookie"
-    r"|credential|signature)[\w\-]*)(?:\\?[\"']?\s*[=:]\s*|\s+(?=['\"]))"
+    r"(?i)([\w\-]{0,64}(?:password|passwd|pwd|secret|token|api[_\-]?key|authorization|cookie"
+    r"|credential|signature)[\w\-]{0,128})(?:\\?[\"']?\s*[=:]\s*|\s+(?=['\"]))"
     r"(\"[^\"]*\"|'[^']*'|(?:bearer|basic)\s+\S+|[^\s&;,]+)"
 )
 _AUTH_SCHEME_RE = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/\-=]{6,}")
