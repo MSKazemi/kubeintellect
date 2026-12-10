@@ -1,0 +1,3 @@
+playwright==1.65.3
+pytest==9.2.0
+pyyaml==6.0.4
