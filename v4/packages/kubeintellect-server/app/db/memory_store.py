@@ -246,6 +246,10 @@ async def _load_past_rca(conn: asyncpg.Connection, user_id: str) -> list[str]:
           AND cluster_id IN ($2, 'unknown')
           AND verified_resolved IS NOT FALSE
           AND COALESCE(root_cause, '') NOT IN ({READONLY_ROOT_CAUSES})
+          -- the report's own role: its episode may be missing. An automatic investigation is not a read-only turn.
+          AND NOT (created_by_role IS NOT DISTINCT FROM 'readonly' AND NOT EXISTS (
+              SELECT 1 FROM episodes e
+              WHERE e.request_id = rca_outcomes.session_id AND e.trigger_kind = 'detector'))
         ORDER BY verified_resolved DESC NULLS LAST, created_at DESC
         LIMIT 4
         """,

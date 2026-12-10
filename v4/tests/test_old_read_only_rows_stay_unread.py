@@ -10,6 +10,7 @@ from unittest import mock
 import asyncpg
 
 from app.core.config import settings
+from app.db import memory_store
 from app.memory import pass_health, service, summaries
 from tests.test_a_read_only_turn_writes_no_shared_memory import dsn  # noqa: F401  (module fixture)
 
@@ -59,3 +60,34 @@ def test_a_failed_drop_does_not_stop_the_rebuild(monkeypatch):
     assert asyncio.run(summaries.build_summary_tree()) == 1
     assert pool.fetch.await_args_list[-1].args == (summaries._SQL_DROP_ORPHANS, ["c"], ["t"])
     assert [name for name, _ in pass_health.drain()] == ["summaries_built"]
+
+
+def _past_reports(pool, user):
+    async def run():
+        async with pool.acquire() as conn:
+            return "".join(await memory_store._load_past_rca(conn, user))
+
+    return run()
+
+
+async def _report(pool, user, session, root, role):
+    await pool.execute(
+        "INSERT INTO rca_outcomes (session_id, user_id, root_cause, confidence, recommended_fix, cluster_id, "
+        "created_by_role) VALUES ($1, $2, $3, 0.9, 'f', 'unknown', $4)", session, user, root, role)
+
+
+def test_a_read_only_report_without_an_episode_is_not_read(dsn, monkeypatch):  # noqa: F811
+    async def work(pool):
+        await _report(pool, "no-episode", "chat-1", "written by a read-only key", "readonly")
+        await _report(pool, "no-episode", "chat-2", "written by an operator", "operator")
+        await _report(pool, "no-episode", "auto-1", "written by the watchtower", "readonly")
+        await pool.execute(
+            "INSERT INTO episodes (cluster_id, summary, root_cause, trigger_kind, created_by_role, request_id) "
+            "VALUES ('c', 's', 'written by the watchtower', 'detector', 'readonly', 'auto-1')")
+        return await _past_reports(pool, "no-episode")
+
+    block = _with_pool(dsn, monkeypatch, work)
+
+    assert "written by a read-only key" not in block
+    assert "written by an operator" in block
+    assert "written by the watchtower" in block
