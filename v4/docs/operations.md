@@ -164,7 +164,7 @@ access are involved, and nothing writes to the source:
 
 ```bash
 docker run -d --name pg-rehearsal -e POSTGRES_USER=kubeuser -e POSTGRES_PASSWORD=probe \
-  -e POSTGRES_DB=scratch -p 55432:5432 postgres:17
+  -e POSTGRES_DB=scratch -p 127.0.0.1:55432:5432 postgres:17
 
 docker exec -i pg-rehearsal psql -U kubeuser -d scratch \
   --single-transaction -v ON_ERROR_STOP=1 < kubeintellect-2026-01-01.sql

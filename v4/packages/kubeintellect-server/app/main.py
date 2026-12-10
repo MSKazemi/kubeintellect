@@ -200,7 +200,7 @@ def _startup_hint(exc: Exception) -> str:
             "     Option 1 — start with Docker:\n"
             "       docker run -d --name ki-pg \\\n"
             "         -e POSTGRES_USER=kubeuser -e POSTGRES_PASSWORD=<pass> \\\n"
-            "         -e POSTGRES_DB=kubeintellectdb -p 5432:5432 postgres:16\n"
+            "         -e POSTGRES_DB=kubeintellectdb -p 127.0.0.1:5432:5432 postgres:16\n"
             "     Option 2 — use SQLite: add USE_SQLITE=true to ~/.kubeintellect/.env\n"
             "     Then re-run: kubeintellect db-init && kubeintellect serve"
         )

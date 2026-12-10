@@ -178,6 +178,10 @@ These changes are in `CHANGELOG.md` under **[2.10.4]**. There is no database mig
   `Host`, pass the original host through or set `PTY_ALLOWED_ORIGINS`.
 - An unknown `WATCHTOWER_ROLE` stops the server at startup.
 
+The one-off Postgres container that `kubeintellect` starts, and the `docker run` commands it
+suggests, now publish on `127.0.0.1` too. A container you already have keeps its old binding until
+you recreate it.
+
 ---
 
 ## Upgrading to 2.10.3 (from 2.10.2)

@@ -1416,7 +1416,7 @@ def _start_postgres_container() -> None:
         "-e", f"POSTGRES_USER={os.environ.get('POSTGRES_USER', 'kubeintellect')}",
         "-e", f"POSTGRES_PASSWORD={pg_pass}",
         "-e", f"POSTGRES_DB={os.environ.get('POSTGRES_DB', 'kubeintellect')}",
-        "-p", f"{os.environ.get('POSTGRES_PORT', '5432')}:5432",
+        "-p", f"127.0.0.1:{os.environ.get('POSTGRES_PORT', '5432')}:5432",
         "postgres:16",
     ], check=True)
     _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -1548,7 +1548,7 @@ def _db_error_hint(exc: Exception) -> str:
             f"      -e POSTGRES_USER={user} \\\n"
             f"      -e POSTGRES_PASSWORD=<your-password> \\\n"
             f"      -e POSTGRES_DB={db} \\\n"
-            f"      -p {port}:5432 postgres:16\n"
+            f"      -p 127.0.0.1:{port}:5432 postgres:16\n"
             "  Or let the server auto-detect: kubeintellect serve"
         )
     if "does not exist" in msg and "database" in msg:

@@ -181,7 +181,7 @@ one, or switch to SQLite:
 ```bash
 # Option A — run postgres in Docker:
 docker run -d --name ki-pg -e POSTGRES_USER=kubeintellect \
-  -e POSTGRES_PASSWORD=<pw> -e POSTGRES_DB=kubeintellect -p 5432:5432 postgres:16
+  -e POSTGRES_PASSWORD=<pw> -e POSTGRES_DB=kubeintellect -p 127.0.0.1:5432:5432 postgres:16
 
 # Option B — use SQLite (no setup):
 kubeintellect set USE_SQLITE=true
