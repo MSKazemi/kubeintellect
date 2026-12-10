@@ -8,7 +8,8 @@ what it was for. Unknown roles fail closed on purpose: a new role starts with le
 The request is not the only frame that names the change: the tool call that raised it carries the
 same command, so that is held back too. A rollback point and an automatic investigation's outcome
 name a command only when it is a change, so theirs are held back whether or not a request is on
-record, with the manifests captured before a change.
+record, with the manifests captured before a change and the notes on that capture, which name the objects. An effect
+ledger row (ADR-008) is likewise only ever about a change, and says it in several fields.
 Any other command stays visible; reading what an investigation ran is the point of a replay.
 """
 
@@ -18,6 +19,13 @@ WITHHELD = "Not shown to a read-only key."
 DECIDERS = frozenset({"superadmin", "admin", "operator"})
 # Record kinds that only ever name a change: the state captured before one, and how an automatic investigation ended.
 _ALWAYS_A_CHANGE = frozenset({"rollback_point", "autonomy_outcome"})
+# The effect ledger's mirror rows (`db.effect_log.MIRROR_KIND`). What a row may keep is listed, not what it may not,
+# so that a field added to the ledger later is withheld until somebody decides otherwise.
+_LEDGER = "effect_log"
+_LEDGER_SHOWN = frozenset({
+    "type", "effect_kind", "effect_seq", "effect_hash", "tool", "purpose", "outcome", "approver", "rollback_point",
+    "branch_id",
+})
 
 
 def _words(command: object) -> set[str]:
@@ -52,8 +60,12 @@ def for_role(frames: list[dict], role: str) -> list[dict]:
             for key in ("command", "pending_command"):
                 if frame.get(key):
                     frame[key] = WITHHELD
-            if frame.get("pre_state"):
-                frame["pre_state"] = [WITHHELD]
+            for key in ("pre_state", "capture_notes"):
+                if frame.get(key):
+                    frame[key] = [WITHHELD]
+        elif frame.get("type") == _LEDGER:
+            frame = {k: v for k, v in frame.items() if k in _LEDGER_SHOWN}
+            frame["command"] = WITHHELD
         elif "command" in frame and any(
             _same_change(frame["command"], c) for c in asked
         ):
@@ -68,6 +80,7 @@ def digest_for_role(digest: dict, role: str) -> dict:
         return digest
     out = dict(digest)
     out["rollback_points"] = [
-        {**point, "command": WITHHELD} for point in digest.get("rollback_points", [])
+        {**point, "command": WITHHELD, **({"capture_notes": [WITHHELD]} if point.get("capture_notes") else {})}
+        for point in digest.get("rollback_points", [])
     ]
     return out

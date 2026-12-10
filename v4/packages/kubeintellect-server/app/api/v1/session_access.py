@@ -19,6 +19,10 @@ SESSION_CLOSED_MESSAGE = (
 # only once that turn has reached the checkpointer; this covers the time before.
 _claimed: set[str] = set()
 
+# Ids the server writes its own records under, and that a caller can work out in advance: an automatic investigation
+# (`auto-<finding id>`) and the detectors' firings (`findings:<cluster>`, `shadow-findings:<cluster>`).
+_SERVER_ID_PREFIXES = ("auto-", "findings:", "shadow-findings:")
+
 
 async def may_write(session_id: str, role: str) -> bool:
     """May this caller start a turn in the session?
@@ -28,8 +32,7 @@ async def may_write(session_id: str, role: str) -> bool:
     if role in DECIDERS:
         _claimed.add(session_id)
         return True
-    # An automatic investigation's id is `auto-<finding id>`, which a read-only key can work out in advance.
-    if session_id.startswith("auto-"):
+    if session_id.startswith(_SERVER_ID_PREFIXES):
         return False
     graph = await workflow.get_graph()
     snapshot = await graph.aget_state({"configurable": {"thread_id": session_id}})
