@@ -8,7 +8,7 @@ All conditions of one composite describe ONE object, over the watch stream only:
 - `none_of` takes status conditions only. It holds when a status is KNOWN and does not
   match. An object the engine has no status for is unknown, not "not in that state". An
   Event cannot be negated at all: "no such event seen" is indistinguishable from an event
-  stream that is not being delivered. A Node whose condition is `Unknown` can match a
+  stream that is not being delivered. A Pod or Node whose status is `Unknown` can match a
   condition that names it, but satisfies no negation and ends no episode.
 
 A block that cannot be evaluated as written is refused whole, with the reason. Loading it
@@ -195,7 +195,8 @@ class CompositeTracker:
         evidence: list[str] = []
         satisfied = True
         contradicted = False      # a KNOWN status rules the combination out
-        unknown = composite.object_kind == "Node" and state.status.startswith("Unknown")
+        # A Pod on an unreachable node reads `Unknown` too: nobody can say what state it is in.
+        unknown = state.status.startswith("Unknown")
         known = bool(state.status) and not unknown
         for i, condition in enumerate(composite.all_of):
             if condition.kind == "Event":

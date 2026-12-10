@@ -648,8 +648,9 @@ detect:
 - A **status** condition (`Pod`, `Node`) holds while the object's latest status matches.
 - An **Event** condition holds for `window_seconds` after the last matching event
   happened. Its order relative to the other conditions does not matter.
-- A Node whose `Ready` condition is `Unknown` can match a condition that names it, but it
-  satisfies no `none_of` and ends no episode.
+- A Pod or Node whose status reads `Unknown` (an unreachable node, a missing `Ready`
+  condition) can match a condition that names it, but it satisfies no `none_of` and ends
+  no episode.
 - `none_of` holds only when a status has been **observed** and does not match. An object
   with no known status satisfies neither `all_of` nor `none_of`.
 - `debounce_seconds` counts continuous truth of the whole combination.

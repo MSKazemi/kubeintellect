@@ -185,6 +185,21 @@ class TestDeletion:
         assert eng.process(status("Running", ts=T0 + 70)) == []
 
 
+class TestUnknownPod:
+    @pytest.mark.parametrize("value,fires", [("Running", 1), ("Unknown", 0)])
+    def test_an_unknown_pod_does_not_satisfy_a_negation(self, value, fires):
+        eng = engine(UNHEALTHY_NOT_CRASHLOOPING)
+        eng.process(status(value))
+        assert len(eng.process(event("Unhealthy", ts=T0 + 1))) == fires
+
+    def test_unknown_does_not_end_an_episode(self):
+        eng = engine(RUNNING_BUT_UNHEALTHY)
+        eng.process(status("Running"))
+        assert len(eng.process(event("Unhealthy", ts=T0 + 1))) == 1
+        eng.process(status("Unknown", ts=T0 + 2))
+        assert eng.process(status("Running", ts=T0 + 3)) == []
+
+
 class TestNodes:
     def test_node_event_and_node_status_join_despite_different_namespaces(self):
         eng = engine({
