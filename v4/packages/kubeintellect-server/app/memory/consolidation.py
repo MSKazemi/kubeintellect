@@ -21,6 +21,7 @@ import asyncio
 import json
 import time
 
+from app.core import leader
 from app.memory import pass_health
 from app.utils.logger import get_logger
 
@@ -142,7 +143,8 @@ async def consolidation_loop() -> None:
     while True:
         try:
             await asyncio.sleep(_INTERVAL_SECONDS)
-            await run_consolidation_once()
+            if leader.may_run_singletons():
+                await run_consolidation_once()
         except asyncio.CancelledError:
             break
         except Exception as exc:

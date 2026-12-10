@@ -98,12 +98,6 @@ async def lifespan(app: FastAPI):
     # Flight recorder degrades gracefully — init_recorder never raises.
     from app.db.flight_recorder import init_recorder
     await init_recorder()
-    from app.memory.service import init_memory
-    await init_memory()
-    # The cluster's name, resolved now by the server: left lazy, the first session to need it ran kubectl as the
-    # server inside its own turn (pilot run 3, P13). Cached for the process; a failure only leaves the label unknown.
-    from app.cluster_id import resolve_at_startup
-    await asyncio.to_thread(resolve_at_startup)
     # Singleton workers run on exactly ONE replica. Without this gate, scaling the Deployment
     # duplicates perception rather than sharing it — two watch streams, two engines firing the
     # same finding, two watchtowers acting on it against a live cluster. See app/core/leader.py.
@@ -134,6 +128,9 @@ async def lifespan(app: FastAPI):
 
     from app.core import leader as _leader
 
+    # Built (no I/O yet) and registered before memory starts: a standby must not run the startup consolidation
+    # pass in the gap before the election has been decided.
+    election = None
     dsn = settings.POSTGRES_DSN
     if settings.LEADER_ELECTION_ENABLED and dsn:
         election = _leader.LeaderElection(
@@ -143,13 +140,20 @@ async def lifespan(app: FastAPI):
             on_acquire=_start_singleton_workers,
             on_lose=_stop_singleton_workers,
         )
-        app.state.leader_election = election
+    _leader.gate_singletons_on(election)
+    from app.memory.service import init_memory
+    await init_memory()
+    # The cluster's name, resolved now by the server: left lazy, the first session to need it ran kubectl as the
+    # server inside its own turn (pilot run 3, P13). Cached for the process; a failure only leaves the label unknown.
+    from app.cluster_id import resolve_at_startup
+    await asyncio.to_thread(resolve_at_startup)
+    app.state.leader_election = election
+    if election is not None:
         await election.start()
     else:
         # SQLite or election disabled: there is exactly one process by construction, so it leads.
         # Recorded explicitly rather than left implicit — /healthz must never imply an election
         # happened when none did.
-        app.state.leader_election = None
         await _start_singleton_workers()
     # Everything above either succeeded or degraded deliberately — accept traffic.
     from app.core.readiness import set_ready
@@ -174,6 +178,7 @@ async def lifespan(app: FastAPI):
         await _election.stop()
     from app.memory.service import close_memory
     await close_memory()
+    _leader.gate_singletons_on(None)
     from app.db.flight_recorder import close_recorder
     await close_recorder()
     from app.db.audit import close_audit_pool

@@ -29,8 +29,9 @@ in the database, not in process memory. That makes it horizontally scalable —
 
 ### Which replica watches the cluster
 
-Every replica serves the API, but only the leader runs the sensorium and the
-watchtower. The leader is whichever replica holds a PostgreSQL session-level
+Every replica serves the API, but only the leader runs the sensorium, the
+watchtower and memory consolidation. A consolidation pass already running when
+leadership is lost finishes. The leader is whichever replica holds a PostgreSQL session-level
 advisory lock (`LEADER_ELECTION_ENABLED`, on by default). `leader` on
 `GET /healthz` says which one that is.
 

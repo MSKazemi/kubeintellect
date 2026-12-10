@@ -88,6 +88,21 @@ def lock_key(scope: str = "") -> int:
     return zlib.crc32(raw.encode()) & 0x7FFF_FFFF_FFFF_FFFF
 
 
+# The election this process takes part in, for singleton work that is not started and stopped by its callbacks
+# (memory consolidation). None means there is no election, so this is the only process and it leads.
+_gate: Any | None = None
+
+
+def gate_singletons_on(election: Any | None) -> None:
+    """Register the election before anything starts that asks `may_run_singletons`."""
+    global _gate
+    _gate = election
+
+
+def may_run_singletons() -> bool:
+    return _gate is None or bool(_gate.is_leader)
+
+
 class LeaderElection:
     """Holds leadership for as long as its dedicated connection lives.
 
