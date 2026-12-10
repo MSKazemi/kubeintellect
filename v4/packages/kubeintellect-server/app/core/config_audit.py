@@ -238,6 +238,33 @@ def unenforceable_guard_config() -> list[str]:
             + cors_origin_problems())
 
 
+def log_public_api_keys() -> None:
+    """Report configured keys that are text from our own docs, so anyone can know them.
+
+    `$(` is a shell command pasted into `.env`, where nothing runs it. A leading `#` is a hint
+    from the example file, which Docker Compose reads as the value of an empty setting. Reported,
+    not rejected: refusing the key would break a running install. The key is never logged.
+    """
+    from app.utils.logger import get_logger
+
+    configured = {
+        "KUBEINTELLECT_SUPERADMIN_KEYS": settings.superadmin_keys,
+        "KUBEINTELLECT_ADMIN_KEYS": settings.admin_keys,
+        "KUBEINTELLECT_OPERATOR_KEYS": settings.operator_keys,
+        "KUBEINTELLECT_READONLY_KEYS": settings.readonly_keys,
+        "KUBEINTELLECT_DASHBOARD_KEYS": settings.dashboard_keys,
+        "DEMO_KEY_HMAC_SECRET": {(settings.DEMO_KEY_HMAC_SECRET or "").strip()},
+    }
+    for name, values in configured.items():
+        if any("$(" in value or value.startswith("#") for value in values):
+            get_logger(__name__).error(
+                f"public_api_key: {name} holds text copied from the documentation or the "
+                "example env file, so anyone can know it. Rotate it now: run "
+                "`openssl rand -hex 20` in a terminal, replace the value with the output "
+                "(or remove it if you do not use it) and restart."
+            )
+
+
 def log_guard_config_problems() -> list[str]:
     """Report the problems at startup. Returns them, so a caller can surface them too."""
     from app.utils.logger import get_logger

@@ -117,8 +117,10 @@ OPENAI_SUBAGENT_MODEL=gpt-4o-mini
 # Generate a key:  openssl rand -hex 20
 # kube-q uses:     KUBE_Q_API_KEY=<key>  in  ~/.kube-q/.env
 
-KUBEINTELLECT_SUPERADMIN_KEYS=          # all ops + infra-ns writes (HITL still applies)
-KUBEINTELLECT_ADMIN_KEYS=               # e.g. ki-admin-a1b2c3d4e5
+# all ops + infra-ns writes (HITL still applies)
+KUBEINTELLECT_SUPERADMIN_KEYS=
+# e.g. ki-admin-a1b2c3d4e5
+KUBEINTELLECT_ADMIN_KEYS=
 KUBEINTELLECT_OPERATOR_KEYS=
 KUBEINTELLECT_READONLY_KEYS=
 
@@ -147,8 +149,10 @@ KUBECONFIG_PATH=~/.kube/config          # change if your kubeconfig is elsewhere
 # OBSERVABILITY  (optional)
 # ═══════════════════════════════════════════════════════
 
-PROMETHEUS_URL=                         # e.g. http://prometheus.company.com
-LOKI_URL=                               # e.g. http://loki.company.com
+# e.g. http://prometheus.company.com
+PROMETHEUS_URL=
+# e.g. http://loki.company.com
+LOKI_URL=
 
 
 # ═══════════════════════════════════════════════════════

@@ -158,6 +158,29 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.10.3 (from 2.10.2)
+
+These changes are in `CHANGELOG.md` under **[2.10.3]**. There is no database migration.
+**Upgrade, then check your API keys.**
+
+### Rotate API keys you copied from our files
+
+If you set up with Docker Compose, check your `.env` now. Two of our own instructions produced
+keys that anyone can read:
+
+- The install steps showed `KUBEINTELLECT_ADMIN_KEYS=ki-admin-$(openssl rand -hex 10)`. `.env` is
+  not a shell script, so that text itself became your admin key.
+- `.env.example` had lines such as `KUBEINTELLECT_ADMIN_KEYS=   # e.g. ki-admin-...`. Docker Compose
+  reads the comment as the value, so every one of the admin, operator, read-only and dashboard
+  lines you left unfilled is a valid, public key.
+
+For each such line, run `openssl rand -hex 20` in a terminal and paste the output as the value, or
+delete the text after `=` if you do not use that role (keep at least one key set). Then run
+`docker compose up -d` and update your clients. The server now logs `public_api_key:` at startup
+for each affected setting. It still accepts the key, so nothing stops working before you rotate it.
+
+---
+
 ## Upgrading to 2.10.2 (from 2.10.1)
 
 These changes are in `CHANGELOG.md` under **[2.10.2]**. There is no database migration. `kube-q`

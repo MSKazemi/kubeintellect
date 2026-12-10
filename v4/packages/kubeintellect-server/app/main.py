@@ -57,9 +57,10 @@ async def lifespan(app: FastAPI):
     # A guard entry that cannot match protects nothing, and every parser here discards
     # silently. Logged loudly at startup and surfaced on GET /v1/v5/status; never fatal —
     # an operator's typo must not take the agent offline, only become impossible to miss.
-    from app.core.config_audit import log_guard_config_problems
+    from app.core.config_audit import log_guard_config_problems, log_public_api_keys
 
     log_guard_config_problems()
+    log_public_api_keys()
     # Fail fast, before the port opens. An operator who set REQUIRE_AUTH asked for exactly one
     # thing: that this server never serve an unauthenticated request. Discovering the
     # misconfiguration from a 401 in production is discovering it too late.
