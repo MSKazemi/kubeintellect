@@ -624,6 +624,54 @@ triggers:
 - `detect: null` marks a playbook as **LLM-only** (no machine signal exists,
   or the signal is owned by another playbook).
 
+#### Composite detectors: AND, NOT, time window
+
+A `detect:` block can instead require several conditions about **one object** (#21). The
+`watch_predicates` above are alternatives (any one fires); `all_of` is a conjunction. An
+illustrative block, not one of the shipped playbooks:
+
+```yaml
+detect:
+  all_of:            # every condition must hold
+    - kind: Pod
+      status_regex: "^Running$"
+    - kind: Event
+      reason_regex: "^Unhealthy$"
+      involved_kind: Pod
+  none_of:           # and none of these
+    - kind: Pod
+      status_regex: "^Terminating$"
+  window_seconds: 300
+  debounce_seconds: 60
+```
+
+- A **status** condition (`Pod`, `Node`) holds while the object's latest status matches.
+- An **Event** condition holds for `window_seconds` after the last matching event was
+  received. Its order relative to the other conditions does not matter.
+- `none_of` holds only when a status has been **observed** and does not match. An object
+  with no known status satisfies neither `all_of` nor `none_of`.
+- `debounce_seconds` counts continuous truth of the whole combination.
+- A fired composite fires again after a status change rules the combination out and it
+  returns, or after ten minutes in which it did not hold.
+- A `DELETED` object loses all its state.
+
+A block that cannot be evaluated as written is **not loaded**, and the reason is logged:
+
+- `all_of` needs at least one Event condition and takes at most one status condition;
+- `none_of` takes status conditions only. An event cannot be negated, because an event
+  stream that is not being delivered looks the same as a quiet one;
+- every condition is about the same kind of object, and each Event condition names it in
+  `involved_kind` plus a `reason_regex` or `message_regex`;
+- `window_seconds` is required;
+- `watch_predicates`, `trend_predicates` and `promql` cannot be in the same block.
+
+Composite blocks are read from playbook files. Natural-language authoring does not
+produce them, and stored (database) detectors cannot carry them.
+
+!!! note "The window is measured from when an event is received"
+    After a watch reconnects, `kubectl` can deliver an event again, and it then counts as
+    recent. While a watch stream is down, the last status seen is still the one used.
+
 `StatefulSetRolloutStuck` is a triage-only guide for investigating an ordinal
 that is not progressing. Its narrow controller Pod/Claim creation-error triggers
 offer a candidate, not a stalled-rollout verdict. It has `detect: null`: ordinary

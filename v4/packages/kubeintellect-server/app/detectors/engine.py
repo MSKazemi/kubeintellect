@@ -10,6 +10,9 @@ Semantics (per design/v4/detector-predicates.md):
   (state transition), allowing a future re-fire. Event-armed keys clear after
   a TTL without new matches (events are discrete — there is no "recovered"
   event to observe).
+- **Composite blocks** (#21, `composite.py`): `all_of` / `none_of` / `window_seconds` over
+  one object's watch observations. A status nobody has observed satisfies nothing, under
+  AND or NOT.
 - **Zero tokens**: nothing in this module calls an LLM. Firings become
   Findings: an in-memory ring (served by /v1/findings) plus a flight-recorder
   entry under episode "findings:<cluster_id>".
@@ -32,6 +35,7 @@ from dataclasses import dataclass, field, replace
 
 from app.core.config import settings
 from app.db import flight_recorder
+from app.detectors.composite import CompositeTracker, Due
 from app.detectors.models import EVALUATED_PREDICATE_KEYS, DetectBlock, Finding, TrendPredicate
 from app.sensorium.observations import Observation
 from app.tools.prometheus_tool import query_prometheus_series, query_prometheus_vector
@@ -85,6 +89,10 @@ class DetectorEngine:
     _shadow_states: dict[tuple[str, str, str], _KeyState] = field(default_factory=dict)
     _predicted_fired: dict[tuple[str, str, str], float] = field(default_factory=dict)
     _shadow_predicted_fired: dict[tuple[str, str, str], float] = field(default_factory=dict)
+    _composites: CompositeTracker = field(
+        default_factory=lambda: CompositeTracker(_EVENT_ARM_TTL))
+    _shadow_composites: CompositeTracker = field(
+        default_factory=lambda: CompositeTracker(_EVENT_ARM_TTL))
     _tick_task: asyncio.Task | None = None
     # Predictive-detection visibility (ADR-010). None ⇒ the last trend sweep reached Prometheus.
     # Set ⇒ it did not, and every "no prediction" since then is an absence of evidence, not
@@ -107,6 +115,11 @@ class DetectorEngine:
         fired: list[Finding] = []
         deleted = obs.kind == "pod_status" and obs.fields.get("watch_type") == "DELETED"
         for det in self.detectors:
+            if det.composite is not None:
+                due = self._composites.observe(det, obs, _summarise)
+                if due is not None:
+                    fired.append(self._fire_composite(det, due))
+                continue
             key = (det.playbook, obs.namespace, obs.name)
             matched = any(p.matches(obs) for p in det.watch_predicates)
             state = self._states.get(key)
@@ -151,6 +164,11 @@ class DetectorEngine:
         now = obs.ts
         deleted = obs.kind == "pod_status" and obs.fields.get("watch_type") == "DELETED"
         for det in self.shadow_detectors:
+            if det.composite is not None:
+                due = self._shadow_composites.observe(det, obs, _summarise)
+                if due is not None:
+                    self._fire_composite(det, due, shadow=True)
+                continue
             key = (det.playbook, obs.namespace, obs.name)
             matched = any(p.matches(obs) for p in det.watch_predicates)
             state = self._shadow_states.get(key)
@@ -220,6 +238,10 @@ class DetectorEngine:
                 fired.append(self._fire(det, namespace, name, state))
             elif state.fired and now - state.last_match > _EVENT_ARM_TTL:
                 del self._states[key]  # stale — allow future re-fire
+        for det, due in self._composites.tick(self.detectors, now):
+            fired.append(self._fire_composite(det, due))
+        for det, due in self._shadow_composites.tick(self.shadow_detectors, now):
+            self._fire_composite(det, due, shadow=True)
         return fired
 
     # ── Internals ─────────────────────────────────────────────────────────────
@@ -242,6 +264,18 @@ class DetectorEngine:
             source=state.source,
         )
         return self._emit(finding)
+
+    def _fire_composite(self, det: DetectBlock, due: Due, shadow: bool = False) -> Finding:
+        finding = Finding(
+            playbook=det.playbook,
+            cluster_id=self.cluster_id,
+            namespace=due.namespace,
+            object_name=due.name,
+            evidence=due.evidence,
+            first_seen=due.armed_at,
+            source="shadow" if shadow else "watch",
+        )
+        return self._publish_shadow(finding) if shadow else self._emit(finding)
 
     def _emit(self, finding: Finding) -> Finding:
         """Common publish path: ring + flight recorder + watchtower callback."""
