@@ -24,6 +24,8 @@ from app.tools.namespace_guard import (
     blocked_namespace_in_query,
     drop_blocked_series,
     protected_message,
+    query_rewrites_namespace_label,
+    rewrite_message,
     withheld_note,
 )
 from app.utils.logger import get_logger
@@ -69,6 +71,9 @@ def query_loki(logql: str, limit: int = 100, since: str = "1h") -> str:
     if blocked_ns:
         logger.warning(f"query_loki: refused — query selects blocked namespace {blocked_ns!r}")
         return protected_message(blocked_ns)
+    if query_rewrites_namespace_label(logql):
+        logger.warning("query_loki: refused — query rewrites the namespace label")
+        return rewrite_message()
 
     loki_url = settings.LOKI_URL.strip()
     if not loki_url.startswith(("http://", "https://")):
