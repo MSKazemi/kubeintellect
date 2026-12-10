@@ -30,6 +30,7 @@ logger = get_logger(__name__)
 _BACKOFF_INITIAL = 2.0
 _BACKOFF_MAX = 60.0
 _READ_CHUNK = 65536
+_STDERR_GRACE = 5.0   # how long to wait for the rest of stderr after kubectl exits
 
 
 # ── Stream health ─────────────────────────────────────────────────────────────
@@ -349,6 +350,9 @@ async def _watch_loop(
                 backoff = _BACKOFF_INITIAL  # data flowing — reset backoff
                 health.consecutive_failures = 0
             await proc.wait()
+            # The reason may still be in the pipe: read it to the end before deciding what
+            # happened. Bounded, because a child of kubectl can hold the pipe open.
+            await asyncio.wait({err_task}, timeout=_STDERR_GRACE)
             err_task.cancel()
             health.connected = False
             health.closed_at = time.time()

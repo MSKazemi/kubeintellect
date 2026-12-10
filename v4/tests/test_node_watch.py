@@ -136,6 +136,14 @@ class _Pipe:
         return b""
 
 
+class _SlowPipe(_Pipe):
+    """The bytes arrive only after the process has already been waited for."""
+
+    async def read(self, n):
+        await asyncio.sleep(0.01)
+        return await super().read(n)
+
+
 class _Proc:
     def __init__(self, out=(), err=(), rc=1, hang=False):
         self.stdout, self.stderr, self.returncode = _Pipe(out, hang), _Pipe(err), rc
@@ -196,6 +204,41 @@ class TestNoPermissionToReadNodes:
         gaps = perception_gaps(PerceptionState(
             ACTIVE, 1, "off", 0, None, list(health.values())))
         assert any("get nodes" in g and "forbidden" in g for g in gaps), gaps
+
+    def test_a_reason_that_arrives_after_the_exit_is_still_read(self, monkeypatch, caplog):
+        spawned: list[str] = []
+
+        def make(args):
+            spawned.append(args[1])
+            if args[1] != "nodes":
+                return _Proc(rc=0, hang=True)
+            proc = _Proc()
+            proc.stderr = _SlowPipe([_FORBIDDEN])
+            return proc
+
+        with caplog.at_level(logging.DEBUG):
+            health = _run_watchers(monkeypatch, make, lambda: spawned.count("nodes") >= 3)
+
+        assert "forbidden" in health["get nodes"]["last_error"]
+        noisy = [r for r in caplog.records
+                 if r.levelno >= logging.WARNING and "get nodes" in r.getMessage()]
+        assert len(noisy) == 1, [r.getMessage() for r in noisy]
+        assert "NOT watching Nodes" in noisy[0].getMessage()
+
+    def test_a_stderr_that_never_closes_does_not_hold_the_reconnect(self, monkeypatch):
+        spawned: list[str] = []
+        monkeypatch.setattr(W, "_STDERR_GRACE", 0.001)
+
+        def make(args):
+            spawned.append(args[1])
+            if args[1] != "nodes":
+                return _Proc(rc=0, hang=True)
+            proc = _Proc()
+            proc.stderr = _Pipe([], hang=True)
+            return proc
+
+        _run_watchers(monkeypatch, make, lambda: spawned.count("nodes") >= 3)
+        assert spawned.count("nodes") >= 3
 
     def test_a_spawned_kubectl_that_has_delivered_no_node_is_not_connected(self, monkeypatch):
         """Every cluster has a node, so silence means nothing is known about any of them."""
