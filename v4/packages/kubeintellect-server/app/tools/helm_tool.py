@@ -8,8 +8,12 @@ Safety layers:
   1. Shell injection prevention  — reject dangerous shell metacharacters
   2. Write-verb block            — install/upgrade/rollback/uninstall are refused
   3. Protected-namespace block   — the same blocklist `run_kubectl` enforces
-  4. Secret stripping            — `helm get manifest|all` renders the chart's own Secret
+  4. Secret stripping            — `helm get` and `helm status` can render the chart's own Secret
                                    objects; those documents are removed from the output
+  4b. Argument allowlist         — each command accepts only the flags it needs to inspect a
+                                   release; `helm show` takes only `<repo>/<chart>` from an
+                                   already configured repository, `helm search` only `repo`
+  4c. Environment report         — `helm env` runs without the `HELM_KUBE*` variables
   5. subprocess with shell=False — no shell interpolation
   6. Output cap                  — truncate at 6 000 chars
   7. Identity                    — helm runs with the same kubeconfig `run_kubectl` would use for
@@ -127,6 +131,161 @@ def _skip_flags(tokens: list[str], start: int) -> int:
         else:
             i += 1
     return len(tokens)
+
+
+# ── Argument allowlist ────────────────────────────────────────────────────────
+# Per command, the flags it may take, each mapped to "consumes a value". Anything absent is refused:
+# several helm flags read a file, fetch an address, or re-render output past the filters below.
+_ANYWHERE = {"-n": True, "--namespace": True, "-h": False, "--help": False}
+_OUTPUT = {"-o": True, "--output": True}
+# The only flags accepted before the (sub)command is known. Both consume a value, so helm's own
+# command lookup and this parser cannot disagree about which token is the command.
+_BEFORE_COMMAND = {"-n": True, "--namespace": True, **_OUTPUT}
+_CANONICAL_FLAG = {"-n": "--namespace", "-o": "--output"}
+
+
+def _flags(value: str = "", boolean: str = "") -> dict[str, bool]:
+    return {**{f: True for f in value.split()}, **{f: False for f in boolean.split()}}
+
+
+_GET = {**_flags(value="--revision"), **_OUTPUT}
+_SHOW = _flags(value="--version", boolean="--devel")
+_COMMAND_FLAGS: dict[str, dict[str, bool]] = {
+    # No `-q`/`--short` or `--no-headers`: the namespace filter needs the namespace column.
+    "list": {
+        **_flags(
+            value="-f --filter -l --selector -m --max --offset",
+            boolean="-A --all-namespaces -a --all -d --date -r --reverse --deployed --failed "
+                    "--pending --superseded --uninstalled --uninstalling",
+        ),
+        **_OUTPUT,
+    },
+    "status": {**_flags(value="--revision", boolean="--show-desc"), **_OUTPUT},
+    "history": {**_flags(value="--max"), **_OUTPUT},
+    "env": {},
+    "version": _flags(boolean="--short"),
+    "get all": _GET,
+    "get hooks": _GET,
+    "get manifest": _GET,
+    "get metadata": _GET,
+    "get notes": _GET,
+    "get values": {**_GET, **_flags(boolean="-a --all")},
+    "show all": _SHOW,
+    "show chart": _SHOW,
+    "show crds": _SHOW,
+    "show readme": _SHOW,
+    "show values": {**_SHOW, **_flags(value="--jsonpath")},
+    "search repo": {
+        **_flags(
+            value="--version --max-col-width",
+            boolean="-r --regexp -l --versions --devel --fail-on-no-result",
+        ),
+        **_OUTPUT,
+    },
+}
+_VERBS_WITH_SUBCOMMANDS = {"get", "show", "search"}
+
+# `<repo>/<chart>` and nothing else: no URL scheme, no `oci://`, no absolute or dotted path.
+_CHART_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def _parse_command(tokens: list[str]) -> tuple[str, list[str], list[tuple[str, str]]] | str:
+    """`(command, arguments, valued_flags)`, or the refusal for the first thing not on the list.
+
+    Reads flags as pflag does: `--flag=value`, `--flag value`, `-nVALUE`, `-n=VALUE`, shorthand
+    groups and `--`.
+    """
+    positionals: list[str] = []
+    values: list[tuple[str, str]] = []
+    command: str | None = None
+    allowed = _BEFORE_COMMAND
+    options_ended = False
+    i = 1
+
+    def refuse(what: str) -> str:
+        return (
+            f"[Not Allowed] '{what}' is not accepted for 'helm {command or '<command>'}'. "
+            "run_helm only takes the arguments needed to inspect releases and configured "
+            "repositories; write flags other than -n after the command."
+        )
+
+    while i < len(tokens):
+        tok = tokens[i]
+        i += 1
+        if not options_ended and tok == "--":
+            if command is None:
+                return refuse(tok)
+            options_ended = True
+        elif options_ended or not tok.startswith("-") or tok == "-":
+            positionals.append(tok)
+            if command is None:
+                verb = positionals[0].lower()
+                if verb not in _VERBS_WITH_SUBCOMMANDS:
+                    command = verb
+                elif len(positionals) == 2:
+                    command = f"{verb} {positionals[1]}"
+                if command is not None:
+                    if command not in _COMMAND_FLAGS:
+                        return (
+                            f"[Not Allowed] 'helm {command}' is not a supported command. "
+                            f"Supported: {', '.join(sorted(_COMMAND_FLAGS))}."
+                        )
+                    allowed = {**_ANYWHERE, **_COMMAND_FLAGS[command]}
+        elif tok.startswith("--"):
+            name, eq, value = tok.partition("=")
+            if name not in allowed:
+                return refuse(name)
+            if allowed[name]:
+                if not eq:
+                    value = tokens[i] if i < len(tokens) else ""
+                    i += 1
+                values.append((name, value))
+        else:
+            for j in range(1, len(tok)):
+                name = f"-{tok[j]}"
+                if name not in allowed:
+                    return refuse(name)
+                if allowed[name]:
+                    rest = tok[j + 1:]
+                    if rest:
+                        value = rest.removeprefix("=")
+                    else:
+                        value = tokens[i] if i < len(tokens) else ""
+                        i += 1
+                    values.append((_CANONICAL_FLAG.get(name, name), value))
+                    break
+                if tok[j + 1:j + 2] == "=":
+                    break  # `-A=false`: the rest is this boolean's value
+
+    if command is None:
+        return (
+            "[Not Allowed] Name a complete command. "
+            f"Supported: {', '.join(sorted(_COMMAND_FLAGS))}."
+        )
+    arguments = positionals[len(command.split()):]
+
+    # `-o` is accepted before the command is known; hold it to the command's own list too.
+    if "--output" not in _COMMAND_FLAGS[command] and any(f == "--output" for f, _ in values):
+        return refuse("--output")
+
+    if command == "status" and any(v != "table" for f, v in values if f == "--output"):
+        return (
+            "[Not Allowed] 'helm status' is only available as a table: its JSON and YAML forms "
+            "embed the whole release, Secrets included. Use 'helm get values' or "
+            "'helm get manifest' for those parts."
+        )
+
+    if command.startswith("show "):
+        ref = arguments[0] if len(arguments) == 1 else ""
+        # helm reads a local path in preference to a repository chart of the same name.
+        if not _CHART_REF.fullmatch(ref) or os.path.exists(ref):
+            return (
+                "[Not Allowed] 'helm show' takes one chart written as <repo>/<chart>, from a "
+                "repository that is already configured. Local paths, URLs and oci:// references "
+                "are not permitted."
+            )
+
+    return command, arguments, values
 
 
 def _blocked_namespace(tokens: list[str]) -> str | None:
@@ -287,13 +446,18 @@ def run_helm(
       helm get notes <release> [-n <ns>]      — show chart notes
       helm get all <release> [-n <ns>]        — all of the above
       helm history <release> [-n <ns>]        — show revision history
-      helm show chart <chart>                 — inspect chart metadata
-      helm show values <chart>                — inspect chart default values
-      helm env                                — show Helm environment
+      helm show chart <repo>/<chart>          — inspect chart metadata
+      helm show values <repo>/<chart>         — inspect chart default values
+      helm search repo <keyword>              — search the configured repositories
+      helm env                                — show Helm environment (no HELM_KUBE* values)
       helm version                            — show Helm client version
 
     NOT supported (write operations):
       install, upgrade, rollback, uninstall, repo add/update, plugin install
+
+    NOT accepted:
+      local chart paths, chart URLs, oci:// references, --repo, search hub, --template,
+      --debug, 'status -o json|yaml', 'list -q', and any flag not needed for inspection
 
     Examples:
       helm list -A
@@ -316,6 +480,9 @@ def run_helm(
         tokens = shlex.split(cmd)
     except ValueError as exc:
         return f"[Error] Could not parse command: {exc}"
+
+    if tokens[0] != "helm":
+        return "[Not Allowed] run_helm only runs the helm binary."
 
     # ── 2b. Connection and identity are the deployment's, not the caller's ────
     conn_flag = _connection_flag_in(tokens)
@@ -355,7 +522,20 @@ def run_helm(
             "This is an infrastructure namespace."
         )
 
-    # ── 3c. Whose identity ────────────────────────────────────────────────────
+    # ── 3c. Arguments ─────────────────────────────────────────────────────────
+    parsed = _parse_command(tokens)
+    if isinstance(parsed, str):
+        logger.warning(f"run_helm: refused arguments: {cmd!r}")
+        return parsed
+    for flag, value in parsed[2]:
+        if flag == "--namespace" and value.lower() in settings.kubectl_blocked_namespaces:
+            logger.warning(f"run_helm: blocked protected access: {cmd!r}")
+            return (
+                f"[Protected] Access to namespace '{value.lower()}' is not permitted. "
+                "This is an infrastructure namespace."
+            )
+
+    # ── 3d. Whose identity ────────────────────────────────────────────────────
     try:
         env, restricted = _helm_env(config)
     except session_identity.IdentityUnavailable as exc:
@@ -365,6 +545,11 @@ def run_helm(
             "restricted Kubernetes identity, so nothing was run. Stop and report this; it is a "
             "deployment problem, not something a different command can fix."
         )
+
+    # `helm env` prints the HELM_KUBE* variables, bearer token included. It contacts no cluster,
+    # so it runs without them rather than having its output scrubbed.
+    if verb == "env":
+        env = {k: v for k, v in env.items() if not k.startswith("HELM_KUBE")}
 
     # ── 4. Run with shell=False ───────────────────────────────────────────────
     try:
@@ -409,7 +594,8 @@ def run_helm(
     # a **successful** `helm list -A -o json` and an unreachable cluster returned the same string
     # — "[Protected] This release listing could not be parsed" — with the release and the error
     # both deleted. A filter parses a listing; it must never be shown an error message.
-    if verb == "get":
+    # `status` too: with HELM_DEBUG set on the server it prints the release manifest.
+    if verb in ("get", "status"):
         stdout = _strip_blocked_kinds(stdout)
     if verb == "list":
         stdout = _filter_release_namespaces(stdout)
@@ -448,6 +634,12 @@ def run_helm(
                 f"\n\n[helm also wrote to stderr. helm exited 0, so this is a warning about "
                 f"the client, not part of the result:\n{detail}]"
             )
+
+    if verb == "env":
+        output += (
+            "\n[HELM_KUBE* connection and credential variables are withheld; an empty value "
+            "above does not mean the server leaves it unset.]"
+        )
 
     # ── 5. Output cap ─────────────────────────────────────────────────────────
     if len(output) > _OUTPUT_CAP:

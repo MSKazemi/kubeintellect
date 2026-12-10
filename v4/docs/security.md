@@ -1052,6 +1052,11 @@ to its `-n` flag, in all five spellings and in either order (`helm -n X list` as
 `helm list -n X`). `helm list -A` is filtered in table, JSON and YAML form, and an
 unparseable payload is replaced rather than returned unfiltered.
 
+The arguments are an **allowlist** per command, so a flag nobody reviewed is refused. `helm show`
+takes only `<repo>/<chart>` from an already configured repository (no local path, URL, `oci://`
+reference or `--repo`), `helm search` only `repo`, `helm status` only table output, and `helm env`
+runs without the `HELM_KUBE*` variables. Only the `helm` binary is run.
+
 The filters see **stdout only**. Until 2026-08-24 `run_helm` merged stderr into stdout before
 anything decided what the output was, so helm's routine `WARNING: Kubernetes configuration file
 is group-readable` became part of the document handed to `json.loads` — and a **successful**
