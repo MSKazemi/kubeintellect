@@ -206,3 +206,20 @@ def test_main_fails_when_the_store_answer_is_not_an_object(monkeypatch, capsys, 
     monkeypatch.setattr(checker.urllib.request, "urlopen", lambda *_a, **_k: _Response())
     assert checker.main([]) == 1
     assert "not a JSON object" in capsys.readouterr().out
+
+
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"channel-map": None},
+        {"channel-map": "not a list"},
+        {"channel-map": [None, 42, {"channel": None, "version": "1.0.0"}]},
+    ],
+)
+def test_main_fails_cleanly_on_a_malformed_channel_map(monkeypatch, capsys, answer):
+    checker = _load_checker()
+    monkeypatch.setattr(checker, "fetch_store", lambda: answer)
+    assert checker.main([]) == 1
+    assert "lists no latest/stable release" in capsys.readouterr().out

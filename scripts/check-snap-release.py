@@ -95,8 +95,15 @@ def snapcraft_architectures(snapcraft_yaml: str) -> list[str]:
 def stable_versions(store_answer: dict[str, Any]) -> dict[str, str]:
     """architecture -> version for every latest/stable entry in the channel map."""
     versions: dict[str, str] = {}
-    for entry in store_answer.get("channel-map", []):
-        channel = entry.get("channel", {})
+    channel_map = store_answer.get("channel-map")
+    if not isinstance(channel_map, list):
+        return versions
+    for entry in channel_map:
+        if not isinstance(entry, dict):
+            continue
+        channel = entry.get("channel")
+        if not isinstance(channel, dict):
+            continue
         if channel.get("track") == TRACK and channel.get("risk") == RISK:
             arch = channel.get("architecture")
             version = entry.get("version")
