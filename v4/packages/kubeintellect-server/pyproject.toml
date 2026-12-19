@@ -37,7 +37,7 @@ dependencies = [
     "langgraph-checkpoint-postgres>=3.0",
     "langgraph-checkpoint-sqlite>=3.0",
     # YAML validation
-    "pyyaml>=6.0",
+    "pyyaml>=6.0.5",
     # HTTP (Prometheus + Loki queries)
     "httpx>=0.28",
     # Self-metrics. Core, not an extra: METRICS_ENABLED defaults to True and app/main.py
