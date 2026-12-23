@@ -11,11 +11,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Security — replaced `orjson`, which has unpatched vulnerabilities
+
+- `orjson`, installed through LangGraph and LangSmith, has
+  [unpatched memory-safety and hash-collision flaws](https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/)
+  (CVE-2026-120506, CVE-2026-111182, CVE-2026-111186, CVE-2026-111189). LangChain moved to `meteorjson`,
+  Trail of Bits' patched fork, and the server now requires the releases that use it.
+- Upgrading with `pip install -U kubeintellect` pulls them in. An `orjson` already in the environment is
+  left installed; `pip uninstall orjson` removes it if nothing else there needs it.
+- `meteorjson` is a temporary fork, maintained until 31 May 2027.
+
+### Added — a check for Snap Store drift
+
+- `make check-snap` fails when `latest/stable` on snapcraft.io does not serve the `kq` version in the
+  tree on every architecture, or when the store cannot be read. It needs the network, so it is not a CI
+  gate. Thanks [@Mirek321Tieto](https://github.com/Mirek321Tieto) (#363, #212).
+
 ### Fixed — the Linux `kq` binaries did not start on older distributions
 
-- The release archives for Linux needed glibc 2.38, and interactive mode 2.42, so they failed on
-  Ubuntu 22.04, Debian 12, Rocky Linux 9 and Amazon Linux 2023. This affects the archives from
-  v2.7.2 to v2.10.2. They are now built with a standalone CPython and run on Ubuntu 20.04.
+- The release archives for Linux needed glibc 2.38 (the newest also 2.42 for interactive mode), so
+  they failed on Ubuntu 22.04, Debian 12, Rocky Linux 9 and Amazon Linux 2023. This affects the
+  archives from v2.3.0 to v2.10.2. They are now built with a standalone CPython and run on Ubuntu 20.04.
   Installing from PyPI was not affected.
 
 ## [2.10.2] - 2026-12-08
