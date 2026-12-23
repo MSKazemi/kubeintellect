@@ -31,7 +31,7 @@ dependencies = [
     "pydantic>=2.14.4",
     "ki-protocol>=1.1.0",
     # `kq export --format yaml`
-    "pyyaml>=6.0.3",
+    "pyyaml>=6.0.5",
 ]
 
 [tool.uv.sources]
