@@ -11,6 +11,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Security — replaced `orjson`, which has unpatched vulnerabilities
+
+- `orjson`, installed through LangGraph and LangSmith, has
+  [unpatched memory-safety and hash-collision flaws](https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/)
+  (CVE-2026-120506, CVE-2026-111182, CVE-2026-111186, CVE-2026-111189). LangChain moved to `meteorjson`,
+  Trail of Bits' patched fork, and the server now requires the releases that use it.
+- Upgrading with `pip install -U kubeintellect` pulls them in. An `orjson` already in the environment is
+  left installed; `pip uninstall orjson` removes it if nothing else there needs it.
+- `meteorjson` is a temporary fork, maintained until 31 May 2027.
+
 ## [2.10.2] - 2026-12-08
 
 ### Fixed — a read-only key could write into an operator's session and take over its reply
