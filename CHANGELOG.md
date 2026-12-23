@@ -21,6 +21,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   left installed; `pip uninstall orjson` removes it if nothing else there needs it.
 - `meteorjson` is a temporary fork, maintained until 31 May 2027.
 
+### Added — a check for Snap Store drift
+
+- `make check-snap` fails when `latest/stable` on snapcraft.io does not serve the `kq` version in the
+  tree on every architecture, or when the store cannot be read. It needs the network, so it is not a CI
+  gate. Thanks [@Mirek321Tieto](https://github.com/Mirek321Tieto) (#363, #212).
+
 ## [2.10.2] - 2026-12-08
 
 ### Fixed — a read-only key could write into an operator's session and take over its reply
