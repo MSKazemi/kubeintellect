@@ -170,7 +170,9 @@ These changes are in `CHANGELOG.md` under **[2.10.4]**. There is no database mig
   multi-agent analysis has no record of who made it and is still read for the `user` name it was stored under.
 - On chart installs, `helm list`, `status`, `get` and `history` now come back `Forbidden` for a `readonly`
   turn and for a namespace-bound investigation: Helm keeps releases in Secrets, which those identities may
-  not read.
+  not read. A stock chart does not let the server's own account read Secrets either, and the published
+  image has no `helm` binary, so `admin` and `operator` turns could not list releases there before and
+  still cannot.
 - `run_helm` and `run_kubectl` refuse some arguments they accepted before.
 - The web terminal without `PTY_AUTH_TOKEN` accepts only pages it served. Behind a proxy that rewrites
   `Host`, pass the original host through or set `PTY_ALLOWED_ORIGINS`.
