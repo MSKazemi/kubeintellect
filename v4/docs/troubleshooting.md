@@ -34,6 +34,16 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
 
 Or install with `pipx`, which manages the PATH for you: `pipx install kube-q`.
 
+### ``version `GLIBC_2.38' not found`` from a downloaded `kq` binary
+
+**Cause:** the Linux binaries of v2.3.0 to v2.10.2 were built against a newer glibc than
+many distributions ship (Ubuntu 22.04, Debian 12, Rocky Linux 9, Amazon Linux 2023). The
+interactive mode of v2.7.0 to v2.10.2 on amd64 asks for `GLIBC_2.42`.
+
+**Fix:** use a release after v2.10.2, whose binaries need glibc 2.17 or later
+(`ldd --version` prints yours), or install with `pipx install kube-q`. The binaries do not
+run on musl systems such as Alpine; install with `pip` there.
+
 ### `kq: command not found` after `uv tool install kubeintellect`
 
 **Cause:** not PATH — the executable was never installed. `uv tool install`

@@ -27,6 +27,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   tree on every architecture, or when the store cannot be read. It needs the network, so it is not a CI
   gate. Thanks [@Mirek321Tieto](https://github.com/Mirek321Tieto) (#363, #212).
 
+### Fixed — the Linux `kq` binaries did not start on older distributions
+
+- The release archives for Linux needed glibc 2.38 (the newest also 2.42 for interactive mode), so
+  they failed on Ubuntu 22.04, Debian 12, Rocky Linux 9 and Amazon Linux 2023. This affects the
+  archives from v2.3.0 to v2.10.2. They are now built with a standalone CPython and run on Ubuntu 20.04.
+  Installing from PyPI was not affected.
+
 ## [2.10.2] - 2026-12-08
 
 ### Fixed — a read-only key could write into an operator's session and take over its reply
