@@ -11,6 +11,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.10.4] - 2026-12-24
+
+### Security — read-only keys
+
+- A `readonly` key's investigation was saved to long-term memory like anyone else's (PostgreSQL only) and
+  recalled on later turns, including an operator's. A `readonly` turn now saves nothing, and rows that
+  `readonly` turns saved before are no longer read back.
+- The read-only visibility rules now also cover the remaining change records (ledger, capture notes,
+  replay, rollback points).
+
+### Security — tool guards and identity
+
+- `run_helm` ran with the server's own identity. It now runs with the identity `run_kubectl` would use for
+  the request, and accepts only the arguments release inspection needs. Its results are filtered and its
+  errors redacted.
+- The `run_kubectl` guards missed some spellings and inputs: the short server flag, the manifest flag inside
+  a flag group, the all-objects flags, other output formats, qualified and listed resource types, manifests
+  on stdin, and token issuance. Metric and log queries could not be trusted to keep the namespace filter.
+- Kubectl calls made after a write now keep the request's identity.
+- `WATCHTOWER_ROLE` must be one of the four known roles.
+
+### Security — API, logs and web terminal
+
+- A bearer token with non-ASCII characters is answered with `401` instead of `500`.
+- `/healthz` reports only the error class for an unexpected connection failure.
+- Commands and message excerpts are redacted in server logs.
+- The `kq` web terminal accepted a WebSocket from any web page when no `PTY_AUTH_TOKEN` was set. It now
+  accepts only its own pages, or origins listed in `PTY_ALLOWED_ORIGINS`.
+
 ## [2.10.3] - 2026-12-24
 
 ### Security — our own files produced public API keys
