@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KubeIntellect synthetic incident, research format v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "fault_class", "synthetic", "generator_version", "generator_sha256",
+    "template_id", "template_version", "seed", "variant", "split", "namespace", "workload", "question",
+    "evidence", "root_cause", "proposed_fix"],
+  "properties": {
+    "schema_version": {"const": "2.0.0"},
+    "id": {"type": "string", "pattern": "^ki-syn-[a-z0-9_]+-[0-9]+$"},
+    "fault_class": {"enum": ["oomkilled", "crashloop_missing_env", "imagepull_backoff", "stuck_rollout_bad_probe",
+      "pending_insufficient_cpu", "pvc_storageclass_missing", "node_notready", "service_no_endpoints"]},
+    "synthetic": {"const": true},
+    "generator_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "generator_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "template_id": {"type": "string", "pattern": "^ki-tpl-[a-z0-9_]+$"},
+    "template_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "seed": {"type": "string", "minLength": 1},
+    "variant": {"type": "integer"},
+    "split": {"enum": ["demo", "train", "validation", "test"]},
+    "namespace": {"type": "string", "minLength": 1},
+    "workload": {"type": "string", "minLength": 1},
+    "question": {"type": "string", "minLength": 1},
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool", "query", "output"],
+        "properties": {
+          "tool": {"enum": ["kubectl", "promql", "logql"]},
+          "query": {"type": "string", "minLength": 1},
+          "output": {"type": "string"}
+        }
+      }
+    },
+    "root_cause": {"type": "string", "minLength": 1},
+    "proposed_fix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "command", "mutating", "requires_approval"],
+      "properties": {
+        "action": {"type": "string", "minLength": 1},
+        "command": {"type": "string", "pattern": "^kubectl "},
+        "mutating": {"const": true},
+        "requires_approval": {"const": true}
+      }
+    }
+  }
+}

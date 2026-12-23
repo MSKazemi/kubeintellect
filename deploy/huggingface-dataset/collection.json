@@ -1,0 +1,11 @@
+{
+  "status": "draft - not created on Hugging Face",
+  "title": "KubeIntellect — Agentic Kubernetes Operations Lab",
+  "description": "Synthetic Kubernetes incident replay, its dataset, and the KubeIntellect paper.",
+  "items": [
+    {"type": "space", "id": "mskazemi/kubeintellect"},
+    {"type": "dataset", "id": "mskazemi/kubeintellect-synthetic-incidents"},
+    {"type": "paper", "id": "2509.02449"}
+  ],
+  "not_included": "Open decision or forecasting models: none has been evaluated yet (#278, #279)."
+}

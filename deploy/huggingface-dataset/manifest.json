@@ -1,0 +1,38 @@
+{
+  "dataset": "mskazemi/kubeintellect-synthetic-incidents",
+  "files": {
+    "data/incidents-v2.jsonl": {
+      "rows": 24,
+      "sha256": "236543d39fd98e6b7dd75e3425c09ab5ac99a95b513bf51762929fec69311116"
+    },
+    "data/incidents.jsonl": {
+      "rows": 24,
+      "sha256": "4d3bd2bae3485269a47843d02fe1fba87184f48c03e48e591804171c21f7e985"
+    }
+  },
+  "generator_version": "1.0.0",
+  "held_out_evaluation": "none: every current template is shown by the Space; held-out evaluation needs new templates",
+  "inputs_sha256": {
+    "build_dataset.py": "e92a9d5963e6890ca833581d523de4f62a8239706e38227522f3bebe8bd09329",
+    "schema/incident-v2.schema.json": "a4826322ed916d6458eed0830f992af8dd79f7b5c1552f6ed4618edf1c1d8a78",
+    "templates/registry.json": "6f686677c262c592bafc491e6a0e08f62630e8f2e6a0a6a861c4c96dc1aebe2c"
+  },
+  "known_limitations": [
+    "stuck_rollout_bad_probe: one log line states the answer ('the app serves ...').",
+    "pvc_storageclass_missing: the proposed command only deletes the claim; it does not recreate it.",
+    "One template per fault class, so a template-grouped split holds out whole fault classes."
+  ],
+  "license": "MIT",
+  "schema_version": "2.0.0",
+  "seed": 20261029,
+  "source_hub_revision": "8523d15615f30e9ca53916d1ebd1d49430f26bf7",
+  "split_rows": {
+    "demo": 24,
+    "test": 0,
+    "train": 0,
+    "validation": 0
+  },
+  "split_seed": "ki-split-1",
+  "status": "draft - nothing here has been uploaded",
+  "synthetic": true
+}
