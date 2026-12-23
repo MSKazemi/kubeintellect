@@ -34,15 +34,16 @@ five empty (and `DEMO_KEY_HMAC_SECRET` unset) to disable auth — useful for loc
 dev or trusted networks.
 
 ```bash
-KUBEINTELLECT_SUPERADMIN_KEYS=ki-su-rootkey
-KUBEINTELLECT_ADMIN_KEYS=ki-admin-abc123,ki-admin-def456
-KUBEINTELLECT_OPERATOR_KEYS=ki-op-xyz789
-KUBEINTELLECT_READONLY_KEYS=ki-ro-qwerty
-KUBEINTELLECT_DASHBOARD_KEYS=ki-dash-asdfgh
+# Paste generated keys after the "=". Separate several keys with a comma.
+KUBEINTELLECT_SUPERADMIN_KEYS=
+KUBEINTELLECT_ADMIN_KEYS=
+KUBEINTELLECT_OPERATOR_KEYS=
+KUBEINTELLECT_READONLY_KEYS=
+KUBEINTELLECT_DASHBOARD_KEYS=
 ```
 
 - Comma-separated — multiple keys per role are supported (useful for rotating keys without downtime).
-- Keys are passed as HTTP Bearer tokens: `Authorization: Bearer ki-admin-abc123`
+- Keys are passed as HTTP Bearer tokens: `Authorization: Bearer <key>`
 - The role is resolved once per request in `app/api/v1/auth.py` and injected into the LangGraph config as `user_role`.
 
 Generate a key: `openssl rand -hex 20`
@@ -1440,16 +1441,16 @@ opt-in and independent of the V2 controls above.
 ### Key rotation (zero-downtime)
 
 ```bash
-# 1. Add new key to the comma-separated list in .env
-KUBEINTELLECT_ADMIN_KEYS=ki-admin-old,ki-admin-new
+# 1. In .env, add the new key to the comma-separated list:
+#    KUBEINTELLECT_ADMIN_KEYS=<current-key>,<new-key>
 
 # 2. Redeploy
 make vm-deploy
 
 # 3. Distribute new key to users, revoke old key
 
-# 4. Remove old key from .env, redeploy again
-KUBEINTELLECT_ADMIN_KEYS=ki-admin-new
+# 4. Remove the old key from .env, then redeploy again:
+#    KUBEINTELLECT_ADMIN_KEYS=<new-key>
 make vm-deploy
 ```
 
@@ -1490,11 +1491,11 @@ from what actually signs. Needs `gh` ≥ 2.49 to run the checks it prints.
 
 | Artifact | Check |
 |---|---|
-| Container image (GHCR **and** Docker Hub — one build, one digest) | `gh attestation verify oci://ghcr.io/mskazemi/kubeintellect:2.10.2 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/docker-publish.yml` |
+| Container image (GHCR **and** Docker Hub — one build, one digest) | `gh attestation verify oci://ghcr.io/mskazemi/kubeintellect:2.10.3 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/docker-publish.yml` |
 | Image SBOM (SPDX, generated **from the built image**) | the same command plus `--predicate-type https://spdx.dev/Document` |
-| Helm chart (OCI) | `gh attestation verify oci://ghcr.io/mskazemi/charts/kubeintellect:2.10.2 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/helm-publish.yml` |
+| Helm chart (OCI) | `gh attestation verify oci://ghcr.io/mskazemi/charts/kubeintellect:2.10.3 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/helm-publish.yml` |
 | `kq` binaries | `gh attestation verify kq_linux_amd64.tar.gz --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/release-binaries.yml` |
-| PyPI wheels (PEP 740) | `pypi-attestations verify pypi --repository https://github.com/MSKazemi/kubeintellect pypi:kubeintellect-2.10.2-py3-none-any.whl` |
+| PyPI wheels (PEP 740) | `pypi-attestations verify pypi --repository https://github.com/MSKazemi/kubeintellect pypi:kubeintellect-2.10.3-py3-none-any.whl` |
 
 > **Do not drop `--signer-workflow`.** Without it the check still passes — it accepts an
 > attestation from *any* workflow in the repository, which is a far weaker claim than the one you

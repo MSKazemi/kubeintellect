@@ -158,6 +158,43 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.10.3 (from 2.10.2)
+
+These changes are in `CHANGELOG.md` under **[2.10.3]**. There is no database migration.
+**Upgrade, then check your API keys.**
+
+This release also replaces `orjson`, which has unpatched vulnerabilities, with the patched `meteorjson`;
+`pip uninstall orjson` removes the old copy if nothing else in the environment needs it.
+
+### Rotate API keys you copied from our files
+
+Check your `.env` now (`~/.kubeintellect/.env` if you used `kubeintellect init`). Our own files
+produced keys that anyone can read:
+
+- `kubeintellect init` wrote `ki-admin-...`, `ki-op-...`, `ki-ro-...` and `ki-dash-...` as real
+  keys for the roles you did not choose.
+- The Docker Compose steps showed `KUBEINTELLECT_ADMIN_KEYS=ki-admin-$(openssl rand -hex 10)`.
+  `.env` is not a shell script, so that text itself became your admin key.
+- `.env.example` had lines such as `KUBEINTELLECT_ADMIN_KEYS=   # e.g. ki-admin-...`. Docker Compose
+  reads the comment as the value, so every one of the admin, operator, read-only and dashboard
+  lines you left unfilled is a valid, public key.
+- Our pages showed example keys such as `ki-admin-abc123` and placeholders such as
+  `<pick-a-strong-token>`. A copied one works as a key.
+
+For each such line, run `openssl rand -hex 20` in a terminal and paste the output as the value, or
+delete the line if you do not use that role (keep at least one key set). Then restart the server
+(`docker compose up -d` for Compose) and update your clients. The server now logs `public_api_key:`
+at startup for each affected setting. It still accepts the key, so nothing stops working before you
+rotate it.
+
+### A new `.env` needs a key to start
+
+`.env.example` now sets `REQUIRE_AUTH=true`. A file you already have is not changed. A new copy with
+no key stops the server at startup; set a key, or `REQUIRE_AUTH=false` for keyless development on your
+own machine.
+
+---
+
 ## Upgrading to 2.10.2 (from 2.10.1)
 
 These changes are in `CHANGELOG.md` under **[2.10.2]**. There is no database migration. `kube-q`
@@ -310,7 +347,7 @@ change can stop a Helm release from starting. `kube-q` stays at 1.7.0.
 with `REQUIRE_AUTH=true but no API keys are configured`. Add a key to the upgrade command:
 
 ```bash
---set-string secrets.adminApiKeys="<a long random string>"
+--set-string secrets.adminApiKeys="ki-admin-$(openssl rand -hex 20)"
 ```
 
 or set `config.requireAuth=false` if an open API is what you intend; every caller that

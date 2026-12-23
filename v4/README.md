@@ -212,9 +212,10 @@ Optional — if no keys are set, all requests are accepted.
 
 ```bash
 # ~/.kubeintellect/.env  (written by kubeintellect init)
-KUBEINTELLECT_ADMIN_KEYS=ki-admin-abc123
-KUBEINTELLECT_OPERATOR_KEYS=ki-op-def456
-KUBEINTELLECT_READONLY_KEYS=ki-ro-xyz789
+# One line per role you use. Paste a generated key after the "=".
+KUBEINTELLECT_ADMIN_KEYS=
+KUBEINTELLECT_OPERATOR_KEYS=
+KUBEINTELLECT_READONLY_KEYS=
 ```
 
 Generate keys: `openssl rand -hex 20`
@@ -243,8 +244,13 @@ OPENAI_API_KEY=sk-...          # LLM_PROVIDER=openai
 # 2. Database password
 POSTGRES_PASSWORD=changeme     # use something stronger
 
-# 3. Admin API key — generate one, then paste the same value as KUBE_Q_API_KEY below
-KUBEINTELLECT_ADMIN_KEYS=ki-admin-$(openssl rand -hex 10)
+# 3. Admin API key. Use the same value as KUBE_Q_API_KEY below.
+# Run this in a terminal and paste its output after the "=". Do not put the command in
+# .env: it is not a shell script, so the text itself would become the key.
+#     echo "ki-admin-$(openssl rand -hex 20)"
+KUBEINTELLECT_ADMIN_KEYS=
+# Refuse to start while no key is set.
+REQUIRE_AUTH=true
 ```
 
 ```bash

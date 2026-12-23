@@ -84,10 +84,10 @@ Pulling GHCR from China-region nodes is slow/unreliable, so mirror the image to
 # 1. create an ACR namespace + repo `kubeintellect` in the console
 # 2. log in and mirror:
 docker login registry-intl.<region>.aliyuncs.com
-docker pull ghcr.io/mskazemi/kubeintellect:2.10.2
-docker tag  ghcr.io/mskazemi/kubeintellect:2.10.2 \
-            registry-intl.<region>.aliyuncs.com/<namespace>/kubeintellect:2.10.2
-docker push registry-intl.<region>.aliyuncs.com/<namespace>/kubeintellect:2.10.2
+docker pull ghcr.io/mskazemi/kubeintellect:2.10.3
+docker tag  ghcr.io/mskazemi/kubeintellect:2.10.3 \
+            registry-intl.<region>.aliyuncs.com/<namespace>/kubeintellect:2.10.3
+docker push registry-intl.<region>.aliyuncs.com/<namespace>/kubeintellect:2.10.3
 ```
 
 Pin an explicit version rather than a floating tag. `latest` also resolves if you
@@ -134,7 +134,8 @@ Add the rest to `v4/.env` (never commit it):
 ```env
 # LLM (from step 2) — already set
 DATABASE_URL=postgresql://<user>:<password>@<host>:5432/kubeintellect
-KUBEINTELLECT_ADMIN_KEYS=<pick-a-strong-token>
+# Run `openssl rand -hex 20` in a terminal and paste its output after the "=".
+KUBEINTELLECT_ADMIN_KEYS=
 ```
 
 ## 7. Deploy

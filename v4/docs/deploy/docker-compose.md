@@ -66,7 +66,12 @@ OPENAI_API_KEY=sk-...
 POSTGRES_PASSWORD=changeme          # use something stronger than this
 
 # 3. An API key so kube-q can authenticate:
-KUBEINTELLECT_ADMIN_KEYS=ki-admin-$(openssl rand -hex 10)
+# Run this in a terminal and paste its output after the "=". Do not put the command in
+# .env: it is not a shell script, so the text itself would become the key.
+#     echo "ki-admin-$(openssl rand -hex 20)"
+KUBEINTELLECT_ADMIN_KEYS=
+# Refuse to start while no key is set.
+REQUIRE_AUTH=true
 ```
 
 > **Kubeconfig:** By default the container reads `~/.kube/config` from your host.

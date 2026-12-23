@@ -71,7 +71,8 @@ LLM_PROVIDER=azure            # or: openai
 AZURE_OPENAI_API_KEY=...
 AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com/
 POSTGRES_PASSWORD=changeme
-KUBEINTELLECT_ADMIN_KEYS=ki-admin-<run: openssl rand -hex 10>
+# Run `openssl rand -hex 20` in a terminal and paste its output after the "=".
+KUBEINTELLECT_ADMIN_KEYS=
 # KI_VERSION=v4              # tags this version's Langfuse traces (default v4)
 ```
 
