@@ -217,6 +217,24 @@
         "test",
         "bug"
       ]
+    },
+    {
+      "login": "marketa-zejdova",
+      "name": "marketa-zejdova",
+      "avatar_url": "https://avatars.githubusercontent.com/u/274779987?v=4",
+      "profile": "https://github.com/marketa-zejdova",
+      "contributions": [
+        "inflight"
+      ]
+    },
+    {
+      "login": "Yoshiorex",
+      "name": "Yoshiorex",
+      "avatar_url": "https://avatars.githubusercontent.com/u/148723488?v=4",
+      "profile": "https://github.com/Yoshiorex",
+      "contributions": [
+        "inflight"
+      ]
     }
   ]
 }
