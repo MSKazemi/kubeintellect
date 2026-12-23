@@ -184,3 +184,18 @@ def test_no_line_we_publish_sets_a_key_by_being_copied(page: str) -> None:
     ]
 
     assert (env_lines, commands, yaml_values) == ([], [], [])
+
+
+def test_a_copied_example_env_file_refuses_to_run_without_a_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # With no key every caller is `admin`, and Compose publishes the port on every interface.
+    for name in ("REQUIRE_AUTH", "DEMO_KEY_HMAC_SECRET", "KUBEINTELLECT_SUPERADMIN_KEYS",
+                 "KUBEINTELLECT_ADMIN_KEYS", "KUBEINTELLECT_OPERATOR_KEYS",
+                 "KUBEINTELLECT_READONLY_KEYS", "KUBEINTELLECT_DASHBOARD_KEYS"):
+        monkeypatch.delenv(name, raising=False)
+
+    copied = type(settings)(_env_file=_V4 / ".env.example")
+
+    assert not copied.auth_enabled
+    assert copied.REQUIRE_AUTH

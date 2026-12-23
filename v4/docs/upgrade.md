@@ -184,6 +184,12 @@ delete the line if you do not use that role (keep at least one key set). Then re
 at startup for each affected setting. It still accepts the key, so nothing stops working before you
 rotate it.
 
+### A new `.env` needs a key to start
+
+`.env.example` now sets `REQUIRE_AUTH=true`. A file you already have is not changed. A new copy with
+no key stops the server at startup; set a key, or `REQUIRE_AUTH=false` for keyless development on your
+own machine.
+
 ---
 
 ## Upgrading to 2.10.2 (from 2.10.1)
