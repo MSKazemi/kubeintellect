@@ -281,7 +281,7 @@ def _parse_command(tokens: list[str]) -> tuple[str, list[str], list[tuple[str, s
         # helm reads a local path in preference to a repository chart of the same name.
         if not _CHART_REF.fullmatch(ref) or os.path.exists(ref):
             return (
-                "[Not Allowed] 'helm show' takes one chart written as <repo>/<chart>, from a "
+                "[Not Allowed] 'helm show' takes one chart written as repository/chart, from a "
                 "repository that is already configured. Local paths, URLs and oci:// references "
                 "are not permitted."
             )

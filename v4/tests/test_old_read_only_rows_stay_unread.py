@@ -16,9 +16,9 @@ from app.utils.redact import redact_secrets
 from tests.test_a_read_only_turn_writes_no_shared_memory import dsn  # noqa: F401  (module fixture)
 
 
-def _with_pool(dsn, monkeypatch, work):
+def _with_pool(url, monkeypatch, work):
     async def run():
-        pool = await asyncpg.create_pool(dsn, min_size=1, max_size=2)
+        pool = await asyncpg.create_pool(url, min_size=1, max_size=2)
         monkeypatch.setattr(service, "_pool", pool)
         try:
             return await work(pool)
