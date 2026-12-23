@@ -163,6 +163,9 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 These changes are in `CHANGELOG.md` under **[2.10.3]**. There is no database migration.
 **Upgrade, then check your API keys.**
 
+This release also replaces `orjson`, which has unpatched vulnerabilities, with the patched `meteorjson`;
+`pip uninstall orjson` removes the old copy if nothing else in the environment needs it.
+
 ### Rotate API keys you copied from our files
 
 Check your `.env` now (`~/.kubeintellect/.env` if you used `kubeintellect init`). Our own files

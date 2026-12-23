@@ -11,6 +11,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.10.3] - 2026-12-24
+
+### Security — our own files produced public API keys
+
+Check your `.env` after upgrading; a key copied from our files is still accepted. See
+`v4/docs/upgrade.md`.
+
+- `kubeintellect init` wrote the placeholders `ki-admin-...`, `ki-op-...`, `ki-ro-...` and
+  `ki-dash-...` as working keys for the roles you did not choose.
+- The Docker Compose steps and `v4/.env.example` turned a `$(openssl ...)` command, or a `# comment`
+  after an empty value, into a working key that anyone can read.
+- `init` no longer writes or keeps such a key, the documentation asks for a generated one, and the
+  server logs `public_api_key:` at startup for each setting that still holds one.
+- `v4/.env.example` now sets `REQUIRE_AUTH=true`: a new copy with no key stops at startup instead of
+  treating every caller as `admin`. Existing `.env` files are not changed.
+
+### Fixed — re-running `kubeintellect init` keeps your configuration
+
+- An existing `~/.kubeintellect/.env` is now edited in place. Settings, comments and keys the wizard
+  does not manage stay as written, and a key you already hold keeps its role.
+
 ### Security — replaced `orjson`, which has unpatched vulnerabilities
 
 - `orjson`, installed through LangGraph and LangSmith, has
