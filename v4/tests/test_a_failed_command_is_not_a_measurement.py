@@ -70,7 +70,7 @@ class TestTheLiveProbes:
     def test_no_snapshot_is_captured_from_an_unreachable_cluster(self, monkeypatch):
         probe = _load("opsmembench_live_probe")
         _answer(monkeypatch, 1, "", "The connection to the server was refused")
-        with pytest.raises(RuntimeError, match="connection to the server was refused"):
+        with pytest.raises(SystemExit, match="connection to the server was refused"):
             probe.capture_snapshot()
 
     def test_a_snapshot_is_captured_when_kubectl_answers(self, monkeypatch):
@@ -81,7 +81,7 @@ class TestTheLiveProbes:
     def test_a_kubectl_error_is_not_measured_as_output(self, monkeypatch):
         probe = _load("aci_token_ab")
         _answer(monkeypatch, 1, "", "The connection to the server was refused")
-        with pytest.raises(RuntimeError, match="connection to the server was refused"):
+        with pytest.raises(SystemExit, match="connection to the server was refused"):
             probe._raw("kubectl get pods -n demo")
 
     def test_an_empty_listing_is_still_reported_by_its_message(self, monkeypatch):

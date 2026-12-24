@@ -118,7 +118,7 @@ class TestTheGateIsRevocationOnly:
         """`_autofix_revoked` can only ever set `auto_fix` False — never True."""
         import inspect
 
-        source = inspect.getsource(watchtower._investigate)
+        source = inspect.getsource(watchtower._run_investigation)
         assert "auto_fix = False" in source
         assert "auto_fix = True" not in source
 

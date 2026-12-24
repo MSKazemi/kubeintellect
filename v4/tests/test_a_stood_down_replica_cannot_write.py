@@ -62,6 +62,9 @@ def _kubectl(session_id: str, command: str, *, unattended: bool = True) -> str:
 @pytest.fixture
 def cluster(monkeypatch):
     kt.reset_session_guard()
+    # `_stand_down` leaves the sensorium saying "standby"; put its state back for the tests that follow.
+    for name in ("_engine", "_absence", "_absence_detail", "_last_db_counts"):
+        monkeypatch.setattr(sensorium, name, getattr(sensorium, name))
     monkeypatch.setattr(wt, "_semaphore", None)
     monkeypatch.setattr(wt, "_should_auto_fix", lambda f, level: True)
     monkeypatch.setattr(settings, "AUTO_APPROVE_ENABLED", True)

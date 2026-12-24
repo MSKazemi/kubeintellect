@@ -78,14 +78,17 @@ _ASSIGNMENT_RE = re.compile(
 _AUTH_SCHEME_RE = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/\-=]{6,}")
 
 
+_REDACTED = "<redacted>"
+
+
 def _clean(text: object) -> str:
     """One line of free text from a span, with credentials removed and its length bounded."""
     value = " ".join(str(text).split())
     if "-----BEGIN" in value:
         return "<redacted-pem-block>"
-    value = _USERINFO_RE.sub(r"\1<redacted>@", value)
-    value = _ASSIGNMENT_RE.sub(r"\1=<redacted>", value)
-    value = _AUTH_SCHEME_RE.sub(r"\1 <redacted>", value)
+    value = _USERINFO_RE.sub(r"\1" + _REDACTED + "@", value)
+    value = _ASSIGNMENT_RE.sub(r"\1=" + _REDACTED, value)
+    value = _AUTH_SCHEME_RE.sub(r"\1 " + _REDACTED, value)
     value = redact_identifier(value)
     if len(value) > _VALUE_CAP:
         value = f"{value[:_VALUE_CAP]} {truncation_marker(len(value) - _VALUE_CAP)}"
@@ -96,7 +99,7 @@ def _attribute(key: str, value: object) -> str:
     if key in _IDENTITY_KEYS:
         return f"{key}={' '.join(str(value).split())[:_VALUE_CAP]}"
     if _SECRET_KEY_RE.search(key):
-        return f"{_clean(key)}=<redacted>"
+        return f"{_clean(key)}={_REDACTED}"
     return f"{_clean(key)}={_clean(value)}"
 
 
