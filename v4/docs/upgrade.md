@@ -158,6 +158,31 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.11.0 (from 2.10.4)
+
+These changes are in `CHANGELOG.md` under **[2.11.0]**. There is no database migration. `kube-q` moves to
+1.9.0; `ki-protocol` stays at 1.2.0.
+
+### Docker Compose publishes on `127.0.0.1` only
+
+`v4/docker-compose.yaml` used to publish the API, Postgres, Prometheus, Loki, Grafana and Langfuse on
+every network interface. They are now published on `127.0.0.1`. **If you reach the stack from another
+machine, that connection is refused after you update the file.** Use an SSH tunnel, or set
+`KI_BIND_ADDRESS`; see [Reaching the stack from another
+machine](deploy/docker-compose.md#reaching-the-stack-from-another-machine). Run `docker compose up -d`
+to apply it to a running stack (add the `--profile` flags you use).
+
+### Other changes you may notice
+
+- `NodeNotReady` and Node conditions now produce findings. A server without permission to list Nodes logs
+  one error and keeps watching pods and events.
+- With more than one replica, leader election needs a session-mode pooler or a direct database connection.
+- Detector promote and demote answer `503` when the store cannot be reached (was `404`).
+- The default OpenAI models shut down on 2027-01-14. The server now says so at startup; set
+  `OPENAI_COORDINATOR_MODEL` and `OPENAI_SUBAGENT_MODEL` before then.
+
+---
+
 ## Upgrading to 2.10.4 (from 2.10.3)
 
 These changes are in `CHANGELOG.md` under **[2.10.4]**. There is no database migration.

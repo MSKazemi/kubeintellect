@@ -11,6 +11,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-24
+
+### Added
+
+- Optional read-only Grafana Tempo trace tool (`query_tempo`), on only when `TEMPO_URL` (Helm
+  `config.tempoUrl`) is set. Spans from blocked namespaces are dropped and credential-shaped values are
+  redacted. Tested against a mocked backend only, not against a real Tempo (#18).
+- Detectors can combine conditions about one object: `all_of` (AND), `none_of` (NOT) and `window_seconds`
+  in a playbook's `detect:` block. A status that was never observed satisfies neither (#21).
+- Nodes are watched, so `NodeNotReady` and composite Node conditions can fire. Node findings are filed
+  under the cluster, are never auto-fixed, and are investigated bound to `default`.
+- A startup warning, and one in `kq`, when a configured OpenAI model has an announced shutdown date
+  (`gpt-4o` and `gpt-4o-mini`, the current defaults: 2027-01-14). The defaults are unchanged.
+- `kq` cost rates for `gpt-6-luna`, `gpt-6.1-terra` and `gpt-6.2-sol`.
+
+### Changed
+
+- **Docker Compose publishes every port on `127.0.0.1`.** Set `KI_BIND_ADDRESS` to publish on another
+  address. The one-off Postgres container is published the same way.
+- `kq` shows server and cluster text as text: control characters and console markup no longer reach the
+  terminal, an approval request is shown verbatim, an approval reply is sent once and as typed, and files
+  under `~/.kube-q` are readable by their owner only.
+- Helm chart: the database pods get no API token and the schema job runs without root.
+
+### Fixed
+
+- Leader election: a replica stands down when it cannot confirm it still holds the advisory lock; before,
+  two replicas could both lead. A replica that stood down refuses further writes. With more than one
+  replica, use a session-mode pooler or a direct database connection.
+- Model calls made by autonomous investigations, the detector compiler, the postmortem narrative and
+  the local-provider probe are counted in the model-usage metrics.
+- Cortex graph: current Claude models are accepted; a change is read again after it settles; a turn cut
+  off by the round cap says so and is marked `budget_exhausted`.
+- A command that did not run is not reported as a change.
+- An unread or incomplete source is reported as such: the digest no longer calls a window quiet while the
+  flight recorder is unreachable or lost events, and detector promote and demote answer `503`, not `404`,
+  when the store cannot be reached.
+- Node metrics are filed under their node, a status from a dropped watch is no longer treated as current,
+  and objects deleted while a watch was down are forgotten.
+- The install steps work with the example env file, and the FAQ names the right default provider.
+- The ECS bootstrap keeps a private kubeconfig copy and a working health check.
+
 ## [2.10.4] - 2026-12-24
 
 ### Security — read-only keys

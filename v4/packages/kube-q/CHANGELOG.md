@@ -4,6 +4,20 @@ All notable changes to kube-q will be documented here.
 
 ## [Unreleased]
 
+## [1.9.0] — 2026-12-24
+
+### Changed — server text is shown as text
+- control characters and console markup from the server or the cluster no longer reach the terminal, and
+  Markdown shows HTML and link targets.
+- an approval request is shown verbatim; an approval reply is sent without the context prefix and is not
+  repeated after a dropped connection.
+- files under `~/.kube-q` are readable by their owner only, and credential settings are kept out of the
+  prompt history.
+
+### Added
+- a warning when the OpenAI backend model has a shutdown date.
+- cost rates for `gpt-6-luna`, `gpt-6.1-terra` and `gpt-6.2-sol`.
+
 ## [1.8.0] — 2026-12-04
 
 ### Fixed — `kq findings` printed the green all-clear with a watch stream down
