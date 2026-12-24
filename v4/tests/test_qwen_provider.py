@@ -40,7 +40,7 @@ class TestQwenProviderAlias:
 
     def test_openai_provider_unaffected(self):
         s = _settings(LLM_PROVIDER="openai", OPENAI_API_KEY="sk-x")
-        assert s.OPENAI_COORDINATOR_MODEL == "gpt-4o"
+        assert s.OPENAI_COORDINATOR_MODEL == "gpt-6-luna"
         assert s.OPENAI_BASE_URL is None
 
     def test_invalid_provider_rejected(self):

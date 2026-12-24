@@ -850,8 +850,8 @@ _HELP = {
     "AZURE_OPENAI_ENDPOINT":        "Azure Portal → your OpenAI resource → Keys and Endpoint → Endpoint",
     "AZURE_COORDINATOR_DEPLOYMENT": "Azure AI Foundry → Deployments — your gpt-4o deployment name",
     "AZURE_SUBAGENT_DEPLOYMENT":    "Azure AI Foundry → Deployments — your gpt-4o-mini deployment name",
-    "OPENAI_COORDINATOR_MODEL":     "platform.openai.com/docs/models (e.g. gpt-4o, gpt-4.1)",
-    "OPENAI_SUBAGENT_MODEL":        "platform.openai.com/docs/models (e.g. gpt-4o-mini, gpt-4.1-mini)",
+    "OPENAI_COORDINATOR_MODEL":     "platform.openai.com/docs/models (e.g. gpt-6-luna)",
+    "OPENAI_SUBAGENT_MODEL":        "platform.openai.com/docs/models (e.g. gpt-6-luna)",
     "DATABASE_URL":                 "format: postgresql://user:password@host:5432/dbname",
     "POSTGRES_PASSWORD":            "any secure password — used only for the local postgres container",
     "PROMETHEUS_URL":               "e.g. http://kube-prometheus-stack-prometheus.monitoring:9090",
@@ -1034,8 +1034,8 @@ def cmd_init(_args: argparse.Namespace) -> None:
         api_key = _ask("OPENAI_API_KEY:", "OPENAI_API_KEY", help_text=_HELP["OPENAI_API_KEY"])
         lines += [
             f"OPENAI_API_KEY={api_key}\n",
-            f"OPENAI_COORDINATOR_MODEL={existing.get('OPENAI_COORDINATOR_MODEL', 'gpt-4o')}\n",
-            f"OPENAI_SUBAGENT_MODEL={existing.get('OPENAI_SUBAGENT_MODEL', 'gpt-4o-mini')}\n",
+            f"OPENAI_COORDINATOR_MODEL={existing.get('OPENAI_COORDINATOR_MODEL', 'gpt-6-luna')}\n",
+            f"OPENAI_SUBAGENT_MODEL={existing.get('OPENAI_SUBAGENT_MODEL', 'gpt-6-luna')}\n",
         ]
     elif provider == "azure":
         print()
@@ -1164,10 +1164,10 @@ def cmd_init(_args: argparse.Namespace) -> None:
 {_line("LLM_PROVIDER", "openai")}
 # OpenAI — get key at https://platform.openai.com/api-keys
 {_line("OPENAI_API_KEY", hint="sk-proj-...")}
-# Main reasoning model (e.g. gpt-4o, gpt-4.1)
-{_line("OPENAI_COORDINATOR_MODEL", "gpt-4o")}
-# Faster/cheaper model for subagents (e.g. gpt-4o-mini, gpt-4.1-mini)
-{_line("OPENAI_SUBAGENT_MODEL", "gpt-4o-mini")}
+# Main reasoning model
+{_line("OPENAI_COORDINATOR_MODEL", "gpt-6-luna")}
+# Model for subagents
+{_line("OPENAI_SUBAGENT_MODEL", "gpt-6-luna")}
 # Azure OpenAI — get key at Azure Portal → your resource → Keys and Endpoint
 {_line("AZURE_OPENAI_API_KEY", hint="your-key")}
 {_line("AZURE_OPENAI_ENDPOINT", hint="https://your-resource.openai.azure.com/")}
@@ -1999,7 +1999,7 @@ def cmd_status(_args: argparse.Namespace) -> None:
     _UNVERIFIED = "configured — not verified, no request is made"
     provider = os.environ.get("LLM_PROVIDER", "azure")
     if provider == "openai":
-        model = os.environ.get("OPENAI_COORDINATOR_MODEL", "gpt-4o")
+        model = os.environ.get("OPENAI_COORDINATOR_MODEL", "gpt-6-luna")
         has_key = bool(os.environ.get("OPENAI_API_KEY", "").strip())
         llm_status = _mark(has_key, "LLM")
         note = (
@@ -2008,7 +2008,7 @@ def cmd_status(_args: argparse.Namespace) -> None:
         )
         print(f"  LLM:       {llm_status}  openai / {model}{note}")
     elif provider == "local":
-        model = os.environ.get("OPENAI_COORDINATOR_MODEL", "gpt-4o")
+        model = os.environ.get("OPENAI_COORDINATOR_MODEL", "gpt-6-luna")
         base = os.environ.get("OPENAI_BASE_URL", "").strip() or "http://localhost:11434/v1"
         note = f"  {_dim('self-hosted at ' + base + ' — checked when the server starts')}"
         print(f"  LLM:       {_mark(True, 'LLM')}  local / {model}{note}")

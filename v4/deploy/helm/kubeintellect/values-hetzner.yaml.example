@@ -85,8 +85,8 @@ config:
 secrets:
   openaiApiKey: ""               # sk-... (or a Bedrock API key) — via --set-string, never committed
   openaiBaseUrl: ""              # empty → api.openai.com; or the Bedrock endpoint above
-  openaiCoordinatorModel: gpt-4o
-  openaiSubagentModel: gpt-4o-mini
+  openaiCoordinatorModel: gpt-6-luna
+  openaiSubagentModel: gpt-6-luna
   # One key per tier. The public demo hands out the readonly key only.
   adminApiKeys: ""               # set via --set-string
   operatorApiKeys: ""            # set via --set-string

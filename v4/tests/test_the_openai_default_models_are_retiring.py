@@ -56,9 +56,13 @@ def _retirement_warnings(caplog, **kw) -> list[str]:
     return [r.getMessage() for r in caplog.records if "shutdown date" in r.getMessage()]
 
 
+#: What `kubeintellect init` and the chart wrote before the default moved.
+_FORMER = {"OPENAI_COORDINATOR_MODEL": "gpt-4o", "OPENAI_SUBAGENT_MODEL": "gpt-4o-mini"}
+
+
 class TestRetiringModelWarning:
-    def test_both_defaults_are_reported_with_date_and_setting(self, caplog):
-        coordinator, subagent = _retirement_warnings(caplog)
+    def test_former_defaults_are_reported_with_date_and_setting(self, caplog):
+        coordinator, subagent = _retirement_warnings(caplog, **_FORMER)
         assert coordinator.startswith("OPENAI_COORDINATOR_MODEL=gpt-4o:")
         assert "2027-01-14" in coordinator
         assert "gpt-4o-2024-08-06" in coordinator
@@ -88,7 +92,7 @@ class TestRetiringModelWarning:
         ) == []
 
     def test_openai_regional_host_is_still_openai(self, caplog):
-        assert _retirement_warnings(caplog, OPENAI_BASE_URL="https://eu.api.openai.com/v1")
+        assert _retirement_warnings(caplog, OPENAI_BASE_URL="https://eu.api.openai.com/v1", **_FORMER)
 
     @pytest.mark.parametrize(
         "kw",
@@ -100,4 +104,4 @@ class TestRetiringModelWarning:
         ],
     )
     def test_not_reported_when_openai_does_not_serve_the_model(self, caplog, kw):
-        assert _retirement_warnings(caplog, **kw) == []
+        assert _retirement_warnings(caplog, **_FORMER, **kw) == []

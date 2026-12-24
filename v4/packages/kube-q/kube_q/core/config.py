@@ -97,7 +97,7 @@ class Config:
     # Direct OpenAI backend (when backend=openai)
     openai_api_key:  str | None = None
     openai_endpoint: str        = "https://api.openai.com"
-    openai_model:    str        = "gpt-4o-mini"
+    openai_model:    str        = "gpt-6-luna"
 
     # Azure OpenAI backend (when backend=azure)
     azure_openai_api_key:     str | None = None

@@ -12,8 +12,8 @@ page where the concept is explained in depth.
 
 | Term | Meaning |
 |---|---|
-| **Coordinator** | The main reasoning agent. It receives your question, decides how to investigate, calls tools, and writes the final answer. Runs on the larger "coordinator" model (`gpt-4o` on the default OpenAI provider, and by default on Azure; configurable per provider). See [Agent Behaviors](agent-behaviors.md). |
-| **Subagent** | A domain specialist (one of **pod**, **metrics**, **logs**, **events**) that the coordinator dispatches in parallel during a root-cause analysis. Each returns a structured finding. Runs on the cheaper "subagent" model (`gpt-4o-mini` on the default provider). See [Configuration → LLM provider](configuration.md#llm-provider). |
+| **Coordinator** | The main reasoning agent. It receives your question, decides how to investigate, calls tools, and writes the final answer. Runs on the larger "coordinator" model (`gpt-6-luna` on the default OpenAI provider, `gpt-4o` by default on Azure; configurable per provider). See [Agent Behaviors](agent-behaviors.md). |
+| **Subagent** | A domain specialist (one of **pod**, **metrics**, **logs**, **events**) that the coordinator dispatches in parallel during a root-cause analysis. Each returns a structured finding. Runs on the "subagent" model (`gpt-6-luna` on the default provider). See [Configuration → LLM provider](configuration.md#llm-provider). |
 | **Context fetcher** | The workflow step that runs *before* the agent thinks — it pre-fetches a cluster snapshot (pods + Warning events) so the agent starts with situational awareness. |
 | **Memory loader** | The step that loads pinned, cross-session context (user prefs, past root causes, failure hints) into the prompt. Active only on PostgreSQL. |
 | **Cluster snapshot** | The pre-fetched picture of cluster health (pod list + Warning events) built at the start of every turn. Drives playbook matching and the snapshot sufficiency gate. |

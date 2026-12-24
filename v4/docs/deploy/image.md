@@ -243,8 +243,8 @@ These are the variables the container reads. For full details on each, see the [
     | `AZURE_COORDINATOR_DEPLOYMENT` | `gpt-4o` | |
     | `AZURE_SUBAGENT_DEPLOYMENT` | `gpt-4o-mini` | |
     | `OPENAI_API_KEY` | — | Required for `openai` |
-    | `OPENAI_COORDINATOR_MODEL` | `gpt-4o` | |
-    | `OPENAI_SUBAGENT_MODEL` | `gpt-4o-mini` | |
+    | `OPENAI_COORDINATOR_MODEL` | `gpt-6-luna` | |
+    | `OPENAI_SUBAGENT_MODEL` | `gpt-6-luna` | |
 
 === "Database"
 

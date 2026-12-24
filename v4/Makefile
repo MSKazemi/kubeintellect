@@ -221,8 +221,8 @@ aks-deploy-kubeintellect: ## Deploy KubeIntellect to AKS / any cloud K8s — nee
 	    --set-string config.llmProvider="$${LLM_PROVIDER}" \
 	    --set-string secrets.openaiApiKey="$${OPENAI_API_KEY:-}" \
 	    --set-string secrets.openaiBaseUrl="$${OPENAI_BASE_URL:-}" \
-	    --set-string secrets.openaiCoordinatorModel="$${OPENAI_COORDINATOR_MODEL:-gpt-4o}" \
-	    --set-string secrets.openaiSubagentModel="$${OPENAI_SUBAGENT_MODEL:-gpt-4o-mini}" \
+	    --set-string secrets.openaiCoordinatorModel="$${OPENAI_COORDINATOR_MODEL:-gpt-6-luna}" \
+	    --set-string secrets.openaiSubagentModel="$${OPENAI_SUBAGENT_MODEL:-gpt-6-luna}" \
 	    --set-string secrets.azureOpenaiApiKey="$${AZURE_OPENAI_API_KEY:-}" \
 	    --set-string secrets.azureOpenaiEndpoint="$${AZURE_OPENAI_ENDPOINT:-}" \
 	    --set-string secrets.azureCoordinatorDeployment="$${AZURE_COORDINATOR_DEPLOYMENT:-gpt-4o}" \
@@ -302,8 +302,8 @@ _cloud-deploy:
 	    --set config.cortexV4Enabled="$${CORTEX_V4_ENABLED:-false}" \
 	    --set-string secrets.openaiApiKey="$${OPENAI_API_KEY:-}" \
 	    --set-string secrets.openaiBaseUrl="$${OPENAI_BASE_URL:-}" \
-	    --set-string secrets.openaiCoordinatorModel="$${OPENAI_COORDINATOR_MODEL:-gpt-4o}" \
-	    --set-string secrets.openaiSubagentModel="$${OPENAI_SUBAGENT_MODEL:-gpt-4o-mini}" \
+	    --set-string secrets.openaiCoordinatorModel="$${OPENAI_COORDINATOR_MODEL:-gpt-6-luna}" \
+	    --set-string secrets.openaiSubagentModel="$${OPENAI_SUBAGENT_MODEL:-gpt-6-luna}" \
 	    --set-string secrets.azureOpenaiApiKey="$${AZURE_OPENAI_API_KEY:-}" \
 	    --set-string secrets.azureOpenaiEndpoint="$${AZURE_OPENAI_ENDPOINT:-}" \
 	    --set-string secrets.azureCoordinatorDeployment="$${AZURE_COORDINATOR_DEPLOYMENT:-gpt-4o}" \

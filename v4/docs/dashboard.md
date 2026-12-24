@@ -7,7 +7,8 @@ The Helm chart ships two Grafana dashboards for KubeIntellect:
 | **KubeIntellect overview** | what detection cannot see right now, cluster errors, recent detections, the last 24 hours, safety settings |
 | **KubeIntellect agent metrics** | the server process, tool calls and approvals, model use |
 
-KubeIntellect adds no web interface of its own. Grafana draws the dashboards,
+Grafana draws these dashboards (the server's own
+[web console](web-console.md) is a separate, optional page),
 and [Headlamp](https://headlamp.dev/) can sit beside it for browsing objects.
 Everything here only reads. Approving or running a change stays in
 [`kq`](cli-reference.md).

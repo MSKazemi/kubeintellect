@@ -57,8 +57,8 @@ server session ends, no replica can become leader. This applies to a single
 replica too.
 
 LLM latency and provider rate limits — not CPU — are the usual bottleneck. The
-coordinator and subagents use separate models (`gpt-4o` / `gpt-4o-mini` by
-default); size your provider quota for the parallel subagent fan-out.
+coordinator and subagents have separate model settings (both `gpt-6-luna` on
+OpenAI by default); size your provider quota for the parallel subagent fan-out.
 
 ---
 

@@ -18,6 +18,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   On a stock chart install `helm list`, `status`, `get` and `history` still come back `Forbidden`, because
   the chart's roles cannot read Secrets.
 
+### Changed
+
+- **The default OpenAI model is now `gpt-6-luna`** (both tiers), OpenAI's named replacement for `gpt-4o`
+  and `gpt-4o-mini`, which shut down on 2027-01-14. `kube-q`'s `--backend openai` default moves too.
+  A configuration that already names a model keeps it. The new default is tested against the requests the
+  client builds, **not against the live model**, and its diagnostic quality has not been evaluated.
+
 ### Security
 
 - With Helm 4, `helm status` always lists a release's resources, which named each Secret with its type and

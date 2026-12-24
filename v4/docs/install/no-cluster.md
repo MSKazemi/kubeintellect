@@ -112,7 +112,7 @@ Expected output (with Kind cluster and observability):
 
 ```
   Config:    ✓  ~/.kubeintellect/.env
-  LLM:       ✓  openai / gpt-4o
+  LLM:       ✓  openai / gpt-6-luna
   DB:        ✓  sqlite  ~/.kubeintellect/kubeintellect.db
   kubectl:   ✓  found
   Kube:      ✓  ~/.kube/config  context: kind-kubeintellect

@@ -376,7 +376,7 @@ KUBE_Q_COST_PER_1K_COMPLETION=0.006
 KUBE_Q_BACKEND=kube-q              # kube-q | openai | azure
 KUBE_Q_OPENAI_API_KEY=sk-...       # used when backend=openai
 KUBE_Q_OPENAI_ENDPOINT=https://api.openai.com
-KUBE_Q_OPENAI_MODEL=gpt-4o-mini
+KUBE_Q_OPENAI_MODEL=gpt-6-luna
 KUBE_Q_AZURE_OPENAI_API_KEY=...    # used when backend=azure
 KUBE_Q_AZURE_OPENAI_ENDPOINT=https://my-resource.openai.azure.com
 KUBE_Q_AZURE_OPENAI_DEPLOYMENT=my-gpt-4o

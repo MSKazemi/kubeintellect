@@ -385,7 +385,7 @@ kq config show
 │ KUBE_Q_BACKEND                  │ kube-q                 │ default │
 │ KUBE_Q_OPENAI_API_KEY           │                        │ default │
 │ KUBE_Q_OPENAI_ENDPOINT          │ https://api.openai.com │ default │
-│ KUBE_Q_OPENAI_MODEL             │ gpt-4o-mini            │ default │
+│ KUBE_Q_OPENAI_MODEL             │ gpt-6-luna             │ default │
 │ KUBE_Q_AZURE_OPENAI_API_KEY     │                        │ default │
 │ KUBE_Q_AZURE_OPENAI_ENDPOINT    │                        │ default │
 │ KUBE_Q_AZURE_OPENAI_DEPLOYMENT  │                        │ default │
