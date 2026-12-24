@@ -48,7 +48,7 @@ def _anthropic(model: str, streaming: bool) -> BaseChatModel:
     except ImportError as exc:
         raise RuntimeError(
             "LLM_PROVIDER=anthropic requires the anthropic extra: "
-            "uv add langchain-anthropic"
+            'pip install "kubeintellect[anthropic]" (the container image includes it)'
         ) from exc
     per_model: dict[str, Any] = {}
     if takes_temperature(model):

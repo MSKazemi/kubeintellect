@@ -11,6 +11,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- The container image includes what two documented features need: the `anthropic` extra (also new:
+  `pip install "kubeintellect[anthropic]"`) for `LLM_PROVIDER=anthropic`, and Helm 4.3.3 for `run_helm`.
+  On a stock chart install `helm list`, `status`, `get` and `history` still come back `Forbidden`, because
+  the chart's roles cannot read Secrets.
+
+### Security
+
+- With Helm 4, `helm status` always lists a release's resources, which named each Secret with its type and
+  key count. `run_helm` now removes Secret and ServiceAccount entries from that list. Secret values were not
+  in it. This affects installs that already used Helm 4.
+
 ## [2.11.0] - 2026-12-24
 
 ### Added

@@ -45,7 +45,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 #                          packages themselves; their module dirs are copied flat into
 #                          the final image and imported from the working directory
 #                          (same cwd-import pattern the V2 image used for app/).
-# --extra tracing/metrics: the runtime extras, named one by one. NOT --all-extras: kube-q
+# --extra tracing/metrics/anthropic: the runtime extras, named one by one. NOT --all-extras: kube-q
 #                          declares its test+lint toolchain as a PEP 621 *extra* called
 #                          `dev`, and an extra is not a dependency-group — so --all-extras
 #                          re-added exactly what --no-dev excludes. That is how pytest,
@@ -56,7 +56,7 @@ COPY packages/kubeintellect-server/pyproject.toml packages/kubeintellect-server/
 COPY packages/kube-q/pyproject.toml packages/kube-q/
 COPY packages/ki-protocol/pyproject.toml packages/ki-protocol/
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-install-workspace --extra tracing --extra metrics
+    uv sync --frozen --no-dev --no-install-workspace --extra tracing --extra metrics --extra anthropic
 
 # Layer 2: bring in the workspace source trees (copied to the final stage below).
 COPY packages/kubeintellect-server/app packages/kubeintellect-server/app
@@ -74,7 +74,7 @@ RUN --mount=type=cache,target=/root/.npm \
 COPY packages/kubeintellect-web/ ./
 RUN npm run build
 
-# ── Stage 2: kubectl fetcher (curl never enters the runtime image) ─────────────
+# ── Stage 2: kubectl and helm fetcher (curl never enters the runtime image) ───
 FROM debian:bookworm-slim AS kubectl-fetcher
 
 # Pin the version; update when a new minor release ships.
@@ -91,6 +91,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
  && echo "$(cat /tmp/kubectl.sha256)  /usr/local/bin/kubectl" | sha256sum -c - \
  && chmod +x /usr/local/bin/kubectl \
  && rm -rf /var/lib/apt/lists/* /tmp/kubectl.sha256
+
+# Helm 4: Helm 3 stopped receiving security fixes on 2026-11-11. The checksum is pinned here,
+# not fetched beside the archive, so a changed download fails the build. Update both together.
+ARG HELM_VERSION=v4.3.3
+ARG HELM_SHA256=6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
+RUN curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" -o /tmp/helm.tar.gz \
+ && echo "${HELM_SHA256}  /tmp/helm.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/helm.tar.gz -C /tmp \
+ && install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm \
+ && rm -rf /tmp/helm.tar.gz /tmp/linux-amd64
 
 # ── Stage 3: lean runtime image ───────────────────────────────────────────────
 FROM python:3.13-slim AS runtime
@@ -110,8 +120,9 @@ LABEL org.opencontainers.image.title="KubeIntellect" \
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
-# kubectl binary only — no curl, no apt overhead in this stage
+# The two binaries only — no curl, no apt overhead in this stage
 COPY --from=kubectl-fetcher /usr/local/bin/kubectl /usr/local/bin/kubectl
+COPY --from=kubectl-fetcher /usr/local/bin/helm /usr/local/bin/helm
 
 # Non-root user with a home directory.
 # Home dir is required because kubectl_tool.py calls os.path.expanduser(KUBECONFIG_PATH).
@@ -165,6 +176,7 @@ if not (lib / tag / "site-packages").is_dir():
     )
 
 import fastapi  # noqa: F401
+import langchain_anthropic  # noqa: F401 -- LLM_PROVIDER=anthropic is a documented provider
 import pydantic_core
 import pydantic_settings  # noqa: F401
 import uvicorn  # noqa: F401
@@ -176,6 +188,9 @@ print(
 PYCHECK
 
 USER app
+
+# `run_helm` is a documented tool; it must have something to run, as the user the server runs as.
+RUN helm version --short
 
 EXPOSE 8000
 

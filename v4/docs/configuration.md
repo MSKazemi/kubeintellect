@@ -180,7 +180,7 @@ Which providers each graph supports:
 | `openai` | ✅ | ✅ |
 | `azure` | ✅ | ✅ |
 | `qwen` | ✅ | ✅ |
-| `anthropic` | ❌ **refused at startup** | ✅ (needs `langchain-anthropic`) |
+| `anthropic` | ❌ **refused at startup** | ✅ (needs the `anthropic` extra; the container image has it) |
 | `local` | ✅ | ✅ |
 
 `LLM_PROVIDER=anthropic` with `CORTEX_V4_ENABLED=false` is a startup error, not a
@@ -747,7 +747,8 @@ grounding rate of 0.70 and 0.61, which is why the default floor is 0.9.
 ### Anthropic provider
 
 Optional model provider for the Cortex reasoning graph (`LLM_PROVIDER=anthropic`).
-Requires the `langchain-anthropic` package **and** `CORTEX_V4_ENABLED=true`; on the
+Requires `CORTEX_V4_ENABLED=true` and the `anthropic` extra (`pip install "kubeintellect[anthropic]"`; the
+container image includes it). On the
 default ReAct graph the server refuses to start (see [LLM provider](#llm-provider)).
 
 | Variable | Default | Description |

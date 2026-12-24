@@ -70,8 +70,11 @@ tracing = [
 metrics = [
     "prometheus-fastapi-instrumentator>=7.1.0",
 ]
+anthropic = [
+    "langchain-anthropic>=1.9.3",
+]
 all = [
-    "kubeintellect[tracing,metrics]",
+    "kubeintellect[tracing,metrics,anthropic]",
 ]
 
 [project.scripts]

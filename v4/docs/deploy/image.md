@@ -59,6 +59,9 @@ docker build --build-arg KUBECTL_VERSION=v1.33.0 -t kubeintellect:latest .
 
 > Check the current stable version at: <https://dl.k8s.io/release/stable.txt>
 
+The image also carries Helm 4 for the read-only `run_helm` tool. To change the version, pass `HELM_VERSION`
+together with the `HELM_SHA256` of its `linux-amd64` archive; the build fails if they do not match.
+
 ---
 
 ## Push to a registry

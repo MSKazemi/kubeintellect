@@ -158,6 +158,17 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading from 2.11.0 (unreleased)
+
+These changes are in `CHANGELOG.md` under **[Unreleased]**. There is no database migration.
+
+- The container image now runs `LLM_PROVIDER=anthropic` (with `CORTEX_V4_ENABLED=true`) and has `helm`. If you
+  built your own image on top to add them, you can drop those layers.
+- If you delete a user's rows from `rca_outcomes`, delete the matching rows from `failure_patterns` too. A
+  pattern taken from a `readonly` turn's report is hidden only while that report exists.
+
+---
+
 ## Upgrading to 2.11.0 (from 2.10.4)
 
 These changes are in `CHANGELOG.md` under **[2.11.0]**. There is no database migration. `kube-q` moves to
