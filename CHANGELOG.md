@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.11.1] - 2026-12-25
+
 ### Added
 
 - The container image includes what two documented features need: the `anthropic` extra (also new:
