@@ -175,14 +175,21 @@ async def _load_failure_hints(conn: asyncpg.Connection) -> list[str]:
     from app.cluster_id import get_cluster_id
     cluster_id = get_cluster_id()
     decay_days = max(1, int(settings.REFLEXION_PATTERN_DECAY_DAYS))
+    # A pattern records no role: text a read-only turn wrote is known by the report it came from.
     rows = await conn.fetch(
         f"""
         SELECT pattern_name, description, recommended_fix, occurrence_count
-        FROM failure_patterns
+        FROM failure_patterns f
         WHERE confidence >= 0.9
           AND occurrence_count >= 2
           AND demoted = FALSE
           AND cluster_id IN ($1, 'unknown')
+          AND NOT EXISTS (
+              SELECT 1 FROM rca_outcomes r
+              WHERE r.created_by_role = 'readonly'
+                AND r.recommended_fix = f.recommended_fix
+                AND left(r.root_cause, 120) = f.pattern_name
+          )
           AND last_seen_at > now() - INTERVAL '{decay_days} days'
         ORDER BY occurrence_count DESC, last_seen_at DESC
         LIMIT 6
@@ -228,15 +235,22 @@ async def _load_past_rca(conn: asyncpg.Connection, user_id: str) -> list[str]:
     the hint signal high.
     """
     from app.cluster_id import get_cluster_id
+    from app.memory.episodes import READONLY_REPORT_TIMES, READONLY_ROOT_CAUSES
     cluster_id = get_cluster_id()
     rows = await conn.fetch(
-        """
+        f"""
         SELECT root_cause, recommended_fix, namespace,
                created_at::date as date, verified_resolved
         FROM rca_outcomes
         WHERE user_id = $1
           AND cluster_id IN ($2, 'unknown')
           AND verified_resolved IS NOT FALSE
+          AND COALESCE(root_cause, '') NOT IN ({READONLY_ROOT_CAUSES})
+          AND created_at NOT IN ({READONLY_REPORT_TIMES})
+          -- the report's own role: its episode may be missing. An automatic investigation is not a read-only turn.
+          AND NOT (created_by_role IS NOT DISTINCT FROM 'readonly' AND NOT EXISTS (
+              SELECT 1 FROM episodes e
+              WHERE e.request_id = rca_outcomes.session_id AND e.trigger_kind = 'detector'))
         ORDER BY verified_resolved DESC NULLS LAST, created_at DESC
         LIMIT 4
         """,

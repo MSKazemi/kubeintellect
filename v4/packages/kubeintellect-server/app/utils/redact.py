@@ -82,7 +82,11 @@ _SECRET_KEY_NAMES = frozenset({
 
 # Internal hostnames in URLs are replaced with a sentinel. Keeps the
 # protocol+path so the structural shape is preserved for diffing.
-_URL_RE = re.compile(r"\b(https?)://[a-zA-Z0-9.\-_]+(?::\d+)?", re.IGNORECASE)
+_URL_RE = re.compile(r"\b(https?)://(?:<redacted>@)?[a-zA-Z0-9.\-_]+(?::\d+)?", re.IGNORECASE)
+
+# `user:password@` in a URL of any scheme. Runs before `_URL_RE`, which would otherwise
+# take the user name for the host and leave the password behind.
+_USERINFO_RE = re.compile(r"://[^/\s'\"@:]*:[^/\s'\"]*@")
 
 # Common bearer/JWT/long-base64 token shapes -- replaced inline.
 _TOKEN_RE = re.compile(
@@ -180,8 +184,62 @@ def _is_secret_name(token: str) -> bool:
 
 
 def _scrub_inline(line: str) -> str:
+    line = _USERINFO_RE.sub("://<redacted>@", line)
     line = _URL_RE.sub(lambda m: f"{m.group(1)}://<redacted-host>", line)
     return _TOKEN_RE.sub("<redacted-token>", line)
+
+
+# A shell word, quoted parts included.
+_WORD = r"""(?:[^\s"',}]|"[^"]*"|'[^']*')+"""
+_BEARER_RE = re.compile(r"(?i)\b(bearer\s+)" + _WORD)
+# A value is looked for only after a whole name. Each name pattern takes one maximal run of
+# characters and nothing has to follow it, so the text is read once; a single pattern with the
+# word in the middle of the run took seconds on a long run of dashes or repeated words.
+_FLAG_NAME_RE = re.compile(r"(?i)(?<![a-z-])--[a-z-]+")
+_SECRET_FLAG_WORD_RE = re.compile(r"(?i)token|password|passwd|secret|api-key|client-key|from-literal")
+_FLAG_VALUE_RE = re.compile(r"""((?:=|\s+))(?:[^\s"']|"[^"]*"|'[^']*')+""")
+# `DB_PASSWORD=x`, `token: x`, `"password":"x"` — a name that contains a credential word.
+_ASSIGN_NAME_RE = re.compile(r"(?i)[a-z0-9_.\-]+")
+_SECRET_ASSIGN_WORD_RE = re.compile(
+    r"(?i)password|passwd|secret|token|api[_-]?key|credential|private[_-]?key|authorization"
+)
+_ASSIGN_VALUE_RE = re.compile(r"""(["']?\s*[:=]\s*)""" + _WORD)
+_JWT_RE = re.compile(r"\beyJ[a-zA-Z0-9_\-.]{20,}")
+
+
+def _redact_named(text: str, names: re.Pattern, word: re.Pattern, value: re.Pattern) -> str:
+    """Replace what `value` matches after a name that contains `word`; `value` group 1 is kept."""
+    out: list[str] = []
+    done = 0
+    for name in names.finditer(text):
+        if name.start() < done or not word.search(name.group()):
+            continue
+        found = value.match(text, name.end())
+        if found is None:
+            continue
+        out += (text[done:found.end(1)], _REDACTED)
+        done = found.end()
+    out.append(text[done:])
+    return "".join(out)
+
+
+def redact_command(command: str) -> str:
+    """A command line for the server log: credential values go, the command stays readable.
+
+    Narrower than `redact_secrets`, which drops a whole line that mentions a secret (a log of a
+    refused `get secrets` must say what was refused) and replaces any 32-character word (most pod
+    names are longer than that).
+    """
+    text = _USERINFO_RE.sub("://<redacted>@", command)
+    text = _BEARER_RE.sub(r"\1<redacted>", text)
+    text = _redact_named(text, _FLAG_NAME_RE, _SECRET_FLAG_WORD_RE, _FLAG_VALUE_RE)
+    text = _redact_named(text, _ASSIGN_NAME_RE, _SECRET_ASSIGN_WORD_RE, _ASSIGN_VALUE_RE)
+    return _JWT_RE.sub(_REDACTED_TOKEN, text)
+
+
+def excerpt_for_log(text: str, length: int = 80) -> str:
+    """The start of what a person typed, redacted before it is cut so no secret is split."""
+    return redact_secrets(redact_command(text[:4000]), max_chars=None)[:length]
 
 
 def redact_identifier(name: str) -> str:

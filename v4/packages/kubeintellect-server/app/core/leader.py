@@ -48,6 +48,8 @@ import zlib
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from app.utils.public_reason import log_reason
+
 logger = logging.getLogger(__name__)
 
 # Postgres advisory locks are namespaced by a single bigint. Derive it from a stable string so two
@@ -130,7 +132,7 @@ class LeaderElection:
             got = await self._conn.fetchval("SELECT pg_try_advisory_lock($1)", self._key)
             return bool(got)
         except Exception as exc:
-            logger.warning(f"leader_election: acquisition attempt failed ({exc}) — remaining standby")
+            logger.warning(f"leader_election: acquisition attempt failed ({log_reason(exc)}) — remaining standby")
             # Drop the connection so the next attempt reconnects rather than reusing a dead socket.
             await self._close_conn()
             return False

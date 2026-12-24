@@ -35,6 +35,7 @@ from app.db.audit import log_request as _audit_log
 from app.streaming.emitter import PROTOCOL_VERSION, prepare_session
 from app.streaming.emitter import stream as emitter_stream
 from app.utils.logger import get_logger, request_id_var
+from app.utils.redact import excerpt_for_log
 
 logger = get_logger(__name__)
 
@@ -197,7 +198,7 @@ async def chat_completions(request: Request, body: ChatCompletionRequest):
 
     logger.info(
         f"chat_completions: session={session_id} user={user_id} role={user_role} "
-        f"msg={user_message[:80]!r}"
+        f"msg={excerpt_for_log(user_message)!r}"
     )
 
     if not body.stream:

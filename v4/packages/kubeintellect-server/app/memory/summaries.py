@@ -23,6 +23,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.config import settings
+from app.memory.episodes import NOT_FROM_READONLY
 from app.memory import service
 from app.memory import pass_health
 from app.utils.logger import get_logger
@@ -34,7 +35,7 @@ _SQL_KG_WATERMARK = "SELECT cluster_id, count(*) AS n FROM kg_edges GROUP BY clu
 
 # Theme groups: episodes bucketed by their cluster signature (first playbook, else namespace,
 # else 'general'), with the aggregates a deterministic summary needs.
-_SQL_THEME_GROUPS = """
+_SQL_THEME_GROUPS = f"""
     SELECT cluster_id, theme_key,
            count(*) AS n,
            count(*) FILTER (WHERE verified) AS n_verified,
@@ -47,7 +48,7 @@ _SQL_THEME_GROUPS = """
                COALESCE(NULLIF((playbooks)[1], ''), NULLIF(namespace, ''), 'general') AS theme_key,
                verified, started_at, outcome, root_cause
         FROM episodes
-        WHERE summary <> '' AND cluster_id <> ''
+        WHERE summary <> '' AND cluster_id <> '' AND {NOT_FROM_READONLY}
     ) t
     GROUP BY cluster_id, theme_key
     HAVING count(*) >= $1
@@ -71,6 +72,15 @@ _SQL_UPSERT_SUMMARY = """
     WHERE EXCLUDED.last_episode_at IS DISTINCT FROM memory_summaries.last_episode_at
        OR EXCLUDED.member_count <> memory_summaries.member_count
        OR EXCLUDED.kg_watermark <> memory_summaries.kg_watermark
+    RETURNING id
+"""
+
+# A theme with no group left (too few episodes once some stopped counting) is never upserted again, so
+# its old text, made from those episodes, would be recalled for good. It is derived data: drop it.
+_SQL_DROP_ORPHANS = """
+    DELETE FROM memory_summaries
+    WHERE level = 1
+      AND (cluster_id, theme_key) NOT IN (SELECT * FROM unnest($1::text[], $2::text[]))
     RETURNING id
 """
 
@@ -114,6 +124,15 @@ async def build_summary_tree() -> int:
         logger.warning(f"summaries: fetch failed: {exc}")
         pass_health.record_failure("summaries_built", exc)
         return 0
+
+    try:
+        await pool.fetch(
+            _SQL_DROP_ORPHANS,
+            [g["cluster_id"] for g in groups], [g["theme_key"] for g in groups],
+        )
+    except Exception as exc:
+        logger.warning(f"summaries: could not drop outdated themes: {exc}")
+        pass_health.record_failure("summaries_built", exc)
 
     written = 0
     for g in groups:

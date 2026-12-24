@@ -32,6 +32,7 @@ import asyncpg
 from app.core.config import settings
 from app.memory import episodes, kg, liveness, preferences
 from app.utils.logger import get_logger
+from app.utils.public_reason import log_reason, public_reason
 
 logger = get_logger(__name__)
 
@@ -171,8 +172,8 @@ async def init_memory_readonly() -> bool:
         )
     except Exception as exc:
         _pool = None
-        _state, _reason = "unavailable", str(exc)
-        logger.warning(f"memory: read-only reader could not connect ({exc})")
+        _state, _reason = "unavailable", public_reason(exc)
+        logger.warning(f"memory: read-only reader could not connect ({log_reason(exc)})")
         return False
     # Wire the query surfaces onto the pool — and stop. No `_obs_queue`, so `enqueue_observation`
     # cannot ingest; no tasks, so nothing consolidates. Deliberately NOT `_activate`.
@@ -193,10 +194,10 @@ async def _try_connect() -> bool:
         )
     except Exception as exc:
         _pool = None
-        _state, _reason = "unavailable", str(exc)
+        _state, _reason = "unavailable", public_reason(exc)
         logger.warning(
             f"memory: could not connect — hierarchy is NOT running (no episodes, no knowledge "
-            f"graph, no consolidation); retrying every {_RETRY_INTERVAL_S:.0f}s ({exc})"
+            f"graph, no consolidation); retrying every {_RETRY_INTERVAL_S:.0f}s ({log_reason(exc)})"
         )
         return False
     _activate(_pool)
@@ -389,7 +390,7 @@ async def _drain_observations(queue: asyncio.Queue) -> None:
                 )
             if _ingest_failures >= _INGEST_FAILURES_BEFORE_DEGRADED and _state == "ready":
                 _state = "degraded"
-                _reason = f"observation ingest failing: {exc}"
+                _reason = f"observation ingest failing: {public_reason(exc)}"
                 logger.error(
                     f"memory: ingest has failed {_ingest_failures} times in a row — the "
                     f"knowledge graph is no longer being updated ({exc})"

@@ -15,6 +15,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from langchain_core.runnables.config import ensure_config
+
 from app.tools.aci import kubectl_output as _out
 from app.tools.aci.postcondition import PostconditionResult
 
@@ -60,7 +62,12 @@ def classify_apply(output: str) -> str:
 def _default_apply(command: str) -> str:
     from app.tools.kubectl_tool import run_kubectl
     # hitl_bypass: the autonomous execution path (only chokepoint-authorized commands reach here).
-    return run_kubectl.invoke({"command": command}, config={"configurable": {"hitl_bypass": True}})
+    # A passed `configurable` replaces the inherited one, so carry it over: it holds the caller's
+    # `user_role` and `bound_namespace`.
+    inherited = ensure_config().get("configurable") or {}
+    return run_kubectl.invoke(
+        {"command": command}, config={"configurable": {**inherited, "hitl_bypass": True}}
+    )
 
 
 @dataclass(frozen=True)

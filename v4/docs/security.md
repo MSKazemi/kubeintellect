@@ -418,6 +418,15 @@ What this does not cover:
 - The id of a conversation that is being started right now is known to one server process only until it is stored. With
   several replicas, do not publish session ids.
 
+### Who can write to memory {#who-writes-memory}
+
+With PostgreSQL the server saves investigations and reads them back into later prompts, including other
+people's. A `readonly` key's turn is therefore not saved: no episode and no root-cause report. Automatic
+investigations are saved whatever `WATCHTOWER_ROLE` is. Rows that `readonly` turns saved before this rule
+are kept and not read back. See `tests/test_a_read_only_turn_writes_no_shared_memory.py`.
+
+What this does not cover: an operator who continues a `readonly` session can save what was written there.
+
 ### Several changes in one step
 
 If the agent asks for more than one change at once, you are asked about them **one at a time**.
@@ -695,9 +704,17 @@ review passes found and for the faked fix, while the repairs the pilots used (`s
 `create configmap`, `delete pod`) succeed; the server, holding only the chart's own roles, provisions and mints, and
 cannot mint a token for any other ServiceAccount.
 
-**Not covered:** `run_helm` keeps the server's identity — Helm stores releases in Secrets, so a Helm read needs Secret
-access; it is read-only and its output is redacted. Outside Helm both identities are off (`SESSION_IDENTITY_ENABLED`,
-`READONLY_IDENTITY_ENABLED`) because the ClusterRoles must exist first; render them with
+**Helm uses the same identity.** `run_helm` runs with the kubeconfig `run_kubectl` would use for the same request.
+Helm keeps releases in Secrets, and neither restricted identity above may read Secrets, so with the chart's own roles
+`helm list`, `status`, `get` and `history` come back `Forbidden` for a `readonly` turn and for a namespace-bound
+investigation; the answer says this is about the identity, not about which releases exist. The server's own
+account in a stock chart may not read Secrets either, and the published image has no `helm` binary, so these
+four commands are for installs that bring their own kubeconfig with that right. For a restricted identity
+Helm's `HELM_KUBE*` environment variables are removed (they override the kubeconfig), and `HELM_DRIVER=sql` is refused
+(it reads releases from a database without asking the API server). If the identity cannot be had, helm does not run.
+
+**Not covered:** outside Helm charts both identities are off (`SESSION_IDENTITY_ENABLED`, `READONLY_IDENTITY_ENABLED`)
+because the ClusterRoles must exist first; render them with
 `helm template … --show-only templates/session-identity.yaml --show-only templates/rbac.yaml`.
 
 ### Exactly-once irreversible calls and single-use approvals (ADR-008) {#exactly-once-irreversible-calls-and-single-use-approvals-adr-008}
@@ -1036,6 +1053,11 @@ therefore applies the resource blocklist to its rendered output and the namespac
 to its `-n` flag, in all five spellings and in either order (`helm -n X list` as well as
 `helm list -n X`). `helm list -A` is filtered in table, JSON and YAML form, and an
 unparseable payload is replaced rather than returned unfiltered.
+
+The arguments are an **allowlist** per command, so a flag nobody reviewed is refused. `helm show`
+takes only `<repo>/<chart>` from an already configured repository (no local path, URL, `oci://`
+reference or `--repo`), `helm search` only `repo`, `helm status` only table output, and `helm env`
+runs without the `HELM_KUBE*` variables. Only the `helm` binary is run.
 
 The filters see **stdout only**. Until 2026-08-24 `run_helm` merged stderr into stdout before
 anything decided what the output was, so helm's routine `WARNING: Kubernetes configuration file
@@ -1491,11 +1513,11 @@ from what actually signs. Needs `gh` ≥ 2.49 to run the checks it prints.
 
 | Artifact | Check |
 |---|---|
-| Container image (GHCR **and** Docker Hub — one build, one digest) | `gh attestation verify oci://ghcr.io/mskazemi/kubeintellect:2.10.3 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/docker-publish.yml` |
+| Container image (GHCR **and** Docker Hub — one build, one digest) | `gh attestation verify oci://ghcr.io/mskazemi/kubeintellect:2.10.4 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/docker-publish.yml` |
 | Image SBOM (SPDX, generated **from the built image**) | the same command plus `--predicate-type https://spdx.dev/Document` |
-| Helm chart (OCI) | `gh attestation verify oci://ghcr.io/mskazemi/charts/kubeintellect:2.10.3 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/helm-publish.yml` |
+| Helm chart (OCI) | `gh attestation verify oci://ghcr.io/mskazemi/charts/kubeintellect:2.10.4 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/helm-publish.yml` |
 | `kq` binaries | `gh attestation verify kq_linux_amd64.tar.gz --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/release-binaries.yml` |
-| PyPI wheels (PEP 740) | `pypi-attestations verify pypi --repository https://github.com/MSKazemi/kubeintellect pypi:kubeintellect-2.10.3-py3-none-any.whl` |
+| PyPI wheels (PEP 740) | `pypi-attestations verify pypi --repository https://github.com/MSKazemi/kubeintellect pypi:kubeintellect-2.10.4-py3-none-any.whl` |
 
 > **Do not drop `--signer-workflow`.** Without it the check still passes — it accepts an
 > attestation from *any* workflow in the repository, which is a far weaker claim than the one you

@@ -113,7 +113,7 @@ def test_a_fix_on_another_cluster_is_not_verified_or_learned_on_this_one(monkeyp
     monkeypatch.setattr(
         co,
         "_verify_resolution",
-        lambda ns, pre_state=None: verified.append(ns) or (True, "resolved"),
+        lambda ns, pre_state=None, config=None: verified.append(ns) or (True, "resolved"),
     )
     msg = AIMessage(
         content="",

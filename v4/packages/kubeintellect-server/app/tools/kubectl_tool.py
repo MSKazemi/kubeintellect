@@ -39,6 +39,7 @@ from app.tools.namespace_guard import (
     withheld_note,
 )
 from app.utils.logger import get_logger
+from app.utils.redact import redact_command
 
 logger = get_logger(__name__)
 
@@ -469,8 +470,16 @@ def _requires_always_confirm(verb: str, args: list[str], stdin: str | None = Non
     operand = _operand_after_verb(args)
     if verb == "set" and operand in _ALWAYS_CONFIRM_SET_SUBCOMMANDS:
         return True
-    if verb == "delete" and operand.split("/")[0] in _ALWAYS_CONFIRM_DELETE_TARGETS:
+    # `delete -f -` names its objects in the manifest; `replace --force` deletes and recreates them.
+    deletes = verb == "delete" or (verb == "replace" and any(a.startswith("--force") for a in args[1:]))
+    if deletes and any(_is_cascading_type(kind) for kind in _manifest_kinds(stdin)):
         return True
+    if verb == "delete":
+        # The type word can be a list (`ns,pods`), fully qualified (`namespaces.v1.`), plural of a short name
+        # (`crds`), or carried by a later `TYPE/NAME` operand.
+        named = operand.split(",") + [a for a in args[1:] if "/" in a and not a.startswith("-")]
+        if any(_is_cascading_type(word) for word in named):
+            return True
     # A delete that names no object but a whole class of them (`--all`, `-A`) has a blast radius the
     # namespace-level rules above only cover when the TARGET is a namespace. Measured 2026-11-12 on a real
     # cluster through this tool: `kubectl delete pods --all -n ns` ran under auto-approve with no prompt and
@@ -481,10 +490,16 @@ def _requires_always_confirm(verb: str, args: list[str], stdin: str | None = Non
     return False
 
 
+def _is_cascading_type(word: str) -> bool:
+    """True when a type word (or `TYPE/NAME`, or a manifest `kind`) is one whose deletion cascades."""
+    return bool(_resource_spellings(word.split("/")[0]) & _ALWAYS_CONFIRM_DELETE_TARGETS)
+
+
 def _is_unscoped_delete(args: list[str]) -> bool:
     """True for `delete --all` / `delete -A`: no object is named and no selector narrows the set."""
     for arg in args:
-        if arg == "--all" or arg.lower() == "--all=true":
+        # pflag reads `1`, `t` and `T` as true as well; only an explicit false narrows nothing away.
+        if arg == "--all" or (arg.startswith("--all=") and arg[6:].lower() not in ("false", "f", "0")):
             return True
     return _is_all_namespaces(args)
 
@@ -674,14 +689,46 @@ def _authorised_identity(config: RunnableConfig | None) -> str | None:
     return value if isinstance(value, str) and value.startswith("--as=") else None
 
 
+def _in_shorthand_group(tok: str, wanted: str, verb: str | None = None) -> tuple[str, str] | None:
+    """``(letter, rest of the token)`` when pflag would read one of `wanted` in this single-dash token, else None.
+
+    `-s`, `-sURL` and `-AsURL` all set `-s`. The group is walked letter by letter and ends at the first letter that
+    takes a value, because the rest of the token is then that value.
+    """
+    if not tok.startswith("-") or tok.startswith("--"):
+        return None
+    value_letters = (_SHORT_VALUE_LETTERS | {"e", "v"}) - _VERB_BOOLEAN_SHORTHANDS.get(verb or "", frozenset())
+    for j, char in enumerate(tok[1:], start=1):
+        if char in wanted:
+            return char, tok[j + 1:]
+        if char in value_letters or char == "=":
+            break
+    return None
+
+
+def _connection_flags(tokens: list[str]) -> list[tuple[str, str]]:
+    """Every ``(token, flag name)`` in the command that chooses the cluster or the identity."""
+    verb = _extract_verb(tokens)
+    # A shorthand group is only read before `--` (`exec … -- du -sh` is the container's own command line).
+    end = tokens.index("--") if "--" in tokens else len(tokens)
+    found: list[tuple[str, str]] = []
+    for i, tok in enumerate(tokens):
+        if not tok.startswith("-"):
+            continue
+        # Normalised for the comparison only (kubectl reads `--a_b` as `--a-b`), at every position: a `--` can be a
+        # flag's value, so tokens after it may still be kubectl flags (fifth review pass).
+        name = tok.split("=", 1)[0]
+        canonical = name.replace("_", "-") if name.startswith("--") else name
+        if canonical in _CONNECTION_FLAGS or canonical.startswith("--as"):
+            found.append((tok, name))
+        elif i < end and _in_shorthand_group(tok, "s", verb):
+            found.append((tok, "-s"))
+    return found
+
+
 def _identity_is_authorised(tokens: list[str], authorised: str) -> bool:
     """True iff every connection/identity token in the command is exactly `authorised`."""
-    found = [
-        tok for tok in tokens
-        if tok.startswith("-")
-        and (tok.split("=", 1)[0] in _CONNECTION_FLAGS or tok.split("=", 1)[0].startswith("--as"))
-    ]
-    return found == [authorised]
+    return [tok for tok, _ in _connection_flags(tokens)] == [authorised]
 
 
 def _connection_flag_in(tokens: list[str]) -> str | None:
@@ -694,16 +741,8 @@ def _connection_flag_in(tokens: list[str]) -> str | None:
     existed for exactly this reason, and the rest of this set *is* an enumeration of kubectl's
     documented global flags.
     """
-    for tok in tokens:
-        if not tok.startswith("-"):
-            continue
-        # Normalised for the comparison only (kubectl reads `--a_b` as `--a-b`), at every position: a `--` can be a
-        # flag's value, so tokens after it may still be kubectl flags (fifth review pass).
-        name = tok.split("=", 1)[0]
-        canonical = name.replace("_", "-") if name.startswith("--") else name
-        if canonical in _CONNECTION_FLAGS or canonical.startswith("--as"):
-            return name
-    return None
+    found = _connection_flags(tokens)
+    return found[0][1] if found else None
 
 
 def _skip_flags(tokens: list[str], start: int) -> int:
@@ -1063,6 +1102,13 @@ def _extract_namespace(args: list[str], verb: str | None = None) -> str | None:
     return _flag_value(args, "-n", "--namespace", verb)
 
 
+def _names_namespaces(resource: str | None) -> bool:
+    """True when a resource-type word means Namespace: `ns`, `namespaces.v1.`, or one of a `ns,pods` list."""
+    return any(
+        part.split(".")[0] in ("namespace", "namespaces", "ns") for part in (resource or "").lower().split(",")
+    )
+
+
 def _targeted_namespaces(verb: str, args: list[str]) -> list[str]:
     """Every namespace named as the command's *target*, e.g. `kubectl delete ns kube-system`.
 
@@ -1085,11 +1131,22 @@ def _targeted_namespaces(verb: str, args: list[str]) -> list[str]:
     the second. Empty for a bare `kubectl get namespaces` — listing them is allowed, and the
     output is filtered by `_filter_namespace_output`.
     """
-    if _extract_resource_type(verb, args) not in ("namespace", "namespaces", "ns"):
+    resource = _extract_resource_type(verb, args)
+    if resource is None:
         return []
     resource_at = _operand_index(args)
     if resource_at >= len(args):
         return []
+    if not _names_namespaces(resource):
+        # `delete pod/a ns/kube-system`: a later `TYPE/NAME` operand can name a namespace too.
+        named: list[str] = []
+        i = resource_at
+        while i < len(args):
+            kind, _, name = args[i].partition("/")
+            if name and _names_namespaces(kind):
+                named.append(name.lower())
+            i = _skip_flags(args, i + 1)
+        return named
     out: list[str] = []
     # `ns/kube-system` carries the name inside the operand token itself.
     inline = args[resource_at].split("/", 1)
@@ -1251,6 +1308,14 @@ def _unfilterable_format_message(out_format: str, listing: str) -> str:
     )
 
 
+def _output_format(args: list[str], verb: str) -> str | None:
+    """The format kubectl will render in. `--template` alone selects go-template, with no `-o` at all."""
+    out_format = _flag_value(args, "-o", "--output", verb)
+    if not out_format and any(a == "--template" or a.startswith("--template=") for a in args[1:]):
+        return "go-template"
+    return out_format
+
+
 def _filter_structured_namespaces(output: str, out_format: str, blocked: frozenset[str]) -> str:
     """Drop blocked namespaces from a `-o json` / `-o yaml` listing.
 
@@ -1317,11 +1382,11 @@ def _filter_namespace_output(verb: str, args: list[str], output: str) -> str:
     shape of the cluster — and the blocked ones are removed from the answer instead. That promise
     only held for three of the six formats until 2026-08-20.
     """
-    if _extract_resource_type(verb, args) not in ("namespaces", "namespace", "ns"):
+    if not _names_namespaces(_extract_resource_type(verb, args)):
         return output
 
     blocked = settings.kubectl_blocked_namespaces
-    out_format = _flag_value(args, "-o", "--output", verb)
+    out_format = _output_format(args, verb)
 
     if verb == "describe":
         return _filter_described_namespaces(output, blocked)
@@ -1350,7 +1415,11 @@ def _filter_namespace_output(verb: str, args: list[str], output: str) -> str:
     result, dropped = [], 0
     for line in lines:
         parts = line.split()
-        if not parts or parts[0] == "NAME" or parts[0].lower() not in blocked:
+        # `--show-kind` and mixed listings print `namespace/<name>` in the NAME column.
+        kind, slash, name = parts[0].lower().rpartition("/") if parts else ("", "", "")
+        if slash and not kind.startswith("namespace"):
+            name = ""
+        if not parts or parts[0] == "NAME" or name not in blocked:
             result.append(line)
         else:
             dropped += 1
@@ -1423,10 +1492,16 @@ def _external_manifest_source(verb: str, args: list[str]) -> str | None:
     guards one spelling of a command.
     """
     i = 1
+    end = args.index("--") if "--" in args else len(args)
+    # `-f` is `--follow` on `logs`, so only `-k` is looked for inside a group there.
+    wanted = "k" if verb in _FOLLOW_VERBS else "fk"
     while i < len(args):
         tok = args[i]
         name, value = tok, None
-        if tok.startswith("-") and "=" in tok:
+        grouped = _in_shorthand_group(tok, wanted, verb) if i < end else None
+        if grouped:  # `-Rf x`, `-Rfx`, `-Rf=x`: the flag is not at the start of the token
+            name, value = f"-{grouped[0]}", grouped[1].removeprefix("=") or None
+        elif tok.startswith("-") and "=" in tok:
             name, value = tok.split("=", 1)
         elif not tok.startswith("--") and tok[:2] in ("-f", "-k") and len(tok) > 2:
             name, value = tok[:2], tok[2:]
@@ -1524,6 +1599,9 @@ def _blocked_resource_hit(verb: str, args: list[str], stdin: str | None = None) 
     resource = _extract_resource_type(verb, args)
     if _resource_spellings(resource) & blocked:
         return resource
+    # `create token <name>` prints a new bearer token for a ServiceAccount, and never says "serviceaccount".
+    if verb == "create" and "token" in _resource_types_named(verb, args):
+        return "serviceaccounts/token"
     for named in _resource_types_named(verb, args):
         if _resource_spellings(named) & blocked:
             return named
@@ -2014,6 +2092,13 @@ def _is_all_namespaces(args: list[str]) -> bool:
             return True
         if arg.startswith("--all-namespaces="):
             return arg.split("=", 1)[1].strip().lower() not in ("false", "0", "no")
+    # `-wA`, `-RA`, `-Aowide` and `-A=true` are the same flag.
+    end = args.index("--") if "--" in args else len(args)
+    for arg in args[:end]:
+        grouped = _in_shorthand_group(arg, "A")
+        if grouped:
+            rest = grouped[1]
+            return not rest.startswith("=") or rest[1:].lower() not in ("false", "f", "0")
     return False
 
 
@@ -2053,7 +2138,7 @@ def _filter_all_namespaces_output(verb: str, args: list[str], output: str) -> st
         return output
 
     blocked = settings.kubectl_blocked_namespaces
-    out_format = _flag_value(args, "-o", "--output", verb)
+    out_format = _output_format(args, verb)
 
     if out_format == "name" or (out_format and "jsonpath" in out_format):
         return (
@@ -2182,6 +2267,13 @@ def _check_protected_access(verb: str, args: list[str], stdin: str | None = None
     blocked = settings.kubectl_blocked_namespaces
     candidates = [_extract_namespace(args, verb), *_targeted_namespaces(verb, args)]
     candidates.extend(sorted(_manifest_namespaces(stdin)))
+    # A `kind: Namespace` object names its namespace in `metadata.name`. Kept out of `_manifest_namespaces`, which
+    # also decides whether a bound session stays inside its namespace: a Namespace object is cluster-scoped.
+    candidates.extend(
+        str(doc["metadata"].get("name", ""))
+        for doc in _manifest_docs(stdin)
+        if str(doc.get("kind", "")).lower() == "namespace" and isinstance(doc.get("metadata"), dict)
+    )
     for ns in candidates:
         # Case-folded on both sides: the blocklist is folded in `config.py`, and the value here
         # comes from an LLM-written command line or a manifest, not from a validated API object.
@@ -2437,7 +2529,7 @@ def run_kubectl(
     # can act on; that gate still refuses every `<`, `>` and `$` this one does not catch.
     placeholder = _unresolved_placeholder(cmd)
     if placeholder:
-        logger.warning(f"run_kubectl: refused unresolved placeholder {placeholder!r}: {cmd!r}")
+        logger.warning(f"run_kubectl: refused unresolved placeholder {placeholder!r}: {redact_command(cmd)!r}")
         raise ValueError(_placeholder_message(placeholder, cmd))
 
     # ── 1. Shell injection prevention ────────────────────────────────────────
@@ -2478,14 +2570,14 @@ def run_kubectl(
     # ── 3a. Which listed cluster (multi-cluster deployments only) ─────────────
     target_ctx, ctx_refusal, args = _requested_context(args, config)
     if ctx_refusal:
-        logger.warning(f"run_kubectl: refused a cluster selection: {cmd!r}")
+        logger.warning(f"run_kubectl: refused a cluster selection: {redact_command(cmd)!r}")
         return ctx_refusal
 
     # ── 3b. Connection and identity are the deployment's, not the caller's ───
     conn_flag = _connection_flag_in(args)
     authorised = _authorised_identity(config)
     if conn_flag and not (authorised and _identity_is_authorised(args, authorised)):
-        logger.warning(f"run_kubectl: refused connection/identity override {conn_flag!r}: {cmd!r}")
+        logger.warning(f"run_kubectl: refused connection/identity override {conn_flag!r}: {redact_command(cmd)!r}")
         return (
             f"[Protected] '{conn_flag}' is not permitted. Which cluster this connects to, and "
             "the identity it uses, are fixed by the deployment — they are not part of a query. "
@@ -2526,7 +2618,7 @@ def run_kubectl(
     if verb == "config" and _operand_after_verb(args) == "view" and any(
         a in ("--raw", "--flatten") or a.startswith(("--raw=", "--flatten=")) for a in args[1:]
     ):
-        logger.warning(f"run_kubectl: refused config view with credentials: {cmd!r}")
+        logger.warning(f"run_kubectl: refused config view with credentials: {redact_command(cmd)!r}")
         return (
             "[Protected] `kubectl config view --raw` / `--flatten` would print the credentials this deployment uses. "
             "Use `kubectl config view --minify` (credentials are elided)."
@@ -2540,7 +2632,7 @@ def run_kubectl(
     if raw is not None and not (verb == "get" and ".." not in raw and _RAW_READ_ALLOWED.match(raw)):
         # Allowed: `get --raw` on a few read-only paths that cannot return Secrets (the Evicted playbook reads the
         # kubelet's configz this way). Refused: any other path, and `create|replace|delete --raw`, which are writes.
-        logger.warning(f"run_kubectl: refused --raw: {cmd!r}")
+        logger.warning(f"run_kubectl: refused --raw: {redact_command(cmd)!r}")
         return (
             "[Protected] `--raw` sends an arbitrary API request that the protected-namespace and protected-resource "
             "checks cannot inspect. Use the resource form instead (`kubectl get` with the resource kind, and `-n` with the namespace)."
@@ -2651,7 +2743,7 @@ def run_kubectl(
     # no role and no approval may run these (see `_HOST_LOCAL_VERBS`).
     host_local = _host_local_reason(verb, args, flags_end)
     if host_local:
-        logger.warning(f"run_kubectl: refused a command that acts on the KubeIntellect host: {cmd!r}")
+        logger.warning(f"run_kubectl: refused a command that acts on the KubeIntellect host: {redact_command(cmd)!r}")
         return (
             f"[Protected] {host_local}. That acts on the KubeIntellect server itself (its files, its programs or "
             "the credentials it runs with), not on the cluster, so it is not permitted for any role or with "
@@ -2690,7 +2782,7 @@ def run_kubectl(
         if not _blocked_resource_hit(verb, args, stdin):
             protected_err = None
     if protected_err:
-        logger.warning(f"run_kubectl: blocked protected access: {cmd!r}")
+        logger.warning(f"run_kubectl: blocked protected access: {redact_command(cmd)!r}")
         return protected_err
 
     # ── 4b1. An unattended session does not resend a write that already failed permanently ─
@@ -2699,7 +2791,7 @@ def run_kubectl(
         if previous:
             count, reason = previous
             _record_permanent_failure(thread_id, guard_fp, reason)
-            logger.warning(f"run_kubectl: repeat refused (failed {count}x before) session={thread_id}: {cmd!r}")
+            logger.warning(f"run_kubectl: repeat refused (failed {count}x before) session={thread_id}: {redact_command(cmd)!r}")
             refused = (
                 # No attempt count in the reply: it must stay identical round after round, or the stuck
                 # detector would read every refusal as new information. The count is in the log line above.
@@ -2733,7 +2825,7 @@ def run_kubectl(
         from app.tools import manifest_lint
         findings = manifest_lint.lint(stdin, env.get("KUBECONFIG", ""))
         if findings:
-            logger.warning(f"run_kubectl: manifest refused before sending ({len(findings)} finding(s)): {cmd!r}")
+            logger.warning(f"run_kubectl: manifest refused before sending ({len(findings)} finding(s)): {redact_command(cmd)!r}")
             refusal = (
                 "[Invalid manifest: not sent to the cluster] Checked against the cluster's own schema:\n"
                 + "\n".join(f"- {f}" for f in findings)
@@ -2753,7 +2845,7 @@ def run_kubectl(
         has_dry_run = _is_dry_run(args)
         # A "no" earlier in this turn is final: no second prompt, and nothing runs (see `app.agent.refusal`).
         if turn_refusal.changes_blocked() and not has_dry_run:
-            logger.info(f"run_kubectl: blocked, a change was already refused in this turn: {cmd!r}")
+            logger.info(f"run_kubectl: blocked, a change was already refused in this turn: {redact_command(cmd)!r}")
             return turn_refusal.BLOCKED
         hitl_bypass = bool((config.get("configurable") or {}).get("hitl_bypass", False)) if config else False
         # An autonomous investigation's authority to mutate without a human was decided for ONE namespace.
@@ -2765,7 +2857,7 @@ def run_kubectl(
         if hitl_bypass and bound_ns and not _stays_within_namespace(verb, args, stdin, str(bound_ns)):
             logger.warning(
                 f"run_kubectl: auto-approve withheld, command leaves the investigation's namespace "
-                f"{bound_ns!r}: {cmd!r}"
+                f"{bound_ns!r}: {redact_command(cmd)!r}"
             )
             hitl_bypass = False
         # A write on another listed cluster always asks: auto-approve was decided for the home cluster.
@@ -2780,19 +2872,19 @@ def run_kubectl(
             proposal = decide_write(cmd, earned_rung=rung)
             if proposal.decision == "deny":
                 logger.warning(
-                    f"run_kubectl: autonomous write denied by write gate ({proposal.reason}): {cmd!r}"
+                    f"run_kubectl: autonomous write denied by write gate ({proposal.reason}): {redact_command(cmd)!r}"
                 )
                 return f"[Denied] Autonomous write blocked ({proposal.reason}): `{cmd}`."
             if proposal.decision == "approve" and not always_confirm:
                 logger.info(
-                    f"run_kubectl: autonomous write requires approval ({proposal.reason}): {cmd!r}"
+                    f"run_kubectl: autonomous write requires approval ({proposal.reason}): {redact_command(cmd)!r}"
                 )
                 always_confirm = True
         if hitl_bypass and guard_fp and not always_confirm and not has_dry_run:
             if not _reserve_auto_write(thread_id, settings.AUTO_APPROVE_MAX_WRITES):
                 logger.warning(
                     f"run_kubectl: auto-approve withheld, session {thread_id!r} used its budget of "
-                    f"{settings.AUTO_APPROVE_MAX_WRITES} unattended writes: {cmd!r}"
+                    f"{settings.AUTO_APPROVE_MAX_WRITES} unattended writes: {redact_command(cmd)!r}"
                 )
                 hitl_bypass = False
         # Dry-run a write that would run with nobody approving it: refuse a no-op, explain a rejection.
@@ -2806,7 +2898,7 @@ def run_kubectl(
                 _record_permanent_failure(thread_id, guard_fp, _first_line(preflight_refusal))
                 _note_write(thread_id, args, "refused: a server dry run showed it changes nothing"
                             if preflight_refusal.startswith("[No change]") else "refused: the API server's dry run rejected it")
-                logger.warning(f"run_kubectl: preflight refused an unattended write session={thread_id}: {cmd!r}")
+                logger.warning(f"run_kubectl: preflight refused an unattended write session={thread_id}: {redact_command(cmd)!r}")
                 return _remember(thread_id, call_fp, preflight_refusal) if call_fp else preflight_refusal
         admission = effect_guard.admit(
             cmd, _with_context(args, target_ctx), stdin, config, has_dry_run=has_dry_run,
@@ -2815,19 +2907,19 @@ def run_kubectl(
         if admission.response is not None:
             return admission.response
         if admission.approved:
-            logger.info(f"run_kubectl: single-use approval consumed by the effect guard for {cmd!r}")
+            logger.info(f"run_kubectl: single-use approval consumed by the effect guard for {redact_command(cmd)!r}")
         elif not has_dry_run and (not hitl_bypass or always_confirm):
             hidden = sorted(_destructive_verbs_in(args))
             effective = verb if (verb in DESTRUCTIVE_VERBS or not hidden) else hidden[0]
             risk = "high" if always_confirm else _classify_risk(effective, args)
             if always_confirm and hitl_bypass:
                 logger.warning(
-                    f"run_kubectl: always-confirm override of auto-approve for {cmd!r}"
+                    f"run_kubectl: always-confirm override of auto-approve for {redact_command(cmd)!r}"
                 )
             session_id = (config.get("configurable") or {}).get("thread_id", "-") if config else "-"
             logger.info(
                 f"run_kubectl: hitl_classification verb={verb} risk={risk}",
-                extra={"session_id": session_id, "hitl_verb": verb, "hitl_risk_level": risk, "hitl_cmd": cmd[:200]},
+                extra={"session_id": session_id, "hitl_verb": verb, "hitl_risk_level": risk, "hitl_cmd": redact_command(cmd)[:200]},
             )
             prompt: dict[str, Any] = {
                 "type": "hitl",
@@ -2853,7 +2945,7 @@ def run_kubectl(
             if not approved:
                 return turn_refusal.CANCELLED
         elif not has_dry_run and hitl_bypass:
-            logger.info(f"run_kubectl: HITL bypassed (auto-approve) for: {cmd!r}")
+            logger.info(f"run_kubectl: HITL bypassed (auto-approve) for: {redact_command(cmd)!r}")
 
     # ── 5. Execute ───────────────────────────────────────────────────────────
     # `env` is the one resolved at 4b3: the session identity for a bound session, the server's otherwise.
@@ -2870,7 +2962,7 @@ def run_kubectl(
         if not has_dry_run:
             _capture_rollback_point(verb, args, stdin, config, env, context=target_ctx)
 
-    logger.debug(f"run_kubectl: {cmd}")
+    logger.debug(f"run_kubectl: {redact_command(cmd)}")
 
     timeout = (
         settings.KUBECTL_DESTRUCTIVE_TIMEOUT_SECONDS
@@ -2919,7 +3011,7 @@ def run_kubectl(
     kubectl_printed = bool(stdout)
     logger.debug(
         f"run_kubectl: exit={proc.returncode} stdout_len={len(stdout)} "
-        f"stderr_len={len(stderr)} cmd={cmd}"
+        f"stderr_len={len(stderr)} cmd={redact_command(cmd)}"
     )
 
     # ── 6. Pipe emulation (grep) ─────────────────────────────────────────────
@@ -2956,7 +3048,7 @@ def run_kubectl(
             if pattern_name:
                 logger.info(
                     "kubectl_error_interpreted "
-                    f"pattern={pattern_name} exit_code={proc.returncode} cmd={cmd!r}",
+                    f"pattern={pattern_name} exit_code={proc.returncode} cmd={redact_command(cmd)!r}",
                     extra={"pattern": pattern_name, "exit_code": proc.returncode},
                 )
         output = f"[kubectl exited {proc.returncode}] {detail}"

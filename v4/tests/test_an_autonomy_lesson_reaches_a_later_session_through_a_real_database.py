@@ -39,14 +39,17 @@ INJECTED = (
 )
 
 
-def _failure_patterns_ddl() -> list[str]:
+def _memory_ddl() -> list[str]:
+    # rca_outcomes too: the loader checks it for text a read-only turn wrote.
     text = _SCHEMA.read_text(encoding="utf-8")
-    create = re.search(
-        r"CREATE TABLE IF NOT EXISTS failure_patterns \(.*?\n\);", text, re.S
-    )
-    assert create, "schema.sql no longer defines failure_patterns"
-    alters = re.findall(r"^ALTER TABLE failure_patterns [^;]*;", text, re.M)
-    return [create.group(0), *alters]
+    ddl = []
+    for table in ("failure_patterns", "rca_outcomes"):
+        create = re.search(
+            rf"CREATE TABLE IF NOT EXISTS {table} \(.*?\n\);", text, re.S
+        )
+        assert create, f"schema.sql no longer defines {table}"
+        ddl += [create.group(0), *re.findall(rf"^ALTER TABLE {table} [^;]*;", text, re.M)]
+    return ddl
 
 
 def _docker_ok() -> bool:
@@ -102,7 +105,7 @@ def dsn():
             else:
                 raise AssertionError(f"postgres never accepted a connection: {last}")
             try:
-                for ddl in _failure_patterns_ddl():
+                for ddl in _memory_ddl():
                     await con.execute(ddl)
             finally:
                 await con.close()

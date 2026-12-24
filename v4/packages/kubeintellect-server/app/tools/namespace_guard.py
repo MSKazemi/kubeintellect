@@ -14,7 +14,8 @@ Two gates, because a query language cannot be guarded by reading the query alone
 2. **Output** — every returned stream/series is dropped if its own `namespace` label is
    blocked. This is the load-bearing gate: it works on ground truth reported by the
    datasource, so it also catches `{app="nginx"}` matching a pod that happens to run in
-   `kube-system`, and any regex matcher the input gate could not evaluate.
+   `kube-system`, and any regex matcher the input gate could not evaluate. Because it believes
+   that label, a query that removes or rewrites it is refused (`query_rewrites_namespace_label`).
 
 **Known residual, stated rather than implied.** A result carrying *no* `namespace` label
 passes through: node- and cluster-level metrics legitimately have none, and dropping them
@@ -34,8 +35,59 @@ import re
 
 from app.core.config import settings
 
+# PromQL and LogQL strings: double-quoted, single-quoted or backtick (raw).
+_STRING_LITERAL = r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`"""
+_STRING_RE = re.compile(_STRING_LITERAL)
+# Strings first in the walk, so a `#` inside one is not read as the start of a comment.
+_COMMENT_OR_STRING_RE = re.compile(r"#[^\n]*|" + _STRING_LITERAL)
+_ESCAPE_RE = re.compile(r"""\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|([0-7]{3})|([\\"']))""")
+
 # `namespace="x"`, `namespace =~ "kube-.*"`, and the negative forms we deliberately ignore.
-_MATCHER_RE = re.compile(r'\bnamespace\s*(=~|!~|!=|=)\s*"([^"]*)"')
+_MATCHER_RE = re.compile(r"\bnamespace\s*(=~|!~|!=|=)\s*(" + _STRING_LITERAL + ")")
+
+# LogQL stages that can remove or overwrite a stream label, with everything up to the next stage.
+_LABEL_STAGE_RE = re.compile(r"\|\s*(drop|keep|label_format)\b([^|\[\)]*)")
+_LABEL_FUNCTION_RE = re.compile(r"\blabel_(?:replace|join)\s*\(")
+
+
+def _without_comments(query: str) -> str:
+    return _COMMENT_OR_STRING_RE.sub(lambda m: "" if m[0].startswith("#") else m[0], query)
+
+
+def _unquote(literal: str) -> str:
+    r"""The value a query-language string literal denotes: `"kube\x2dsystem"` is `kube-system`."""
+    body = literal[1:-1]
+    if literal.startswith("`"):
+        return body
+
+    def _decode(m: re.Match[str]) -> str:
+        if m[5]:
+            return m[5]
+        code = int(m[4], 8) if m[4] else int(m[1] or m[2] or m[3], 16)
+        return chr(code) if code <= 0x10FFFF else m[0]
+
+    return _ESCAPE_RE.sub(_decode, body)
+
+
+def query_rewrites_namespace_label(query: str) -> bool:
+    """True when the query can strip or overwrite the `namespace` label the output filter reads.
+
+    The output filter is the load-bearing gate, and it believes each result's own label.
+    `| drop namespace`, `| keep app`, `| label_format namespace="x"` and
+    `label_replace(…, "namespace", …)` all let the caller choose what that label says.
+    """
+    if not settings.kubectl_blocked_namespaces:
+        return False
+    query = _without_comments(query)
+    code = _STRING_RE.sub('""', query)
+    if _LABEL_FUNCTION_RE.search(code) and "namespace" in map(_unquote, _STRING_RE.findall(query)):
+        return True
+    for stage, body in _LABEL_STAGE_RE.findall(code):
+        named = re.search(r"\bnamespace\b", body) is not None
+        # `keep` removes every label it does not name; the other two touch the ones they do.
+        if named != (stage == "keep"):
+            return True
+    return False
 
 
 def blocked_namespace_in_query(query: str) -> str | None:
@@ -47,7 +99,8 @@ def blocked_namespace_in_query(query: str) -> str | None:
     what makes that acceptable.
     """
     blocked = settings.kubectl_blocked_namespaces
-    for op, value in _MATCHER_RE.findall(query):
+    for op, literal in _MATCHER_RE.findall(_without_comments(query)):
+        value = _unquote(literal)
         if op == "=":
             if value.lower() in blocked:
                 return value.lower()
@@ -130,6 +183,13 @@ def drop_blocked_table_rows(output: str) -> tuple[str, int]:
             continue
         kept.append(line)
     return "".join(kept), dropped
+
+
+def rewrite_message() -> str:
+    return (
+        "[Protected] This query removes or rewrites the `namespace` label, which is what keeps "
+        "infrastructure namespaces out of the result. Run it without that stage or function."
+    )
 
 
 def protected_message(namespace: str) -> str:

@@ -672,8 +672,12 @@ async def remember(state: CortexState, config: RunnableConfig) -> dict:
     Mutating turns go through _maybe_record_direct_outcome (R2–R8 semantics,
     cluster verification, pattern promotion). Read-only investigations still
     deserve recall later — they get a lightweight report_only episode.
+    A turn by a read-only key writes nothing: this memory reaches other people's prompts.
     """
     try:
+        from app.memory.episodes import turn_may_write_memory
+        if not turn_may_write_memory(state.get("user_role"), state.get("trigger_source")):
+            return {}
         from app.agent.nodes.coordinator import (
             _maybe_record_direct_outcome,
             _ran_mutation,
@@ -681,7 +685,7 @@ async def remember(state: CortexState, config: RunnableConfig) -> dict:
         turn_messages = list(state["messages"])[state.get("turn_start_index", 0):]
         mutated, mut_cmds = _ran_mutation(turn_messages)
         if mutated:
-            _maybe_record_direct_outcome(state, turn_messages)
+            _maybe_record_direct_outcome(state, turn_messages, config)
             # Change ledger (P1): record the mutations we just applied so change-first RCA can
             # rank them as the search prior on a later investigation. Default-off.
             if settings.CORTEX_V5_ENABLED and settings.KI_V5_CHANGE_LEDGER and mut_cmds:

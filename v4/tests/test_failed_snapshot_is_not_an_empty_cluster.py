@@ -193,10 +193,10 @@ class TestPostFixVerificationCannotFabricateResolved:
     @pytest.fixture(autouse=True)
     def _on(self, mocker):
         mocker.patch.object(settings, "REFLEXION_VERIFY_RESOLUTION", True)
-        mocker.patch("app.agent.nodes.coordinator._wait_for_rollout", lambda ns: None)
+        mocker.patch("app.agent.nodes.coordinator._wait_for_rollout", lambda ns, config=None: None)
 
     def _verify(self, pods, events=(True, "No resources found\n")):
-        def fake(args):
+        def fake(args, config=None):
             result = pods if args[1] == "pods" else events
             return result if len(result) == 3 else (*result, True)
         with patch("app.agent.nodes.context_fetcher._kubectl_snapshot", side_effect=fake):

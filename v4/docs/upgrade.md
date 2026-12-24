@@ -158,6 +158,28 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.10.4 (from 2.10.3)
+
+These changes are in `CHANGELOG.md` under **[2.10.4]**. There is no database migration.
+**Upgrade if you hand out `readonly` keys, run the Helm chart, or serve the `kq` web terminal.**
+
+### What changes for you
+
+- Investigations run with a `readonly` key are no longer remembered. Rows that `readonly` turns saved
+  before are kept and not read back. With `MEMORY_HIERARCHY_ENABLED=false` an old root-cause report from a
+  multi-agent analysis has no record of who made it and is still read for the `user` name it was stored under.
+- On chart installs, `helm list`, `status`, `get` and `history` now come back `Forbidden` for a `readonly`
+  turn and for a namespace-bound investigation: Helm keeps releases in Secrets, which those identities may
+  not read. A stock chart does not let the server's own account read Secrets either, and the published
+  image has no `helm` binary, so `admin` and `operator` turns could not list releases there before and
+  still cannot.
+- `run_helm` and `run_kubectl` refuse some arguments they accepted before.
+- The web terminal without `PTY_AUTH_TOKEN` accepts only pages it served. Behind a proxy that rewrites
+  `Host`, pass the original host through or set `PTY_ALLOWED_ORIGINS`.
+- An unknown `WATCHTOWER_ROLE` stops the server at startup.
+
+---
+
 ## Upgrading to 2.10.3 (from 2.10.2)
 
 These changes are in `CHANGELOG.md` under **[2.10.3]**. There is no database migration.

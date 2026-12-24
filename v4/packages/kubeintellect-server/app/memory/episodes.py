@@ -16,6 +16,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
+from app.api.v1.change_details import DECIDERS
 from app.core.config import settings
 from app.memory import liveness
 from app.memory import pass_health
@@ -82,6 +83,37 @@ def trigger_kind_for(trigger_source: str | None) -> str:
     `AgentState` field set by `run_session`, never read from request input.
     """
     return "detector" if (trigger_source or "").strip() == "detector" else "user_query"
+
+
+def turn_may_write_memory(user_role: str | None, trigger_source: str | None) -> bool:
+    """Whether this turn may add to the memory that later prompts read.
+
+    Episodes are recalled for anyone on the cluster, so writing one puts text in front of the model
+    on somebody else's turn. Only a key that could decide a change may do that, and the in-process
+    detector. Any other role, and any role this code does not know, writes nothing.
+    """
+    return trigger_source == "detector" or user_role in DECIDERS
+
+
+# Read-only turns used to write memory. Those rows are kept and never read back. The copy that
+# `backfill_from_rca_outcomes` made of one carries no role, so it is known by its root cause.
+READONLY_ROOT_CAUSES = (
+    "SELECT root_cause FROM episodes WHERE created_by_role = 'readonly' "
+    "AND trigger_kind <> 'detector' AND root_cause IS NOT NULL"
+)
+# An episode's text is redacted and cut, its `rca_outcomes` row is not, so the two root causes can differ.
+# A report stored without a role is also known by the episode written with it: same session, same moment.
+# Selects the `created_at` of those reports, which a backfill copy keeps as its `started_at`.
+READONLY_REPORT_TIMES = (
+    "SELECT r.created_at FROM rca_outcomes r JOIN episodes ro ON ro.request_id = r.session_id "
+    "AND ro.started_at BETWEEN r.created_at - INTERVAL '1 minute' AND r.created_at + INTERVAL '1 minute' "
+    "WHERE r.created_by_role IS NULL AND ro.created_by_role = 'readonly' AND ro.trigger_kind <> 'detector'"
+)
+NOT_FROM_READONLY = (
+    "NOT (created_by_role IS NOT DISTINCT FROM 'readonly' AND trigger_kind <> 'detector') "
+    "AND NOT (trigger_kind = 'backfill' AND (COALESCE(root_cause, '') IN (" + READONLY_ROOT_CAUSES + ") "
+    "OR started_at IN (" + READONLY_REPORT_TIMES + ")))"
+)
 
 
 def _imp_weight(col: str) -> str:
@@ -243,10 +275,12 @@ async def write_episode(
 # True per-entity KG novelty needs structured extraction (not yet wired — deferred, as in
 # P4); until then the episode-level trgm distance to existing memory is a faithful,
 # dependency-free stand-in. 1.0 = nothing similar seen (fully novel), 0.0 = a duplicate.
-_SQL_SURPRISE = """
+# A row that is never read back must not make a new write look redundant either.
+_SQL_SURPRISE = f"""
     SELECT max(similarity(summary || ' ' || COALESCE(root_cause, ''), $1)) AS top
     FROM episodes
     WHERE cluster_id = $2 AND summary <> ''
+      AND {NOT_FROM_READONLY}
 """
 
 
@@ -279,12 +313,13 @@ async def _surprise_novelty(cluster_id: str, text: str) -> float | None:
 
 
 # Baseline: pg_trgm similarity + recency (single channel).
-_SQL_RECALL_TRGM = """
+_SQL_RECALL_TRGM = f"""
     SELECT id, summary, root_cause, outcome, verified, confidence,
            playbooks, namespace, started_at,
            similarity(summary || ' ' || COALESCE(root_cause, ''), $1) AS sim
     FROM episodes
     WHERE cluster_id = $2
+          AND {NOT_FROM_READONLY}
       AND summary <> ''
     ORDER BY sim DESC, started_at DESC
     LIMIT $3
@@ -328,6 +363,7 @@ _SQL_RECALL_HYBRID = f"""
                ) AS rnk
         FROM episodes
         WHERE cluster_id = $2
+          AND {NOT_FROM_READONLY}
           AND summary <> ''
           AND similarity(summary || ' ' || COALESCE(root_cause, ''), $1) > $5
     ),
@@ -342,6 +378,7 @@ _SQL_RECALL_HYBRID = f"""
                ) AS rnk
         FROM episodes
         WHERE cluster_id = $2
+          AND {NOT_FROM_READONLY}
           AND summary <> ''
           AND to_tsvector('english', summary || ' ' || COALESCE(root_cause, ''))
               @@ {_FTS_QUERY}                            -- index: idx_episodes_fts

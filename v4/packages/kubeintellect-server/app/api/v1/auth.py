@@ -43,7 +43,7 @@ def _verify_hmac_demo_key(token: str) -> bool:
     payload, sig = rest.rsplit(".", 1)
 
     expected = hmac.digest(secret.encode(), payload.encode(), hashlib.sha256).hex()[:32]
-    if not hmac.compare_digest(expected, sig):
+    if not hmac.compare_digest(expected.encode(), sig.encode()):
         return False
 
     # Decode payload and check expiry
@@ -78,8 +78,11 @@ def _matches(token: str, keys: set[str]) -> bool:
 
     The loop itself still short-circuits — that leaks only WHICH ROLE matched, never key content,
     and the role is about to be returned to the caller anyway.
+
+    Compared as bytes: `compare_digest` raises on a non-ASCII `str`, and a header can carry one.
     """
-    return any(hmac.compare_digest(token, k) for k in keys)
+    supplied = token.encode()
+    return any(hmac.compare_digest(supplied, k.encode()) for k in keys)
 
 
 def is_dashboard_key(token: str) -> bool:

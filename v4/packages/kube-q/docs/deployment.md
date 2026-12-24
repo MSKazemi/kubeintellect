@@ -64,17 +64,25 @@ sudo iptables -I INPUT -p tcp --dport 3000 -j ACCEPT
 
 **5. Run the container**
 
+Anyone who can open the terminal acts with your API key, so a public port needs a token
+(see [Auth token gate](web-ui.md#auth-token-gate)).
+
 ```bash
+export PTY_AUTH_TOKEN=$(openssl rand -hex 32)
+echo "$PTY_AUTH_TOKEN"   # paste this into the browser
+
 docker run -d \
   --name kube-q \
   --restart always \
   -p 3000:3000 \
   -e KUBE_Q_URL=https://your-backend.com \
   -e KUBE_Q_API_KEY=your-key \
+  -e PTY_AUTH_TOKEN \
   ghcr.io/mskazemi/kube_q:latest
 ```
 
-Open `http://<your-vm-ip>:3000` — done.
+Open `http://<your-vm-ip>:3000` — done. Plain HTTP sends the token unencrypted: add HTTPS
+below before real use.
 
 ### Add HTTPS (optional but recommended)
 
@@ -121,6 +129,7 @@ curl -L https://fly.io/install.sh | sh
 fly launch        # detects Dockerfile automatically
 fly secrets set KUBE_Q_URL=https://your-backend.com
 fly secrets set KUBE_Q_API_KEY=your-key
+fly secrets set PTY_AUTH_TOKEN=your-long-random-token   # openssl rand -hex 32
 fly deploy
 ```
 
@@ -134,7 +143,7 @@ Connect your GitHub repo and Railway auto-deploys on every push to `main`.
 
 1. Go to `railway.app` → New Project → Deploy from GitHub repo
 2. Select `MSKazemi/kubeintellect`
-3. Add environment variables: `KUBE_Q_URL`, `KUBE_Q_API_KEY`
+3. Add environment variables: `KUBE_Q_URL`, `KUBE_Q_API_KEY`, `PTY_AUTH_TOKEN` (`openssl rand -hex 32`)
 4. Railway detects the `Dockerfile` and builds automatically
 
 Free tier includes $5 credit/month — enough for light usage.

@@ -228,7 +228,9 @@ All tools live in `app/tools/`. Registered in `app/tools/registry.py` as `ALL_TO
 ### `run_helm`
 
 - Read-only Helm inspection: `list`, `get`, `status`, `history`, `env`, `version`, `show`, `search`.
+- Runs with the same Kubernetes identity `run_kubectl` would use for the request ([security](security.md)); a restricted identity without Secret access cannot read releases.
 - Write verbs (`install`, `upgrade`, `rollback`, `uninstall`, `repo`, …) are blocked — KubeIntellect never mutates releases through Helm.
+- Arguments are allowlisted per command: `show` takes only `<repo>/<chart>` from a configured repository, `search` only `repo`, `status` only table output, and `env` omits `HELM_KUBE*` values.
 - Every `helm get` has protected kinds stripped from its output — `manifest`, `all` and `hooks` all render the release's own `kind: Secret` objects with their base64 `data:` intact.
 - **stdout and stderr stay separate.** A non-zero exit is returned as `[helm exited N] <stderr>`, and anything helm printed before the error is appended under an explicit "absence from it is NOT evidence" caveat. On a zero exit, a stderr warning is appended in a labelled block instead of being mixed into the result.
 - Output is capped at 6,000 characters.

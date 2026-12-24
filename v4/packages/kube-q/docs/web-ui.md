@@ -15,13 +15,18 @@ The Docker image bundles everything: the Python `kq` CLI, the Next.js frontend, 
 ### Run
 
 ```bash
-docker run -p 3000:3000 \
+docker run -p 127.0.0.1:3000:3000 \
   -e KUBE_Q_URL=https://kube-q.example.com \
   -e KUBE_Q_API_KEY=your-key \
   ghcr.io/mskazemi/kube_q:latest
 ```
 
 Open `http://localhost:3000`. Each browser tab gets its own independent `kq` process.
+
+!!! warning
+    Whoever can open this terminal acts with your `KUBE_Q_API_KEY`, approvals included. The
+    command above listens on this machine only. Before publishing the port any further, set
+    [`PTY_AUTH_TOKEN`](#auth-token-gate) and put TLS in front.
 
 ### Environment variables
 
@@ -34,6 +39,7 @@ Open `http://localhost:3000`. Each browser tab gets its own independent `kq` pro
 | `PORT` | No | HTTP port (default: `3000`) |
 | `KUBE_Q_SKIP_HEALTH_CHECK` | No | Set `true` to skip startup health check |
 | `PTY_AUTH_TOKEN` | No | Require clients to supply this token on the WebSocket; when unset, auth is disabled |
+| `PTY_ALLOWED_ORIGINS` | No | Comma-separated extra page origins allowed to connect when no token is set |
 
 ### Build your own image
 
@@ -127,15 +133,25 @@ Unexpected disconnects trigger an exponential-backoff reconnect loop (up to 8 at
 To restrict who can spawn a `kq` process, set `PTY_AUTH_TOKEN` on the server:
 
 ```bash
+export PTY_AUTH_TOKEN=$(openssl rand -hex 32)
+echo "$PTY_AUTH_TOKEN"   # paste this into the browser
+
 docker run -p 3000:3000 \
   -e KUBE_Q_URL=https://kube-q.example.com \
-  -e PTY_AUTH_TOKEN=$(openssl rand -hex 32) \
+  -e KUBE_Q_API_KEY=your-key \
+  -e PTY_AUTH_TOKEN \
   ghcr.io/mskazemi/kube_q:latest
 ```
 
 Clients must supply the matching token via the `?token=` query parameter on the WebSocket URL. The frontend has a **🔑 Token** toolbar button that prompts for the token and stores it in `sessionStorage` (per-tab, cleared when the tab closes). A wrong or missing token is rejected with WebSocket close code `1008`, and the terminal shows an "Authentication failed" message with the token prompt re-opened.
 
-Leave `PTY_AUTH_TOKEN` unset for local development — the server logs `auth: disabled` and all connections are accepted.
+Leave `PTY_AUTH_TOKEN` unset for local development — the server logs `auth: disabled`.
+
+Without a token the server only accepts WebSocket connections from pages it served itself: the
+browser's `Origin` must match the `Host` (or `X-Forwarded-Host`) header. Clients that send no
+`Origin` are accepted, so this is not authentication. Behind a reverse proxy that rewrites
+`Host`, pass the original host through (`proxy_set_header Host $host;` in nginx) or list the
+page's origin in `PTY_ALLOWED_ORIGINS`.
 
 ---
 

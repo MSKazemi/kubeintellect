@@ -17,6 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import next from "next";
 import { WebSocketServer } from "ws";
 import pty from "node-pty";
+import { originAllowed, parseOrigins } from "./pty-origin.mjs";
 
 // ── .env loader ───────────────────────────────────────────────────────────────
 
@@ -62,6 +63,7 @@ const PORT       = Number(process.env.PORT   ?? 3000);
 const CMD        = process.env.PTY_CMD       ?? "kq";
 const ARGS       = process.env.PTY_ARGS ? process.env.PTY_ARGS.split(",") : [];
 const AUTH_TOKEN = process.env.PTY_AUTH_TOKEN ?? kqEnv.PTY_AUTH_TOKEN ?? "";
+const ALLOWED_ORIGINS = parseOrigins(kqEnv.PTY_ALLOWED_ORIGINS);
 
 if (AUTH_TOKEN) {
   console.log("[server] pty auth: enabled (PTY_AUTH_TOKEN set)");
@@ -86,6 +88,11 @@ const wss = new WebSocketServer({ noServer: true });
 // Route WebSocket upgrades: /pty-ws → PTY, anything else → destroy
 server.on("upgrade", (req, socket, head) => {
   if (req.url?.startsWith("/pty-ws")) {
+    if (!originAllowed(req.headers, { token: AUTH_TOKEN, allowed: ALLOWED_ORIGINS })) {
+      console.warn(`[pty] origin reject ${req.headers.origin} (set PTY_ALLOWED_ORIGINS or PTY_AUTH_TOKEN)`);
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
     wss.handleUpgrade(req, socket, head, ws => wss.emit("connection", ws, req));
   } else {
     socket.destroy();

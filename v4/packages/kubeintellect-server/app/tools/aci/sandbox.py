@@ -29,6 +29,8 @@ matter which SA the ``--as`` flag names.
 
 from __future__ import annotations
 
+from langchain_core.runnables.config import ensure_config
+
 from app.core.config import settings
 
 READ_ONLY = "read-only"
@@ -111,10 +113,13 @@ def run_as(command: str, role: str, *, _runner=None) -> str:
         def _runner(cmd: str, _flags: str = flags) -> str:
             # `sandbox_identity` names the exact `--as` token this module built, so `run_kubectl`
             # can tell app-narrowed impersonation from a caller choosing its own identity. Both
-            # keys ride the run config, which the graph injects and a model cannot write.
+            # keys ride the run config, which the graph injects and a model cannot write. A passed
+            # `configurable` replaces the inherited one, so the caller's role and bound namespace
+            # are carried over.
+            inherited = ensure_config().get("configurable") or {}
             return run_kubectl.invoke(
                 {"command": cmd},
-                config={"configurable": {"hitl_bypass": True, "sandbox_identity": _flags}},
+                config={"configurable": {**inherited, "hitl_bypass": True, "sandbox_identity": _flags}},
             )
     sandboxed = as_impersonated(command, role)
     if "--as=" not in sandboxed:  # belt and braces: never execute outside the sandbox
