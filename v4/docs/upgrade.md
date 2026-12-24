@@ -172,6 +172,11 @@ machine, that connection is refused after you update the file.** Use an SSH tunn
 machine](deploy/docker-compose.md#reaching-the-stack-from-another-machine). Run `docker compose up -d`
 to apply it to a running stack (add the `--profile` flags you use).
 
+### Helm: the upgrade restarts Postgres
+
+The chart's database pod loses its API token, so `helm upgrade` recreates it. While it comes back the server
+can fail its liveness probe and restart once or twice; it settles without help.
+
 ### Other changes you may notice
 
 - `NodeNotReady` and Node conditions now produce findings. A server without permission to list Nodes logs
