@@ -181,6 +181,8 @@ can fail its liveness probe and restart once or twice; it settles without help.
 
 - `NodeNotReady` and Node conditions now produce findings. A server without permission to list Nodes logs
   one error and keeps watching pods and events.
+- On a Helm install, the automatic investigation of a Node finding is refused node reads by RBAC. Its
+  report says it could not be completed and gives only the detected status.
 - With more than one replica, leader election needs a session-mode pooler or a direct database connection.
 - Detector promote and demote answer `503` when the store cannot be reached (was `404`).
 - The default OpenAI models shut down on 2027-01-14. The server now says so at startup; set

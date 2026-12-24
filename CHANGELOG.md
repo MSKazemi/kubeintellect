@@ -17,11 +17,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Optional read-only Grafana Tempo trace tool (`query_tempo`), on only when `TEMPO_URL` (Helm
   `config.tempoUrl`) is set. Spans from blocked namespaces are dropped and credential-shaped values are
-  redacted. Tested against a mocked backend only, not against a real Tempo (#18).
+  redacted. Unit tests use a mocked backend; search and lookup by id were also checked against Grafana
+  Tempo 2.8.1 (#18).
 - Detectors can combine conditions about one object: `all_of` (AND), `none_of` (NOT) and `window_seconds`
   in a playbook's `detect:` block. A status that was never observed satisfies neither (#21).
 - Nodes are watched, so `NodeNotReady` and composite Node conditions can fire. Node findings are filed
-  under the cluster, are never auto-fixed, and are investigated bound to `default`.
+  under the cluster, are never auto-fixed, and are investigated bound to `default`. On a Helm install
+  that investigation is refused node reads by RBAC, so its report says it could not be completed and
+  gives only the detected status.
 - A startup warning, and one in `kq`, when a configured OpenAI model has an announced shutdown date
   (`gpt-4o` and `gpt-4o-mini`, the current defaults: 2027-01-14). The defaults are unchanged.
 - `kq` cost rates for `gpt-6-luna`, `gpt-6.1-terra` and `gpt-6.2-sol`.
