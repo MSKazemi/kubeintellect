@@ -38,6 +38,7 @@ from unittest.mock import patch
 from app.autonomy.ladder import a3_allowed, at_least, level_for_namespace
 from app.core.config import settings
 from app.sensorium.k8s_watcher import _event_observation
+from app.sensorium.observations import CLUSTER_SCOPE
 
 NODE_EVENT = {"type": "ADDED", "object": {
     "kind": "Event", "type": "Warning", "reason": "NodeNotReady",
