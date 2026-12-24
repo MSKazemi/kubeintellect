@@ -1,4 +1,4 @@
-"""Per-request token accounting.
+"""Token accounting, per request and per autonomous turn.
 
 The server used to surface no usage at all: nothing in `app/api/` or `app/cortex/` read
 `usage_metadata`, and the SSE stream carried no usage frame, so a client had no way to learn
@@ -26,7 +26,10 @@ that branch's tokens, which is the failure this module exists to prevent.
 from __future__ import annotations
 
 import contextvars
+from collections.abc import Iterator
+from contextlib import contextmanager
 from threading import Lock
+from types import SimpleNamespace
 from typing import Any
 
 from langchain_core.callbacks import BaseCallbackHandler
@@ -84,6 +87,22 @@ def start_request_meter() -> UsageMeter:
     return meter
 
 
+@contextmanager
+def metered() -> Iterator[UsageMeter]:
+    """Bind a fresh meter around work no request started, and restore the previous one after.
+
+    Tasks created inside the block copy the context, so they keep this meter even if the block is
+    left first (a cancelled or timed-out caller). Each call is counted in the metrics as it ends,
+    so a turn that later fails has already been counted.
+    """
+    meter = UsageMeter()
+    token = _meter_var.set(meter)
+    try:
+        yield meter
+    finally:
+        _meter_var.reset(token)
+
+
 def current_meter() -> UsageMeter | None:
     return _meter_var.get()
 
@@ -127,6 +146,26 @@ def _extract(response: Any) -> tuple[int, int]:
             completion = usage.get("completion_tokens", usage.get("output_tokens", 0))
             return int(prompt or 0), int(completion or 0)
     return 0, 0
+
+
+def record_unmetered_reply(reply: Any) -> None:
+    """Count a model call made directly, outside any request or turn, from the reply it returned.
+
+    For the few calls that run no graph, so no `TokenMeterCallback` is attached to them. Does
+    nothing when a meter is bound: whoever bound it already collects its calls through the
+    callback, and counting the reply here as well would count it twice. Never raises.
+    """
+    if _meter_var.get() is not None:
+        return
+    try:
+        response = SimpleNamespace(
+            generations=[[SimpleNamespace(message=reply)]],
+            llm_output=getattr(reply, "response_metadata", None),
+        )
+        prompt, completion = _extract(response)
+        UsageMeter().add(input_tokens=prompt, output_tokens=completion)
+    except Exception:  # noqa: BLE001 - accounting must never break the caller
+        return
 
 
 class TokenMeterCallback(BaseCallbackHandler):

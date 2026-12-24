@@ -79,6 +79,19 @@ async def build_digest(hours: float = 24.0) -> dict:
             "the watchtower is disabled (WATCHTOWER_ENABLED=false) — "
             "no autonomous investigation could have run")
 
+    # A recorder that cannot reach the database writes nothing, while the query below can
+    # still succeed through the memory pool and come back empty.
+    from app.db import flight_recorder
+
+    if flight_recorder.recorder_status()["state"] == "unavailable":
+        reasons.append(
+            "the flight recorder cannot reach the database — events are not being recorded")
+    unwritten = flight_recorder.unwritten_loss()
+    if unwritten:
+        reasons.append(
+            f"{unwritten} recorded event(s) were lost and are not yet marked in the "
+            "decision log")
+
     # The checks above are about the *record*. A perfectly healthy recorder holds
     # nothing when nothing was ever looking, so the sensing side is asked too —
     # through the same classifier `GET /v1/findings` uses, so the digest and
@@ -117,6 +130,7 @@ async def build_digest(hours: float = 24.0) -> dict:
     sessions: set[str] = set()
     watchtower_turns: dict[str, float] = {}  # session id -> first record in the window
     finding_by_session: dict[str, dict] = {}
+    events_lost = 0
     for row in rows:
         payload = row["payload"]
         if isinstance(payload, str):
@@ -128,6 +142,8 @@ async def build_digest(hours: float = 24.0) -> dict:
         kind = row["kind"]
         if episode.startswith("auto-"):
             watchtower_turns.setdefault(episode, row["created_at"].timestamp())
+        if kind == flight_recorder.GAP_KIND:
+            events_lost += int(payload.get("dropped") or 1)
         if kind == "finding":
             if payload.get("id"):
                 finding_by_session[f"auto-{payload['id']}"] = payload
@@ -152,6 +168,11 @@ async def build_digest(hours: float = 24.0) -> dict:
             })
         elif episode.startswith("auto-") or not episode.startswith("findings:"):
             sessions.add(episode)
+
+    if events_lost:
+        reasons.append(
+            f"the flight recorder lost {events_lost} event(s) recorded in this window — "
+            "findings, investigations or rollback points may be missing")
 
     digest["user_sessions"] = len({s for s in sessions if not s.startswith("auto-")})
 

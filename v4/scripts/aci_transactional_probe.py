@@ -35,15 +35,20 @@ def _kubectl(cmd: str) -> str:
     return run_kubectl.invoke({"command": cmd})
 
 
-def _current_replicas() -> int:
+def _current_replicas() -> int | None:
+    """Desired replicas, or None when they could not be read. Never 0 for "unknown"."""
     out = _kubectl(f"get deployment {DEP} -n {NS}")
     parsed = parse_ready_column(out, DEP)
-    return parsed[1] if parsed else 0
+    return parsed[1] if parsed else None
 
 
 def main() -> int:
     settings.KUBECONFIG_PATH = os.environ.get("KUBECONFIG_PATH", os.path.expanduser("~/.kube/kind-aci.conf"))
     original = _current_replicas()
+    if original is None:
+        # The restore step scales back to this number, so without it nothing may be changed.
+        print(f"cannot read deployment/{DEP} in namespace {NS}; nothing was changed")
+        return 2
     print(f"original {DEP} replicas = {original}")
     restore = f"scale deployment/{DEP} -n {NS} --replicas={original}"
 

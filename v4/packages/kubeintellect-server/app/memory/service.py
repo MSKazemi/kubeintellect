@@ -29,6 +29,7 @@ import time
 
 import asyncpg
 
+from app.core import leader
 from app.core.config import settings
 from app.memory import episodes, kg, liveness, preferences
 from app.utils.logger import get_logger
@@ -236,10 +237,10 @@ def _activate(pool: asyncpg.Pool) -> None:
     # queue created after it was, no matter what reassigns the global while it runs.
     _tasks.append(loop.create_task(_drain_observations(_obs_queue)))
 
-    from app.memory.consolidation import consolidation_loop, run_consolidation_once
+    from app.memory.consolidation import consolidation_loop
 
-    # One-shot startup pass: rca_outcomes backfill + initial maintenance.
-    _tasks.append(loop.create_task(run_consolidation_once(startup=True)))
+    # Both are singletons: on a standby replica they wait for this process to lead.
+    _tasks.append(loop.create_task(_startup_consolidation()))
     _tasks.append(loop.create_task(consolidation_loop()))
     if settings.MEMORY_SECURITY_HARDENING and settings.MEMORY_CHAIN_VERIFY_INTERVAL_S >= 0:
         # The chain is only written when the hardening flag is on, so verifying it otherwise
@@ -248,6 +249,15 @@ def _activate(pool: asyncpg.Pool) -> None:
         _tasks.append(loop.create_task(_verify_chain_loop()))
     _state, _reason = "ready", ""
     logger.info("memory: hierarchy active (L1 episodes, L2 kg, consolidation)")
+
+
+async def _startup_consolidation() -> None:
+    """One-shot startup pass (rca_outcomes backfill and first maintenance), once this replica leads."""
+    from app.memory.consolidation import run_consolidation_once
+
+    while not leader.may_run_singletons():
+        await asyncio.sleep(settings.LEADER_ELECTION_POLL_SECONDS)
+    await run_consolidation_once(startup=True)
 
 
 async def verify_chain_once() -> None:

@@ -18,9 +18,10 @@ from __future__ import annotations
 
 import uuid
 
-from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
+from kube_q.cli.safe_output import SafeConsole
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client
 from kube_q.invocation import as_invoked
@@ -75,7 +76,7 @@ def _add_chain_row(table: Table, chain: dict) -> None:
     label = "memory_chain" if colour in ("green", "dim") else "[red]memory_chain[/red]"
     table.add_row(
         label,
-        f"[{colour}]{state}[/{colour}] — {when}\n[dim]{note}[/dim]",
+        f"[{colour}]{escape(state)}[/{colour}] — {when}\n[dim]{note}[/dim]",
     )
 
 
@@ -88,7 +89,7 @@ def run(argv: list[str]) -> int:
         return 2
 
     cfg = load_config()
-    console = Console()
+    console = SafeConsole()
     url = f"{cfg.url.rstrip('/')}/v1/v5/status"
     headers = build_headers(cfg.api_key, "v5-status", str(uuid.uuid4()))
 
@@ -98,21 +99,22 @@ def run(argv: list[str]) -> int:
             response.raise_for_status()
             data = response.json()
     except Exception as exc:  # noqa: BLE001 — surface any transport/HTTP error to the user
-        console.print(f"[red]v5-status error: {explain(exc)}[/red]")
+        console.print(f"[red]v5-status error: {escape(explain(exc))}[/red]")
         return 1
 
     table = Table(title="KubeIntellect v5 — trust plane")
     table.add_column("field", style="cyan")
     table.add_column("value")
-    table.add_row("arm", str(data.get("arm")))
-    table.add_row("version", str(data.get("version")))
-    table.add_row("cortex_v5_enabled", str(data.get("cortex_v5_enabled")))
+    table.add_row("arm", escape(str(data.get("arm"))))
+    table.add_row("version", escape(str(data.get("version"))))
+    table.add_row("cortex_v5_enabled", escape(str(data.get("cortex_v5_enabled"))))
     kill = data.get("kill_switch_engaged")
-    table.add_row("kill_switch_engaged", f"[red]{kill}[/red]" if kill else str(kill))
-    table.add_row("change_freeze", str(data.get("change_freeze")))
-    table.add_row("spend_cap_usd", str(data.get("spend_cap_usd")))
+    shown = escape(str(kill))
+    table.add_row("kill_switch_engaged", f"[red]{shown}[/red]" if kill else shown)
+    table.add_row("change_freeze", escape(str(data.get("change_freeze"))))
+    table.add_row("spend_cap_usd", escape(str(data.get("spend_cap_usd"))))
     flags = data.get("active_flags") or []
-    table.add_row("active_flags", "\n".join(flags) if flags else "(none — v4 baseline)")
+    table.add_row("active_flags", escape("\n".join(flags)) if flags else "(none — v4 baseline)")
     # Flags the operator set that no code reads. Rendered only when non-empty, and in red, because
     # the whole point is that `active_flags` above will NOT mention them: without this row the
     # operator sets a switch, sees "(none — v4 baseline)", and learns nothing. The server stopped
@@ -122,7 +124,7 @@ def run(argv: list[str]) -> int:
     if unwired:
         table.add_row(
             "[red]set_but_unwired_flags[/red]",
-            "[red]" + "\n".join(unwired) + "[/red]\n"
+            "[red]" + escape("\n".join(unwired)) + "[/red]\n"
             "[dim]declared but read by no code — these settings have no effect[/dim]",
         )
     # Flags that ARE wired and still do nothing, because their subsystem is down. These stay in
@@ -135,8 +137,9 @@ def run(argv: list[str]) -> int:
         state = memory.get("state") or "unknown"
         table.add_row(
             "[red]degraded_experimental_flags[/red]",
-            "[red]" + "\n".join(degraded) + "[/red]\n"
-            f"[dim]read by code, but the memory hierarchy is {state} ({why}) — "
+            "[red]" + escape("\n".join(degraded)) + "[/red]\n"
+            f"[dim]read by code, but the memory hierarchy is {escape(str(state))} "
+            f"({escape(str(why))}) — "
             "these settings change nothing while it is down[/dim]",
         )
     # The hierarchy's own state, always shown: it is what `degraded_experimental_flags` above
@@ -146,12 +149,14 @@ def run(argv: list[str]) -> int:
         state = str(memory.get("state", "unknown"))
         dropped = memory.get("observations_dropped", 0)
         if memory.get("enabled"):
-            table.add_row("memory", f"{state}")
+            table.add_row("memory", escape(state))
         else:
             table.add_row(
                 "[red]memory[/red]",
-                f"[red]{state}[/red] — {memory.get('reason') or 'no reason recorded'}\n"
-                f"[dim]{dropped} observation(s) dropped since this process started[/dim]",
+                f"[red]{escape(state)}[/red] — "
+                f"{escape(str(memory.get('reason') or 'no reason recorded'))}\n"
+                f"[dim]{escape(str(dropped))} observation(s) dropped since this process "
+                "started[/dim]",
             )
         _add_chain_row(table, memory.get("chain") or {})
     # Guard settings that parse cleanly and protect nothing — the same idea one level down.
@@ -161,7 +166,8 @@ def run(argv: list[str]) -> int:
     if guard:
         table.add_row(
             "[red]unenforceable_guard_config[/red]",
-            "[red]" + "\n".join(guard) + "[/red]\n[dim]these guard entries are configured but "
+            "[red]" + escape("\n".join(guard)) + "[/red]\n"
+            "[dim]these guard entries are configured but "
             "cannot match anything — the protection you think you have is not in force[/dim]",
         )
     # The fourth brake on the autonomous-write path (ADR-102). Always shown when the flag is on,
@@ -177,19 +183,20 @@ def run(argv: list[str]) -> int:
         if not operating:
             table.add_row(
                 "[red]autonomy_promotion[/red]",
-                f"[red]enabled but NOT operating[/red] — {reason}\n"
+                f"[red]enabled but NOT operating[/red] — {escape(str(reason))}\n"
                 "[dim]A3 auto-fix is governed by the allowlist alone[/dim]",
             )
         elif revoked:
             table.add_row(
                 "[red]autonomy_promotion[/red]",
-                f"[red]A3 auto-fix REVOKED[/red] for {promotion.get('action_class')}\n"
-                f"[dim]{reason} — {promotion.get('samples')} sample(s) in the window[/dim]",
+                f"[red]A3 auto-fix REVOKED[/red] for {escape(str(promotion.get('action_class')))}\n"
+                f"[dim]{escape(str(reason))} — "
+                f"{escape(str(promotion.get('samples')))} sample(s) in the window[/dim]",
             )
         else:
             table.add_row(
                 "autonomy_promotion",
-                f"holding ({promotion.get('samples')} sample(s) in the window)\n"
+                f"holding ({escape(str(promotion.get('samples')))} sample(s) in the window)\n"
                 f"[dim]revoke-only: this brake can close the A3 gate, never open it[/dim]",
             )
     console.print(table)

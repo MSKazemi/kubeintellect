@@ -37,9 +37,9 @@ the wizard installs `kubectl`, optionally creates a Kind cluster, and configures
 
 ### Which LLM provider does it use by default?
 
-The default is **Azure OpenAI** (`LLM_PROVIDER=azure`), driving `gpt-4o` for the
-coordinator/synthesis tier and `gpt-4o-mini` for the subagents. Three other
-providers are supported: `openai` (same models, OpenAI-hosted), `qwen` (Alibaba
+The default is **OpenAI** (`LLM_PROVIDER=openai`), driving `gpt-4o` for the
+coordinator/synthesis tier and `gpt-4o-mini` for the subagents. Four others
+are supported: `azure` (Azure OpenAI), `qwen` (Alibaba
 DashScope, OpenAI-compatible — `qwen-max` / `qwen-plus`), `local` (a self-hosted
 OpenAI-compatible server such as Ollama, vLLM or LM Studio — no API key; see
 [Local / self-hosted LLM](local-llm.md)), and `anthropic`
@@ -120,9 +120,9 @@ The autonomous perception layer is genuinely **zero-token**: the compiled
 detectors recognize known failures from the live watch stream without any LLM
 call, and the morning [digest](autonomy.md#the-morning-digest) and deterministic
 postmortem timeline are built without LLM calls too. Tokens are spent when the LLM
-actually reasons — an interactive query or a watchtower A1 investigation. On the
-default Azure path the cheap `gpt-4o-mini` handles subagents and the
-`2024-10-01-preview` API version enables prefix caching on long coordinator
+actually reasons — an interactive query or a watchtower A1 investigation. With the
+default models the cheap `gpt-4o-mini` handles subagents; on Azure, the
+`2024-10-01-preview` API version also enables prefix caching on long coordinator
 prompts. We don't publish a per-query dollar figure — it depends on your provider
 pricing, cluster size, and how many investigations run.
 

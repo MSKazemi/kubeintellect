@@ -32,6 +32,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.utils.logger import get_logger
+from app.cortex.models import reply_text
 
 logger = get_logger(__name__)
 
@@ -104,7 +105,7 @@ async def evaluate_goal(
             SystemMessage(content=_GOAL_SYSTEM),
             HumanMessage(content=f"OBJECTIVE:\n{objective}\n\nEVIDENCE:\n{evidence}"),
         ])
-        obj = _parse_json_object(reply.content if isinstance(reply.content, str) else "")
+        obj = _parse_json_object(reply_text(reply))
         if obj is None:
             return GoalVerdict(sufficient=True)
         return GoalVerdict(sufficient=bool(obj.get("sufficient", True)),
@@ -127,7 +128,7 @@ async def review_rca(
             SystemMessage(content=_REVIEW_SYSTEM),
             HumanMessage(content=f"CLAIM:\n{claim}\n\nEVIDENCE:\n{evidence}"),
         ])
-        obj = _parse_json_object(reply.content if isinstance(reply.content, str) else "")
+        obj = _parse_json_object(reply_text(reply))
         if obj is None:
             return RcaReview(supported=True, confidence=None, errored=True)
         unsupported = _clean_list(obj.get("unsupported"))
@@ -281,7 +282,7 @@ async def classify_claims(
             SystemMessage(content=_GROUND_SYSTEM),
             HumanMessage(content=f"DRAFT:\n{draft}\n\nEVIDENCE:\n{evidence}"),
         ], config)
-        obj = _parse_json_object(reply.content if isinstance(reply.content, str) else "")
+        obj = _parse_json_object(reply_text(reply))
         raw = obj.get("claims") if obj is not None else None
         if not isinstance(raw, list):
             return GroundingVerdict(status="errored")

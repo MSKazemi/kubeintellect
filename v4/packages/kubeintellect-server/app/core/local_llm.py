@@ -24,6 +24,7 @@ import httpx
 from langchain_core.tools import tool
 
 from app.core.config import settings
+from app.core.usage import record_unmetered_reply
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -146,6 +147,7 @@ async def _probe_tool_call(role: str, model: str, max_tokens: int, base_url: str
             "qwen2.5, llama3.1, mistral-nemo); for vLLM, start it with "
             "--enable-auto-tool-choice --tool-call-parser <parser>."
         ) from exc
+    record_unmetered_reply(out)
     if not getattr(out, "tool_calls", None):
         raise LocalLLMUnavailable(
             f"LLM_PROVIDER=local: model {model!r} ({role}) accepted a tool-calling request but "

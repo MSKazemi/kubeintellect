@@ -209,7 +209,7 @@ def test_the_datasource_refuses_a_key_that_is_not_a_dashboard_key(sets, message)
     command = [helm, "template", "ki", str(CHART)]
     for item in sets:
         command += ["--set", item]
-    out = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+    out = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", check=False)
     assert out.returncode != 0
     assert message in out.stderr
 

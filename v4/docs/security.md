@@ -105,7 +105,7 @@ instantly.
 | `kubectl delete`, `drain`, `replace`, `taint` | ✅ HITL | ✅ HITL | ❌ Blocked | ❌ Blocked |
 | **Any access to infrastructure namespaces** (`kubeintellect`, `monitoring`, `kube-system`, …) — **reads included** | ✅ HITL for writes, reads run | ❌ Blocked | ❌ Blocked | ❌ Blocked |
 | Detector findings *from* those namespaces (`GET /v1/findings`, `kq findings`, the digest) | ✅ | ✅ | ✅ | ✅ |
-| Prometheus / Loki queries | ✅ | ✅ | ✅ | ✅ |
+| Prometheus / Loki / Tempo queries | ✅ | ✅ | ✅ | ✅ |
 | Receive HITL approval prompts | ✅ | ✅ | ✅ (medium risk only) | ❌ |
 
 `superadmin` is meant for the cluster owner — it bypasses the
@@ -1034,6 +1034,7 @@ components can reach the cluster or its data, and each enforces the same blockli
 | `run_helm` | agent tool call | read-verb **allowlist** · blocked namespaces · blocked resources · output filtering |
 | `query_loki` | agent tool call | blocked namespaces — on the query **and** on the returned series labels, wherever the response puts them |
 | `query_prometheus` | agent tool call | blocked namespaces — on the query **and** on the returned series labels |
+| `query_tempo` | agent tool call (only with `TEMPO_URL`) | blocked namespaces — on the query **and** on each returned span's namespace attribute |
 | `GET /v1/namespaces` | `kq` namespace picker | blocked namespaces |
 
 One path is deliberately **not** gated: `query_prometheus_series` / `query_prometheus_range_raw`
@@ -1513,11 +1514,11 @@ from what actually signs. Needs `gh` ≥ 2.49 to run the checks it prints.
 
 | Artifact | Check |
 |---|---|
-| Container image (GHCR **and** Docker Hub — one build, one digest) | `gh attestation verify oci://ghcr.io/mskazemi/kubeintellect:2.10.4 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/docker-publish.yml` |
+| Container image (GHCR **and** Docker Hub — one build, one digest) | `gh attestation verify oci://ghcr.io/mskazemi/kubeintellect:2.11.0 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/docker-publish.yml` |
 | Image SBOM (SPDX, generated **from the built image**) | the same command plus `--predicate-type https://spdx.dev/Document` |
-| Helm chart (OCI) | `gh attestation verify oci://ghcr.io/mskazemi/charts/kubeintellect:2.10.4 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/helm-publish.yml` |
+| Helm chart (OCI) | `gh attestation verify oci://ghcr.io/mskazemi/charts/kubeintellect:2.11.0 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/helm-publish.yml` |
 | `kq` binaries | `gh attestation verify kq_linux_amd64.tar.gz --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/release-binaries.yml` |
-| PyPI wheels (PEP 740) | `pypi-attestations verify pypi --repository https://github.com/MSKazemi/kubeintellect pypi:kubeintellect-2.10.4-py3-none-any.whl` |
+| PyPI wheels (PEP 740) | `pypi-attestations verify pypi --repository https://github.com/MSKazemi/kubeintellect pypi:kubeintellect-2.11.0-py3-none-any.whl` |
 
 > **Do not drop `--signer-workflow`.** Without it the check still passes — it accepts an
 > attestation from *any* workflow in the repository, which is a far weaker claim than the one you

@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -19,6 +20,51 @@ _HOME_ENV = Path.home() / ".kubeintellect" / ".env"
 # ServiceAccount objects carry token references. Everything else on the blocklist is a policy
 # choice an operator may legitimately reverse; these are not.
 ALWAYS_BLOCKED_RESOURCES = frozenset({"secret", "secrets", "serviceaccount", "serviceaccounts"})
+
+
+#: Every default the two OPENAI_*_MODEL settings have shipped with, besides the current one.
+#: `kubeintellect init`, the Helm chart and the Makefile write the default out explicitly, so
+#: a config holding a former default still means "the user kept the default". When a default
+#: changes, the old value stays listed here.
+SHIPPED_OPENAI_MODEL_DEFAULTS: dict[str, frozenset[str]] = {
+    "OPENAI_COORDINATOR_MODEL": frozenset({"gpt-4o"}),
+    "OPENAI_SUBAGENT_MODEL": frozenset({"gpt-4o-mini"}),
+}
+
+#: Text models with an announced shutdown date, and the replacement OpenAI names for each.
+#: Source, read 2026-12-10: https://developers.openai.com/api/docs/deprecations
+#: Value: (shutdown date, replacement, snapshots the page lists when it does not list the alias).
+_RETIRING_OPENAI_MODELS: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    **{
+        name: ("2027-01-14", "gpt-6-luna", snapshots)
+        for alias, snapshots in {
+            "gpt-4o": ("gpt-4o-2024-08-06", "gpt-4o-2024-11-20"),
+            "gpt-4o-mini": ("gpt-4o-mini-2024-07-18",),
+            "gpt-4.1": ("gpt-4.1-2025-04-14",),
+            "gpt-4.1-mini": ("gpt-4.1-mini-2025-04-14",),
+        }.items()
+        for name in (alias, *snapshots)
+    },
+    **{
+        name: (date, replacement, ())
+        for date, replacement, names in (
+            ("2026-12-11", "gpt-6.2-sol", ("gpt-5", "gpt-5-2025-08-07", "gpt-5-pro",
+                                           "gpt-5-pro-2025-10-06", "o3", "o3-2025-04-16",
+                                           "o3-pro", "o3-pro-2025-06-10")),
+            ("2026-12-11", "gpt-6.1-terra", ("gpt-5-mini", "gpt-5-mini-2025-08-07")),
+            ("2026-12-11", "gpt-6-luna", ("gpt-5-nano", "gpt-5-nano-2025-08-07")),
+            ("2027-04-01", "gpt-6.2-sol", ("gpt-5.1", "gpt-5.1-2025-11-13", "gpt-5.3-codex")),
+            ("2027-04-01", "gpt-6-luna", ("gpt-5.4-nano", "gpt-5.4-nano-2026-03-17")),
+        )
+        for name in names
+    },
+}
+
+
+def is_openai_api(base_url: str | None) -> bool:
+    """True when this base URL is OpenAI's own API (empty means the client's default)."""
+    host = urlsplit(base_url or "https://api.openai.com").hostname or ""
+    return host == "api.openai.com" or host.endswith(".api.openai.com")
 
 
 class Settings(BaseSettings):
@@ -221,6 +267,8 @@ class Settings(BaseSettings):
     # rather than crashing — the app remains fully functional for kubectl-based queries.
     PROMETHEUS_URL: str = ""
     LOKI_URL: str = ""
+    # Grafana Tempo query API. Empty = off: the query_tempo tool is not registered at all.
+    TEMPO_URL: str = ""
 
     LANGFUSE_ENABLED: bool = False
     LANGFUSE_PUBLIC_KEY: str | None = None
@@ -528,6 +576,9 @@ class Settings(BaseSettings):
     # remember) replacing create_react_agent. Off = the V2 graph (kept for the
     # LOFA L4 A/B; retired once V4 meets the eval baseline).
     CORTEX_V4_ENABLED: bool = False
+    # After a change the Cortex graph waits this long, reads the pods again and gives them to the
+    # model writing the answer: a pod that has only just started proves nothing. 0 = do not wait.
+    KI_POST_CHANGE_SETTLE_SECONDS: int = 30
     # Bound on gather-loop LLM↔tools iterations per turn.
     CORTEX_MAX_GATHER_ROUNDS: int = 8
 
@@ -827,6 +878,36 @@ class Settings(BaseSettings):
             or self.dashboard_keys or self.DEMO_KEY_HMAC_SECRET
         )
 
+    def _kept_default_model(self, name: str) -> bool:
+        value = getattr(self, name)
+        return (
+            value == type(self).model_fields[name].default
+            or value in SHIPPED_OPENAI_MODEL_DEFAULTS[name]
+        )
+
+    def _warn_about_retiring_openai_models(self) -> None:
+        """Say before the shutdown date that a configured model is going away."""
+        if self.LLM_PROVIDER != "openai" or not is_openai_api(self.OPENAI_BASE_URL):
+            return
+        for setting, helm_value in (
+            ("OPENAI_COORDINATOR_MODEL", "secrets.openaiCoordinatorModel"),
+            ("OPENAI_SUBAGENT_MODEL", "secrets.openaiSubagentModel"),
+        ):
+            model = getattr(self, setting)
+            # A fine-tuned model ("ft:<base>:...") shuts down with its base model.
+            base = model.split(":")[1] if model.startswith("ft:") else model
+            if base not in _RETIRING_OPENAI_MODELS:
+                continue
+            date, replacement, snapshots = _RETIRING_OPENAI_MODELS[base]
+            affected = ", ".join(snapshots) if base not in snapshots and snapshots else base
+            logging.warning(
+                f"{setting}={model}: OpenAI's shutdown date for {affected} is {date} "
+                f"(https://developers.openai.com/api/docs/deprecations). Before then, set "
+                f"{setting} in ~/.kubeintellect/.env (Helm: {helm_value}) to a model that is "
+                f"not retiring. OpenAI names {replacement} as the replacement; KubeIntellect "
+                f"has not been evaluated with it."
+            )
+
     @model_validator(mode="after")
     def _validate_provider(self) -> Settings:
         valid = {"azure", "openai", "anthropic", "qwen", "local"}
@@ -843,9 +924,9 @@ class Settings(BaseSettings):
                 self.OPENAI_API_KEY = self.DASHSCOPE_API_KEY or self.QWEN_API_KEY
             if not self.OPENAI_BASE_URL:
                 self.OPENAI_BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
-            if self.OPENAI_COORDINATOR_MODEL == "gpt-4o":
+            if self._kept_default_model("OPENAI_COORDINATOR_MODEL"):
                 self.OPENAI_COORDINATOR_MODEL = "qwen-max"
-            if self.OPENAI_SUBAGENT_MODEL == "gpt-4o-mini":
+            if self._kept_default_model("OPENAI_SUBAGENT_MODEL"):
                 self.OPENAI_SUBAGENT_MODEL = "qwen-plus"
         # 'local' is a self-hosted OpenAI-compatible server (Ollama, vLLM, LM Studio, llama.cpp)
         # on the same client as 'openai' and 'qwen' -- OPENAI_BASE_URL and OPENAI_*_MODEL. Its
@@ -891,6 +972,7 @@ class Settings(BaseSettings):
                 f"LLM_PROVIDER={self.LLM_PROVIDER} but OPENAI_API_KEY is not set. "
                 f"Get your {where} and add OPENAI_API_KEY=... to ~/.kubeintellect/.env"
             )
+        self._warn_about_retiring_openai_models()
         valid_modes = {"off", "lenient", "strict"}
         if self.SNAPSHOT_SUFFICIENCY_MODE not in valid_modes:
             raise ValueError(

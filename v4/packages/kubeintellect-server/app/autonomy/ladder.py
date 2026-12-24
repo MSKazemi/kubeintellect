@@ -20,7 +20,8 @@ autonomous action regardless of configuration — the watchtower never
 investigates or mutates infra namespaces on its own.
 
 A **cluster-scoped** object has no namespace at all, so this model cannot evaluate it: a
-Warning event about a Node, PersistentVolume or ClusterRole arrives with `namespace=""`.
+finding about a Node or another such object carries the placeholder `CLUSTER_SCOPE` (or
+`namespace=""`).
 Until 2026-08-20 that fell through to the configured default, which meant an operator who
 wrote `AUTONOMY_A3_ALLOWLIST="SomePlaybook/*"` — a glob this module documents and supports —
 silently made **Nodes auto-fixable**, the object where an unattended remediation (cordon,
@@ -32,6 +33,7 @@ from __future__ import annotations
 from fnmatch import fnmatch
 
 from app.core.config import settings
+from app.sensorium.observations import CLUSTER_SCOPE
 
 _ORDER = ("A0", "A1", "A2", "A3")
 
@@ -65,7 +67,7 @@ def level_for_namespace(namespace: str) -> str:
     overrides = _parse_overrides(settings.AUTONOMY_NAMESPACE_LEVELS)
     level = overrides.get(ns, settings.AUTONOMY_LEVEL)
     level = level if level in _ORDER else "A1"
-    if not ns:
+    if ns in ("", CLUSTER_SCOPE):
         # Cluster-scoped: the namespace model cannot judge it, so cap at investigate-only.
         # `_cap`, not a flat "A1", so a deployment that pinned everything to A0 stays at A0.
         return _cap(level, "A1")
@@ -78,7 +80,7 @@ def at_least(level: str, floor: str) -> bool:
 
 def a3_allowed(playbook: str, namespace: str) -> bool:
     """True iff (playbook, namespace) is explicitly allowlisted for auto-fix."""
-    if not _normalise(namespace):
+    if _normalise(namespace) in ("", CLUSTER_SCOPE):
         return False          # never auto-fix an object the namespace model cannot evaluate
     if level_for_namespace(namespace) != "A3":
         return False

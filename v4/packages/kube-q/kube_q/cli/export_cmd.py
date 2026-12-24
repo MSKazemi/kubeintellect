@@ -24,8 +24,9 @@ import sys
 import uuid
 from pathlib import Path
 
-from rich.console import Console
+from rich.markup import escape
 
+from kube_q.cli.safe_output import SafeConsole
 from kube_q.core.config import load_config
 from kube_q.core.transport import build_headers, explain, make_client
 from kube_q.invocation import as_invoked, command_name
@@ -85,8 +86,8 @@ def run(argv: list[str]) -> int:
     episode_id, fmt, output = parsed
 
     cfg = load_config()
-    console = Console()
-    err = Console(stderr=True)
+    console = SafeConsole()
+    err = SafeConsole(stderr=True)
     url = f"{cfg.url.rstrip('/')}/v1/episodes/{episode_id}/postmortem"
     headers = build_headers(cfg.api_key, "export", str(uuid.uuid4()))
 
@@ -96,14 +97,15 @@ def run(argv: list[str]) -> int:
             response.raise_for_status()
             report = response.json()
     except Exception as exc:
-        err.print(f"[red]Export failed:[/red] {explain(exc)}")
+        err.print(f"[red]Export failed:[/red] {escape(explain(exc))}")
         return 1
 
     # An unreadable decision log is not an empty one. Without this the next branch reports
     # "no recorded events for episode X" — an absence claim — for an episode nobody looked up.
     if report.get("recorder_available") is False:
         err.print(
-            f"[red]The decision log is unavailable[/red] — {report.get('summary', '')}\n"
+            "[red]The decision log is unavailable[/red] — "
+            f"{escape(str(report.get('summary', '')))}\n"
             f"[dim]Nothing was exported. This is NOT a statement that episode "
             f"'{episode_id}' has no records.[/dim]"
         )

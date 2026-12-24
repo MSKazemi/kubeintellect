@@ -69,7 +69,8 @@ roleRef:
   name: {{ include "kubeintellect.fullname" . }}-role
 {{- end }}
 
-{{/* Cluster-scope read-only ClusterRole + Binding (nodes, PVs, all namespaces). The role is also the read-only
+{{/* Cluster-scope read-only ClusterRole + Binding (nodes, PVs, all namespaces). The sensorium's `get nodes
+     --watch` needs the `nodes` rule: without it node conditions are not watched. The role is also the read-only
      identity's (session-identity.yaml), so it also renders for that when the server is cluster-admin; the server is
      bound to it only when asked. */}}
 {{- if or .Values.rbac.createClusterReadOnly (and .Values.readonlyIdentity.enabled .Values.rbac.clusterAdmin) }}

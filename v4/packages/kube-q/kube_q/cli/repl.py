@@ -13,6 +13,7 @@ from pathlib import Path
 
 from prompt_toolkit.formatted_text import FormattedText
 from rich.live import Live
+from rich.markup import escape
 from rich.panel import Panel
 from rich.spinner import Spinner
 from rich.text import Text
@@ -47,7 +48,7 @@ from kube_q.cli.sessions_ui import (
     _replay_history,
     _resume_session,
 )
-from kube_q.core.config import DEFAULT_URL
+from kube_q.core.config import DEFAULT_URL, write_private
 from kube_q.core.kubeconfig import list_contexts
 from kube_q.core.session import SessionState
 from kube_q.core.session import load_or_create_user_id as _load_or_create_user_id
@@ -56,6 +57,7 @@ from kube_q.core.transport import (
     NamespaceListing,
     fetch_namespace_listing,
     fetch_namespaces,
+    is_gate_reply,
     namespace_verdict,
 )
 from kube_q.invocation import command_name
@@ -107,7 +109,7 @@ def _update_env_url(new_url: str) -> None:
     lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
     lines = [ln for ln in lines if not ln.startswith("KUBE_Q_URL=")]
     lines.append(f"KUBE_Q_URL={new_url}")
-    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    write_private(env_path, "\n".join(lines) + "\n")
 
 
 # ── Conversation persistence ──────────────────────────────────────────────────
@@ -126,9 +128,11 @@ def _save_conversation(
     for msg in messages:
         role = f"**{user_name}**" if msg["role"] == "user" else f"**{agent_name}**"
         lines.append(f"\n{role}:\n\n{msg['content']}\n\n---")
-    with open(path, "w", encoding="utf-8") as f:
+    # A new transcript is readable by its owner only; an existing file keeps its own mode.
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with open(fd, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
-    console.print(f"[dim]Conversation saved to[/dim] {path}")
+    console.print(f"[dim]Conversation saved to[/dim] {escape(path)}")
 
 
 # ── REPL ──────────────────────────────────────────────────────────────────────
@@ -274,7 +278,7 @@ def run_repl(cfg: ReplConfig) -> None:
 
         if not connected:
             console.print(f"[yellow]Cannot reach {url}{health_path or ''}[/yellow]")
-            console.print(f"[dim]  Reason: {reason}[/dim]")
+            console.print(f"[dim]  Reason: {escape(reason)}[/dim]")
 
             # "Connection refused" and DNS failures are definitive — nothing will
             # start listening while we wait, so skip the retry loop immediately.
@@ -441,7 +445,7 @@ def run_repl(cfg: ReplConfig) -> None:
             )
             backend_line = f"  [dim]Backend      [/dim] {backend_label}"
             hitl_line = (
-                f"  [dim]HITL pending [/dim] [bold yellow]yes — action_id={state.pending_action_id}[/bold yellow]"  # noqa: E501
+                f"  [dim]HITL pending [/dim] [bold yellow]yes — action_id={escape(str(state.pending_action_id))}[/bold yellow]"  # noqa: E501
                 if state.hitl_pending
                 else "  [dim]HITL pending [/dim] no"
             )
@@ -597,7 +601,7 @@ def run_repl(cfg: ReplConfig) -> None:
                                 console.print(f"[green]✓ Connected to {url}[/green]")
                             else:
                                 console.print(f"[red]✗ Cannot reach {url}[/red]")
-                                console.print(f"[dim]  {_reason}[/dim]")
+                                console.print(f"[dim]  {escape(_reason)}[/dim]")
             elif sub == "reset":
                 _config_cmd.cmd_reset(sub_arg or None)
             else:
@@ -794,11 +798,14 @@ def run_repl(cfg: ReplConfig) -> None:
         if attached:
             console.print(f"[dim]Attached: {', '.join(attached)}[/dim]")
 
-        # Prepend namespace once (at /ns set) and kube context on every message
+        # Prepend namespace once (at /ns set) and kube context on every message — except on an
+        # approval reply, which the server recognises only as the bare word. A prefixed
+        # "approve" cancelled the change it was meant to run.
+        deciding = is_gate_reply(user_input)
         context_prefix = ""
-        if state.current_context:
+        if state.current_context and not deciding:
             context_prefix += f"[context: kube_context={state.current_context}] "
-        if _prepend_ns_once and state.current_namespace:
+        if _prepend_ns_once and state.current_namespace and not deciding:
             context_prefix += f"[context: namespace={state.current_namespace}] "
             _prepend_ns_once = False
         if context_prefix:
@@ -827,6 +834,9 @@ def run_repl(cfg: ReplConfig) -> None:
 
         if not response_text:
             state.messages.pop()
+            # An approval reply is never pre-filled: one more Enter could approve something else.
+            if deciding:
+                continue
             _pending_retry = original_input
             console.print(
                 f"{error_timestamp()}[dim]Request failed — cannot reach {url}\n"

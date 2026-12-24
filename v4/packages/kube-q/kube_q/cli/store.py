@@ -19,7 +19,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from kube_q.core.config import CONFIG_DIR
+from kube_q.core.config import CONFIG_DIR, restrict
 
 _logger = logging.getLogger(__name__)
 
@@ -194,6 +194,7 @@ def get_db() -> sqlite3.Connection:
     """
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(DB_PATH))
+    restrict(DB_PATH)       # before WAL mode: SQLite gives the -wal file the database's mode
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")

@@ -23,6 +23,7 @@ Design points vs the V2 coordinator:
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -36,6 +37,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from langchain_core.runnables import RunnableConfig
+from langgraph.errors import GraphBubbleUp, GraphInterrupt
 from langgraph.graph import END, START, StateGraph
 
 from app.agent import change_marker, refusal
@@ -53,8 +55,10 @@ from app.tools.output_policy import (
     split_policy_lines,
     truncation_marker,
 )
+from app.tools.kubectl_tool import run_kubectl
 from app.tools.registry import ALL_TOOLS
 from app.utils.logger import get_logger
+from app.cortex.models import reply_text
 
 logger = get_logger(__name__)
 
@@ -127,6 +131,29 @@ calls — answer only.
 """ + PREMISE_CLAUSE + "\n\n" + TRUNCATION_CLAUSE
 
 _SYNTHESIS_REQUEST = "Evidence gathering is finished. Write your final answer to my question above."
+
+# The ending of a turn cut off by CORTEX_MAX_GATHER_ROUNDS. Same wording and `ki_outcome` mark as
+# the ReAct graph's `_budget_escalation`, naming the limit that applies here.
+_BUDGET_EXHAUSTED_MESSAGE = (
+    "I stopped because this investigation hit its tool-call budget "
+    "({limit} gather rounds) without reaching a conclusion.\n\n"
+    "Nothing further was attempted, and no action was taken beyond what you can see above. "
+    "This usually means the question was too broad, or I was looping on a tool that kept failing.\n\n"
+    "You can: narrow the question to one namespace or workload, re-run it, "
+    "or raise `CORTEX_MAX_GATHER_ROUNDS` if this investigation legitimately needs more steps."
+)
+
+# Starts with "[" like every other reply for a call that did not run, which is how
+# `_calls_that_did_not_run` keeps an unrun write out of the change records.
+_NOT_RUN = "[Tool budget exhausted: this call was not run.]"
+
+
+def _cut_off(message: object) -> bool:
+    return (
+        isinstance(message, AIMessage)
+        and message.additional_kwargs.get("ki_outcome") == "budget_exhausted"
+    )
+
 
 # Triage repair loop (#22): the triage tier answers in strict JSON; when the
 # reply does not parse, we feed it back with a corrective hint and retry before
@@ -224,7 +251,7 @@ async def _triage_with_repair(
                 f"cortex.triage attempt {attempt} failed ({exc}) — defaulting to investigate"
             )
             return {"mode": "investigate", "plan": []}
-        parsed = _parse_triage_json_strict(str(reply.content))
+        parsed = _parse_triage_json_strict(reply_text(reply))
         if parsed is not None:
             return parsed
         if attempt == _TRIAGE_MAX_PARSE_ATTEMPTS:
@@ -237,7 +264,7 @@ async def _triage_with_repair(
             # Echo back only enough of the bad reply to make the correction
             # concrete. Unbounded, a pathological reply would be re-sent on
             # every remaining attempt and could exhaust the context window.
-            AIMessage(content=str(reply.content)[:_TRIAGE_REPAIR_ECHO_MAX_CHARS]),
+            AIMessage(content=reply_text(reply)[:_TRIAGE_REPAIR_ECHO_MAX_CHARS]),
             HumanMessage(content=_TRIAGE_REPAIR_HINT),
         ]
     logger.warning(
@@ -362,16 +389,17 @@ async def gather_tools(state: CortexState, config: RunnableConfig) -> dict:
             if content == refusal.CANCELLED:
                 refused, content = True, refusal.REFUSED
             metrics.record_tool_call(name, "ok", time.perf_counter() - started)
+        except GraphInterrupt:
+            # Counted as its own outcome, never as an error: an approval gate stopping a
+            # destructive action is the product working, and folding it into the error rate
+            # would make the safety feature look like a defect on every dashboard.
+            metrics.record_hitl_interrupt(name)
+            raise
+        except GraphBubbleUp:
+            # LangGraph's other control-flow signals (see agent/tool_execution.py).
+            raise
         except Exception as exc:
-            # GraphInterrupt must propagate for HITL; everything else becomes
-            # an error ToolMessage the model can react to.
-            from langgraph.errors import GraphInterrupt
-            if isinstance(exc, GraphInterrupt):
-                # Counted as its own outcome, never as an error: an approval gate stopping a
-                # destructive action is the product working, and folding it into the error rate
-                # would make the safety feature look like a defect on every dashboard.
-                metrics.record_hitl_interrupt(name)
-                raise
+            # Everything else becomes an error ToolMessage the model can react to.
             metrics.record_tool_call(name, "error", time.perf_counter() - started)
             failures.append(f"{name}: {exc}")
             status, content = "error", f"Tool error: {exc}"
@@ -425,9 +453,68 @@ async def gather_tools(state: CortexState, config: RunnableConfig) -> dict:
     return {"messages": results, "investigation_plan": plan, "plan_cursor": cursor}
 
 
-async def synthesize(state: CortexState, config: RunnableConfig) -> dict:
-    from app.cortex.models import get_synthesis_llm
+_NAMESPACE_FLAG = re.compile(r"(?:^|\s)(?:-n|--namespace)[=\s]+([a-z0-9][a-z0-9-]*)")
+_MANIFEST_NAMESPACE = re.compile(r"""^\s*namespace:\s*["']?([a-z0-9][a-z0-9-]*)""", re.MULTILINE)
+_MAX_NAMESPACES_READ = 3
 
+
+async def _read_after_change(state: CortexState, config: RunnableConfig) -> str:
+    """The pods of every namespace this turn changed, read once they have had time to fail.
+
+    Empty when nothing was changed. The model cannot wait, so without this it reports a pod that
+    is a second old as fixed.
+    """
+    from app.agent.nodes.coordinator import _ran_mutation
+
+    settle = settings.KI_POST_CHANGE_SETTLE_SECONDS
+    turn = list(state["messages"])[state.get("turn_start_index", 0):]
+    did_not_run = {
+        m.tool_call_id for m in turn
+        if isinstance(m, ToolMessage)
+        and (m.status == "error" or str(m.content).startswith(("[", refusal.CANCELLED)))
+    }
+    ran = [
+        m.model_copy(update={"tool_calls": [t for t in m.tool_calls if t["id"] not in did_not_run]})
+        if isinstance(m, AIMessage) else m
+        for m in turn
+    ]
+    mutated, _ = _ran_mutation(ran)
+    if settle <= 0 or not mutated:
+        return ""
+
+    await emit(state["session_id"], StatusEvent(
+        phase="verifying", message=f"Waiting {settle}s to check the change…",
+        session_id=state["session_id"],
+    ))
+    await asyncio.sleep(settle)
+    # Per changing call: the flag, else the namespaces its manifest names (`apply -f -`).
+    namespaces: dict[str, None] = {}
+    for message in ran:
+        for call in message.tool_calls if isinstance(message, AIMessage) else []:
+            if not _ran_mutation([AIMessage(content="", tool_calls=[call])])[0]:
+                continue
+            named = _NAMESPACE_FLAG.findall(call["args"].get("command") or "")
+            named = named or _MANIFEST_NAMESPACE.findall(call["args"].get("stdin") or "")
+            namespaces.update(dict.fromkeys(named or [""]))
+    reads = []
+    for namespace in list(namespaces)[:_MAX_NAMESPACES_READ]:
+        command = f"kubectl get pods -n {namespace}" if namespace else "kubectl get pods"
+        try:
+            output = await run_kubectl.ainvoke({"command": command}, config)
+        except GraphBubbleUp:
+            raise
+        except Exception as exc:
+            output = f"the read failed: {exc}"
+        reads.append(f"$ {command}\n{_bound_tool_content(str(output))}")
+    return (
+        f"Read by the server {settle} seconds after the change (not written by the user):\n"
+        + "\n".join(reads)
+        + "\nCall the change successful only if the affected pods are Running, ready and without "
+        "restarts here. Otherwise say it is not working yet."
+    )
+
+
+async def synthesize(state: CortexState, config: RunnableConfig) -> dict:
     session_id = state["session_id"]
     await emit(session_id, StatusEvent(
         phase="synthesizing", message="Composing answer…", session_id=session_id,
@@ -440,10 +527,7 @@ async def synthesize(state: CortexState, config: RunnableConfig) -> dict:
     for tc in (getattr(last, "tool_calls", None) or []):
         tc_id = tc.get("id") if isinstance(tc, dict) else getattr(tc, "id", None)
         if tc_id:
-            closers.append(ToolMessage(
-                tool_call_id=tc_id,
-                content="Tool budget exhausted — answer with the evidence gathered so far.",
-            ))
+            closers.append(ToolMessage(tool_call_id=tc_id, content=_NOT_RUN, status="error"))
 
     # Close out the plan: anything not done is skipped.
     plan = list(state.get("investigation_plan") or [])
@@ -457,6 +541,22 @@ async def synthesize(state: CortexState, config: RunnableConfig) -> dict:
             steps=[s.model_dump() for s in plan], session_id=session_id,
         ))
 
+    # Cut off by the round budget: escalate instead of asking a model to conclude from half an
+    # investigation. `ki_outcome` is what the watchtower reads.
+    if closers:
+        logger.error(
+            "cortex: tool-call budget exhausted "
+            f"session={session_id} rounds={settings.CORTEX_MAX_GATHER_ROUNDS} — "
+            "halting and escalating to the operator",
+            extra={"session_id": session_id},
+        )
+        text = _BUDGET_EXHAUSTED_MESSAGE.format(limit=settings.CORTEX_MAX_GATHER_ROUNDS)
+        await emit(session_id, TokenEvent(content=text, session_id=session_id))
+        escalation = AIMessage(content=text, additional_kwargs={"ki_outcome": "budget_exhausted"})
+        return {"messages": [*closers, escalation], "investigation_plan": plan}
+
+    from app.cortex.models import get_synthesis_llm
+
     messages: list[BaseMessage] = [SystemMessage(content=_SYNTHESIS_SYSTEM)]
     # Ground the final answer in the raw cluster snapshot when the fan-out is on: synthesize would
     # otherwise see only the subagents' reconciled evidence, so a subagent error (e.g. a false
@@ -465,16 +565,19 @@ async def synthesize(state: CortexState, config: RunnableConfig) -> dict:
         messages.append(SystemMessage(
             content="## Current cluster snapshot (ground truth — trust this over any claim that a "
                     f"resource is missing)\n{state['cluster_snapshot']}"))
-    messages += [*state["messages"], *closers]
+    messages += state["messages"]
     # The gather loop ends on the model's own closing reply, and current Claude models refuse a
     # request that ends with an assistant turn ("assistant message prefill"). The user turn that
     # closes it belongs to this request only: stored, it would read as something the user said.
-    if isinstance(messages[-1], AIMessage):
+    checked = await _read_after_change(state, config)
+    if checked:
+        messages.append(HumanMessage(content=f"{checked}\n\n{_SYNTHESIS_REQUEST}"))
+    elif isinstance(messages[-1], AIMessage):
         messages.append(HumanMessage(content=_SYNTHESIS_REQUEST))
     llm = get_synthesis_llm()
     chunks: list[str] = []
     async for chunk in llm.astream(messages, config):
-        text = chunk.content if isinstance(chunk.content, str) else ""
+        text = reply_text(chunk)
         if text:
             chunks.append(text)
             await emit(session_id, TokenEvent(content=text, session_id=session_id))
@@ -522,7 +625,7 @@ async def synthesize(state: CortexState, config: RunnableConfig) -> dict:
             ))
 
     return {
-        "messages": [*closers, AIMessage(content=answer)],
+        "messages": [AIMessage(content=answer)],
         "investigation_plan": plan,
     }
 
@@ -548,8 +651,8 @@ def _gathered_evidence(state: CortexState) -> str:
     start = state.get("turn_start_index", 0)
     parts = []
     for msg in (state.get("messages") or [])[start:]:
-        content = getattr(msg, "content", "")
-        if isinstance(content, str) and content.strip():
+        content = reply_text(msg)
+        if content.strip():
             parts.append(content)
     joined = "\n\n".join(parts)
     if len(joined) <= _EVIDENCE_BUDGET:
@@ -635,9 +738,11 @@ async def ground_check(state: CortexState, config: RunnableConfig) -> dict:
     session_id = state["session_id"]
     messages = list(state.get("messages") or [])
     last = messages[-1] if messages else None
-    draft = last.content if isinstance(last, AIMessage) and isinstance(last.content, str) else ""
+    draft = reply_text(last) if isinstance(last, AIMessage) else ""
 
-    if not has_actionable_claim(draft):
+    # An escalation is not a diagnosis: nothing to ground, and rewriting it would drop its mark.
+    # `skipped` also withholds the autonomous fix.
+    if _cut_off(last) or not has_actionable_claim(draft):
         verdict = GroundingVerdict(status="skipped")
     else:
         await emit(session_id, StatusEvent(
@@ -693,7 +798,7 @@ async def remember(state: CortexState, config: RunnableConfig) -> dict:
                 from app.memory.change_ledger import record_from_commands
                 cid = state.get("cluster_id") or get_cluster_id()
                 record_from_commands(cid, mut_cmds, time.time())
-        elif state.get("triage_mode") == "investigate":
+        elif state.get("triage_mode") == "investigate" and not _cut_off(state["messages"][-1]):
             import asyncio as _asyncio
 
             from app.cluster_id import get_cluster_id
@@ -701,8 +806,8 @@ async def remember(state: CortexState, config: RunnableConfig) -> dict:
 
             answer = ""
             last = turn_messages[-1] if turn_messages else None
-            if last is not None and isinstance(last.content, str):
-                answer = last.content
+            if last is not None:
+                answer = reply_text(last)
             cluster_id = state.get("cluster_id") or get_cluster_id()
             _asyncio.create_task(write_episode(
                 cluster_id=cluster_id,

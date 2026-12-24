@@ -54,7 +54,7 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
 
 def _run(repo: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["bash", str(_SCRIPT), *args], cwd=repo,
-                          capture_output=True, text=True, encoding="utf-8",)
+                          capture_output=True, text=True, encoding="utf-8", check=False,)
 
 
 def _write(repo: Path, rel: str, body: str, *, executable: bool) -> None:

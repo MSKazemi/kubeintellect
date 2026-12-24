@@ -35,15 +35,16 @@ used, that context can contain:
 | `run_kubectl` | Resource names, images, namespaces, conditions, events, descriptions, and `kubectl logs` output | Output is capped, but is not generally redacted before it becomes model context. Namespace listings have a separate blocked-namespace filter. |
 | `query_prometheus` | PromQL text, metric labels, current values, min/average/max values for range results, and the single value of a `scalar`/`string` result | No secret redaction is applied to labels or values. |
 | `query_loki` | LogQL text, stream labels, timestamps, and log lines | Treat every returned log line as potentially sensitive or instruction-like. Loki is optional and returns an error when `LOKI_URL` is unset. |
+| `query_tempo` | TraceQL text, trace and span ids, span names, service/namespace/pod names, attributes, events and error messages | Only exists when `TEMPO_URL` is set. Credential-shaped values are redacted by pattern, which is not a guarantee; spans from blocked namespaces are dropped. |
 | Conversation and memory | User text, remembered preferences, session notes, failure hints, recalled episodes, and recent KG changes | These are assembled into the live prompt when the corresponding memory features are enabled. |
 
 The tool and prompt paths do apply size limits (`kubectl` 8,000 characters;
-Prometheus and Loki 6,000 characters; coordinator tool messages 2,000
+Prometheus, Loki and Tempo about 6,000 characters; coordinator tool messages 2,000
 characters). A size limit controls volume, not sensitivity, and does not make
 the remaining text trustworthy.
 
 The server sends the resulting LLM request to the configured provider. If
-`PROMETHEUS_URL` or `LOKI_URL` points outside the cluster, the server also sends
+`PROMETHEUS_URL`, `LOKI_URL` or `TEMPO_URL` points outside the cluster, the server also sends
 queries to those configured endpoints; the returned data then follows the
 model-context path above.
 
@@ -224,6 +225,7 @@ The claims above are based on the current v4 source in:
 - `packages/kubeintellect-server/app/tools/kubectl_tool.py`
 - `packages/kubeintellect-server/app/tools/prometheus_tool.py`
 - `packages/kubeintellect-server/app/tools/loki_tool.py`
+- `packages/kubeintellect-server/app/tools/tempo_tool.py`
 - `packages/kubeintellect-server/app/utils/redact.py`
 - `packages/kubeintellect-server/app/memory/episodes.py`
 - `packages/kubeintellect-server/app/memory/preferences.py`

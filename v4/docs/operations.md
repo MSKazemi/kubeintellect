@@ -27,6 +27,35 @@ in the database, not in process memory. That makes it horizontally scalable —
   (`postgres.external.enabled: true` + `DATABASE_URL`) so all replicas read the
   same checkpoints, memory, and audit log. SQLite is single-host only.
 
+### Which replica watches the cluster
+
+Every replica serves the API, but only the leader runs the sensorium, the
+watchtower and memory consolidation. A consolidation pass already running when
+leadership is lost finishes. The leader is whichever replica holds a PostgreSQL session-level
+advisory lock (`LEADER_ELECTION_ENABLED`, on by default). `leader` on
+`GET /healthz` says which one that is.
+
+Every `LEADER_ELECTION_POLL_SECONDS` (10 by default) the leader asks PostgreSQL
+whether its session still holds the lock. If the answer is anything but yes —
+including an error, or no answer within 5 seconds — it stops its watch streams
+and detectors and becomes a standby. So expect up to about 15 seconds between
+losing the lock and standing down, during which a peer may already be leading.
+Autonomous investigations that were already running (or waiting to run) when
+leadership was lost are not cancelled, but every further change they try is
+refused. A `kubectl` command already running finishes. If nothing had been
+changed the outcome is recorded as `error`; otherwise the workload is checked
+and the outcome is `fixed` or `error`. Neither opens the autofix breaker. An
+approval that a person answers from chat is not affected.
+
+**Connect the server to PostgreSQL directly, or through a pooler in session
+mode.** Transaction- or statement-mode pooling (PgBouncer `pool_mode =
+transaction`) is not supported with more than one replica: replicas can share
+one server session, and PostgreSQL then grants the same lock to each of them, so
+both lead. Such a pooler can also keep the server session, and with it the
+advisory lock, after the replica that took it has lost its connection; until that
+server session ends, no replica can become leader. This applies to a single
+replica too.
+
 LLM latency and provider rate limits — not CPU — are the usual bottleneck. The
 coordinator and subagents use separate models (`gpt-4o` / `gpt-4o-mini` by
 default); size your provider quota for the parallel subagent fan-out.
@@ -135,7 +164,7 @@ access are involved, and nothing writes to the source:
 
 ```bash
 docker run -d --name pg-rehearsal -e POSTGRES_USER=kubeuser -e POSTGRES_PASSWORD=probe \
-  -e POSTGRES_DB=scratch -p 55432:5432 postgres:17
+  -e POSTGRES_DB=scratch -p 127.0.0.1:55432:5432 postgres:17
 
 docker exec -i pg-rehearsal psql -U kubeuser -d scratch \
   --single-transaction -v ON_ERROR_STOP=1 < kubeintellect-2026-01-01.sql

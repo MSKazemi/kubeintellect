@@ -26,10 +26,12 @@ from __future__ import annotations
 import asyncio
 import time
 
+from app.autonomy import fence
 from app.autonomy.ladder import a3_allowed, at_least, level_for_namespace
 from app.core.config import settings
 from app.autonomy.verify import Target
 from app.detectors.models import Finding
+from app.sensorium.observations import CLUSTER_SCOPE
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -66,6 +68,8 @@ def on_finding(finding: Finding) -> None:
                 logger.info("watchtower: pre-capture armed for %s/%s → %s",
                             plan.namespace, plan.target, plan.actions)
         asyncio.get_running_loop().create_task(_investigate(finding, level))
+        # Tracked from here, not from the task's first step: a stand-down in between must reach it too.
+        fence.register(_session_id(finding))
     except Exception as exc:
         logger.warning(f"watchtower: on_finding error: {exc}")
 
@@ -256,7 +260,23 @@ async def _autofix_revoked() -> str | None:
         return f"outcome store unreadable: {exc}"
 
 
+_STOOD_DOWN = "leadership lost: this replica stood down during the investigation"
+
+
+def _session_id(finding: Finding) -> str:
+    return f"auto-{finding.id}"
+
+
 async def _investigate(finding: Finding, level: str) -> None:
+    session_id = _session_id(finding)
+    fence.register(session_id)
+    try:
+        await _run_investigation(finding, level, session_id)
+    finally:
+        fence.release(session_id)
+
+
+async def _run_investigation(finding: Finding, level: str, session_id: str) -> None:
     global _semaphore
     if _semaphore is None:
         _semaphore = asyncio.Semaphore(_MAX_CONCURRENT)
@@ -276,20 +296,24 @@ async def _investigate(finding: Finding, level: str) -> None:
     # ADR-009 (SELF_GOVERN_ENABLED): an auto-fix is split into a diagnose-and-propose turn and,
     # only if that diagnosis is grounded, an apply turn. Off ⇒ one turn, exactly as before.
     grounding_gated = auto_fix and _grounding_gates_autofix()
-    session_id = f"auto-{finding.id}"
+    # A node finding's namespace is a placeholder, not a namespace: bind such an investigation to
+    # `default` (where Kubernetes files node events) rather than leaving it unbound.
+    cluster_scoped = finding.namespace == CLUSTER_SCOPE
+    bound = "default" if cluster_scoped else finding.namespace
+    where = "(cluster-scoped)" if cluster_scoped else f"in namespace '{finding.namespace}'"
     if predicted:
         ask = (
             f"[autonomous investigation — PREDICTED failure {finding.playbook}] "
             f"The trend detector projects a failure for object '{finding.object_name}' "
-            f"in namespace '{finding.namespace}' in ~{finding.eta_minutes}m "
+            f"{where} in ~{finding.eta_minutes}m "
             f"(evidence: {finding.evidence}). Diagnose what is trending and "
             "recommend a pre-emptive action. Do NOT execute destructive fixes."
         )
     else:
         ask = (
             f"[autonomous investigation — triggered by detector {finding.playbook}] "
-            f"The detector fired for object '{finding.object_name}' in namespace "
-            f"'{finding.namespace}' (evidence: {finding.evidence}). "
+            f"The detector fired for object '{finding.object_name}' {where} "
+            f"(evidence: {finding.evidence}). "
             "Diagnose the root cause and report it concisely."
         )
         if grounding_gated:
@@ -303,6 +327,11 @@ async def _investigate(finding: Finding, level: str) -> None:
             ask += " Propose the exact fix commands but do not execute destructive actions."
 
     async with _semaphore:
+        if fence.fenced(session_id):
+            logger.warning("watchtower: not investigating session=%s: %s", session_id, _STOOD_DOWN)
+            if auto_fix:
+                _conclude(finding, session_id, "error", {"error": _STOOD_DOWN})
+            return
         # The breaker may have opened while this finding waited for a slot: another finding of the same kind in the
         # same namespace just ended badly (independent review F6: it was only checked before waiting).
         if auto_fix and _breaker_open(finding.namespace, finding.playbook):
@@ -317,6 +346,8 @@ async def _investigate(finding: Finding, level: str) -> None:
             f" level={level} auto_fix={auto_fix} session={session_id}"
         )
         try:
+            from app.agent.workflow import pop_turn_error
+
             # The cluster's name, before the first turn: inside a session it must only be read from the cache, never
             # computed with the server's kubeconfig (pilot run 3, P13). Usually already done at server startup.
             from app.cluster_id import resolve_at_startup
@@ -327,11 +358,11 @@ async def _investigate(finding: Finding, level: str) -> None:
                 from app.tools import session_identity
 
                 try:
-                    await asyncio.to_thread(session_identity.kubeconfig_for, finding.namespace,
+                    await asyncio.to_thread(session_identity.kubeconfig_for, bound,
                                             session_identity.base_kubeconfig())
                 except session_identity.IdentityUnavailable as exc:
                     logger.warning(f"watchtower: not investigating session={session_id}: session identity "
-                                   f"unavailable for {finding.namespace!r}: {exc}")
+                                   f"unavailable for {bound!r}: {exc}")
                     if auto_fix:
                         _conclude(finding, session_id, "error", {"error": f"session identity unavailable: {exc}"})
                     return
@@ -344,7 +375,18 @@ async def _investigate(finding: Finding, level: str) -> None:
                     verify.resolve_target, finding.playbook, finding.namespace, finding.object_name,
                 )
             if grounding_gated:
-                await _run_turn(ask, session_id, auto_approve=False, bound_namespace=finding.namespace)
+                await _run_turn(ask, session_id, auto_approve=False, bound_namespace=bound)
+                if fence.fenced(session_id):
+                    logger.warning("watchtower: A3 auto-fix not applied: %s session=%s", _STOOD_DOWN, session_id)
+                    _conclude(finding, session_id, "error", {"error": _STOOD_DOWN})
+                    return
+                # Read here, not after the apply turn: a failed propose turn must be recorded, and must not
+                # be mistaken for the apply turn's ending. `error` does not open the breaker.
+                propose_error = pop_turn_error(session_id)
+                if propose_error is not None:
+                    logger.warning(f"watchtower_escalated session={session_id} outcome=error: {propose_error}")
+                    _conclude(finding, session_id, "error", {"error": propose_error})
+                    return
                 grounding = await _turn_grounding(session_id)
                 from app.cortex.verify import grounding_permits_autofix
                 if not grounding_permits_autofix(grounding):
@@ -355,18 +397,31 @@ async def _investigate(finding: Finding, level: str) -> None:
                         f"watchtower: A3 auto-fix withheld — diagnosis not grounded "
                         f"(grounding={grounding}) session={session_id}"
                     )
+                    # A turn cut off before it concluded cannot be grounded: that ending is still the
+                    # investigation's outcome, and it must open the breaker like any other.
+                    outcome = await _turn_outcome(session_id)
+                    if outcome is not None:
+                        logger.warning(f"watchtower_escalated session={session_id} outcome={outcome}")
+                        await _conclude_after_verify(finding, target, session_id, outcome, {})
                     return
                 await _run_turn(
                     "Apply the fix you proposed above and verify it worked.",
-                    session_id, auto_approve=True, bound_namespace=finding.namespace,
+                    session_id, auto_approve=True, bound_namespace=bound,
                 )
             else:
-                await _run_turn(ask, session_id, auto_approve=auto_fix, bound_namespace=finding.namespace)
-            from app.agent.workflow import pop_turn_error
-
+                await _run_turn(ask, session_id, auto_approve=auto_fix, bound_namespace=bound)
             from app.tools.kubectl_tool import _executed_writes, session_is_stuck
 
             turn_error = pop_turn_error(session_id)
+            if auto_fix and fence.fenced(session_id):
+                # Cut short by the stand-down, not by the fix: `error`, so no breaker and no lesson. Writes that ran
+                # before it may have repaired the fault or left it half done, so the workload decides which.
+                logger.warning(f"watchtower_escalated session={session_id} outcome=error: {_STOOD_DOWN}")
+                if _executed_writes(session_id) > 0:
+                    await _conclude_after_verify(finding, target, session_id, "error", {"error": _STOOD_DOWN})
+                else:
+                    _conclude(finding, session_id, "error", {"error": _STOOD_DOWN})
+                return
             # Executed writes, not reservations: a write the dry run refused never reached the cluster (review N4).
             if turn_error is not None and not (auto_fix and _executed_writes(session_id) > 0):
                 # The model (or the graph) failed before anything was written: this says nothing about the fix.
@@ -420,24 +475,29 @@ async def _run_turn(
     layer applies it there and nowhere else.
     """
     from app.agent.workflow import run_session
+    from app.core.usage import metered
     from app.streaming.emitter import prepare_session, stream
 
     prepare_session(session_id)
-    runner = asyncio.create_task(run_session(
-        ask,
-        session_id,
-        user_id="watchtower",
-        user_role=settings.WATCHTOWER_ROLE,
-        auto_approve=auto_approve,
-        # In-process, detector-triggered: the one caller entitled to sensor trust.
-        trigger_source="detector",
-        bound_namespace=bound_namespace,
-    ))
-    # Drain the event stream (no human is attached); the flight
-    # recorder + episode write are the durable outputs.
-    async for _event in stream(session_id, heartbeat_interval=5.0):
-        pass
-    await runner
+    # No request started this turn, so it binds its own meter: without one the token callback
+    # records nothing and unattended spend is missing from the metrics. Bound before
+    # create_task, which copies the context.
+    with metered():
+        runner = asyncio.create_task(run_session(
+            ask,
+            session_id,
+            user_id="watchtower",
+            user_role=settings.WATCHTOWER_ROLE,
+            auto_approve=auto_approve,
+            # In-process, detector-triggered: the one caller entitled to sensor trust.
+            trigger_source="detector",
+            bound_namespace=bound_namespace,
+        ))
+        # Drain the event stream (no human is attached); the flight
+        # recorder + episode write are the durable outputs.
+        async for _event in stream(session_id, heartbeat_interval=5.0):
+            pass
+        await runner
 
 
 async def _turn_grounding(session_id: str) -> dict | None:

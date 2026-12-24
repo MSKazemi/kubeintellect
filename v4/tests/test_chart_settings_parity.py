@@ -66,6 +66,7 @@ class TestRenderedChart:
         return subprocess.run(
             ["helm", "template", "parity-test", str(_CHART), *overrides],
             capture_output=True, text=True, encoding="utf-8", timeout=120,
+            check=False,
         )
 
     _LOCAL = ("--set", "config.llmProvider=local",

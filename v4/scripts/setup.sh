@@ -178,7 +178,7 @@ EOF
     fi
 
     warn "You need a running PostgreSQL instance."
-    warn "Quick option: docker run -d -p 5432:5432 \\"
+    warn "Quick option: docker run -d -p 127.0.0.1:5432:5432 \\"
     warn "  -e POSTGRES_DB=kubeintellectdb -e POSTGRES_USER=kubeuser \\"
     warn "  -e POSTGRES_PASSWORD=${PG_PASS} postgres:15-alpine"
 fi

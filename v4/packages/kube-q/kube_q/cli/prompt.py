@@ -6,6 +6,9 @@ factory (key bindings + history). Kept separate from the REPL loop so the input
 machinery can be understood and tested on its own.
 """
 
+import os
+import re
+from pathlib import Path
 from typing import Any
 
 from prompt_toolkit import PromptSession
@@ -14,7 +17,7 @@ from prompt_toolkit.document import Document
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.key_binding import KeyBindings
 
-from kube_q.core.config import CONFIG_DIR
+from kube_q.core.config import CONFIG_DIR, restrict
 
 # ── Slash-command catalogue ───────────────────────────────────────────────────
 # Shared by the completer (suggestions) and the REPL loop (typo detection).
@@ -49,6 +52,26 @@ _SLASH_COMMANDS: dict[str, str] = {
     "/q": "exit kube-q",
 }
 _HISTORY_FILE = str(CONFIG_DIR / "history")
+
+
+# `/config set` with a credential. The line stays recallable in this session, never on disk.
+_SECRET_LINE_RE = re.compile(r"^\s*/config\s+set\s+\S*(?:api_key|token)", re.IGNORECASE)
+
+
+class _PrivateHistory(FileHistory):
+    """Prompt history that is owner-only and does not keep credentials."""
+
+    def __init__(self, filename: str) -> None:
+        super().__init__(filename)
+        try:
+            os.close(os.open(filename, os.O_WRONLY | os.O_CREAT, 0o600))
+        except OSError:
+            pass        # prompt_toolkit reports an unwritable history itself
+        restrict(Path(filename))
+
+    def store_string(self, string: str) -> None:
+        if not _SECRET_LINE_RE.match(string):
+            super().store_string(string)
 
 
 def _list_profiles() -> list[str]:
@@ -177,7 +200,7 @@ def _make_prompt_session(
         namespaces_provider=namespaces_provider,
     )
     return PromptSession(
-        history=FileHistory(_HISTORY_FILE),
+        history=_PrivateHistory(_HISTORY_FILE),
         completer=completer,
         complete_while_typing=True,
         multiline=True,

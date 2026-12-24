@@ -27,6 +27,11 @@ as the connection that took it. Kill the pod, sever the network, OOM the contain
 notices the connection is gone and the lock is released with no lease to expire and no TTL to
 mistune. There is no renewal loop to get wrong because there is no renewal.
 
+The reverse does not hold: a connection that answers is not proof the lock is still held. A pooler
+can replace the server backend behind a live client connection, and ``pg_advisory_unlock_all``
+(part of ``DISCARD ALL``) drops the lock without closing anything. So every poll asks ``pg_locks``
+whether THIS backend still holds the key, and bounds the wait for the answer.
+
 The cost is honest and worth stating: leadership is now tied to a Postgres session, so a database
 failover drops it. That is the correct trade — on failover the workers stop rather than double up,
 and the standby loop below reacquires within `poll_seconds`.
@@ -57,6 +62,18 @@ logger = logging.getLogger(__name__)
 # than a magic number nobody can re-derive.
 _LOCK_NAMESPACE = "kubeintellect/singleton-workers"
 
+# How long any one statement on the lock connection may take. A server that has stopped answering
+# raises nothing, so without a bound the leader would wait, and lead, indefinitely.
+_CHECK_TIMEOUT_SECONDS = 5.0
+
+# Does the session asking hold the key? A bigint advisory lock is listed in pg_locks split into
+# two 32-bit halves, with objsubid = 1.
+_HELD_SQL = (
+    "SELECT EXISTS (SELECT 1 FROM pg_locks "
+    "WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid() AND objsubid = 1 "
+    "AND ((classid::bigint << 32) | objid::bigint) = $1)"
+)
+
 
 def lock_key(scope: str = "") -> int:
     """Stable 63-bit advisory-lock key for a scope.
@@ -69,6 +86,21 @@ def lock_key(scope: str = "") -> int:
     # crc32 is not a hash for security purposes — it is a collision-resistant-enough spreader for
     # a namespace we control. Masked to 63 bits: the column is a SIGNED bigint.
     return zlib.crc32(raw.encode()) & 0x7FFF_FFFF_FFFF_FFFF
+
+
+# The election this process takes part in, for singleton work that is not started and stopped by its callbacks
+# (memory consolidation). None means there is no election, so this is the only process and it leads.
+_gate: Any | None = None
+
+
+def gate_singletons_on(election: Any | None) -> None:
+    """Register the election before anything starts that asks `may_run_singletons`."""
+    global _gate
+    _gate = election
+
+
+def may_run_singletons() -> bool:
+    return _gate is None or bool(_gate.is_leader)
 
 
 class LeaderElection:
@@ -92,6 +124,7 @@ class LeaderElection:
         self._dsn = dsn
         self._key = lock_key(scope)
         self._poll = poll_seconds
+        self._check_timeout = _CHECK_TIMEOUT_SECONDS
         self._on_acquire = on_acquire
         self._on_lose = on_lose
         # The pod name, so an operator reading a log can tell WHICH replica is leading. Falling
@@ -129,7 +162,9 @@ class LeaderElection:
         try:
             if self._conn is None:
                 self._conn = await self._connect()
-            got = await self._conn.fetchval("SELECT pg_try_advisory_lock($1)", self._key)
+            got = await self._bounded(
+                self._conn.fetchval("SELECT pg_try_advisory_lock($1)", self._key)
+            )
             return bool(got)
         except Exception as exc:
             logger.warning(f"leader_election: acquisition attempt failed ({log_reason(exc)}) — remaining standby")
@@ -137,35 +172,45 @@ class LeaderElection:
             await self._close_conn()
             return False
 
+    async def _bounded(self, awaitable: Awaitable[Any]) -> Any:
+        return await asyncio.wait_for(awaitable, self._check_timeout)
+
     async def _close_conn(self) -> None:
         conn, self._conn = self._conn, None
         if conn is not None:
-            with contextlib.suppress(Exception):
-                await conn.close()
+            try:
+                await self._bounded(conn.close())
+            except Exception:
+                # A graceful close needs the server to answer. Drop the socket instead.
+                with contextlib.suppress(Exception):
+                    conn.terminate()
 
     async def _release_lock(self) -> None:
         """Unlock the advisory lock and close the dedicated connection."""
         if self._conn is not None:
             with contextlib.suppress(Exception):
-                await self._conn.execute("SELECT pg_advisory_unlock($1)", self._key)
+                await self._bounded(
+                    self._conn.execute("SELECT pg_advisory_unlock($1)", self._key)
+                )
         await self._close_conn()
 
     async def _still_held(self) -> bool:
-        """Cheap liveness check on the session that owns the lock.
+        """Ask the server whether this session still holds the lock. Only a confirmed yes counts.
 
-        A leader that lost its connection has ALREADY lost the lock — Postgres released it the
-        moment the session ended. Detecting that promptly is what stops a partitioned pod from
-        continuing to act as leader while a peer legitimately takes over.
+        An error, a timeout or any other answer is False. The connection is left for the caller to
+        close, so that the workers can be stopped before the lock is given up.
         """
         if self._conn is None:
             return False
         try:
-            await self._conn.fetchval("SELECT 1")
-            return True
+            held = await self._bounded(self._conn.fetchval(_HELD_SQL, self._key))
         except Exception as exc:
-            logger.warning(f"leader_election: lost the connection holding the lock ({exc})")
-            await self._close_conn()
+            logger.warning(f"leader_election: could not confirm the lock is held ({exc!r})")
             return False
+        if held is not True:
+            logger.warning("leader_election: this session no longer holds the lock")
+            return False
+        return True
 
     async def _acquire_and_start(self, *, log_standby: bool = False) -> bool:
         """Try to acquire the advisory lock and start singleton workers.
@@ -215,6 +260,9 @@ class LeaderElection:
                         if self._on_lose is not None:
                             with contextlib.suppress(Exception):
                                 await self._on_lose()
+                        # Workers first, then the connection: if the lock is somehow still ours,
+                        # closing is what hands it to a peer.
+                        await self._close_conn()
                 else:
                     await self._acquire_and_start()
             except asyncio.CancelledError:

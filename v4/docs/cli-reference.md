@@ -143,7 +143,7 @@ kubeintellect status
 
 Checks: config file, LLM provider + key, database (SQLite/PostgreSQL
 reachability), `kubectl` binary, kubeconfig + current context, auth keys per
-role, Prometheus / Loki / Grafana / Langfuse reachability, and the `kq` client.
+role, Prometheus / Loki / Tempo / Grafana / Langfuse reachability, and the `kq` client.
 
 **Exit code.** `status` exits **1** if any row is `✗` or the configuration has an
 error-level issue, and **0** otherwise, so it can gate a script or a container

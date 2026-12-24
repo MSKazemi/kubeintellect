@@ -181,21 +181,10 @@ class TestGraphShape:
 
 
 class TestRoundBudgetBoundary:
-    async def test_dangling_tool_calls_closed_before_synthesis(self, mocker):
+    async def test_dangling_tool_calls_are_closed(self, mocker):
         """Round-budget exhaustion with pending tool_calls must not leave an
-        orphaned assistant message (provider 400) — found in the full
-        62-scenario regression."""
-        sent = {}
-
-        async def _astream(messages, config):
-            sent["messages"] = messages
-            chunk = mocker.MagicMock()
-            chunk.content = "done"
-            yield chunk
-
-        fake_llm = mocker.MagicMock()
-        fake_llm.astream = _astream
-        mocker.patch("app.cortex.models.get_synthesis_llm", return_value=fake_llm)
+        orphaned assistant message in the history (provider 400 on the next
+        turn) — found in the full 62-scenario regression."""
         mocker.patch.object(cx, "emit")
 
         dangling = AIMessage(content="", tool_calls=[
@@ -203,10 +192,9 @@ class TestRoundBudgetBoundary:
         ])
         out = await cx.synthesize(_state(messages=[dangling]), {})
 
-        closers = [m for m in sent["messages"] if isinstance(m, ToolMessage)]
-        assert closers and closers[0].tool_call_id == "dangle-1"
         returned_tool_msgs = [m for m in out["messages"] if isinstance(m, ToolMessage)]
         assert returned_tool_msgs and returned_tool_msgs[0].tool_call_id == "dangle-1"
+
 
 class TestTriageRetry:
     """Issue #22: a bounded retry/repair when the triage reply is not valid JSON."""

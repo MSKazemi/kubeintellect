@@ -4,6 +4,15 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
+#: The `namespace` of an object that has none (a Node), in observations and findings. The
+#: parentheses are load-bearing: no real namespace can be spelled this way.
+CLUSTER_SCOPE = "(cluster)"
+
+#: The `kind` of the marker a watch stream sends when it drops: from here on, the statuses it
+#: delivered are old news. `namespace` is the stream's scope ("" = every namespace) and
+#: `fields["resource_kind"]` the observation kind it carried.
+WATCH_GAP = "watch_gap"
+
 
 @dataclass(frozen=True)
 class Observation:
@@ -12,15 +21,18 @@ class Observation:
     kind:
       pod_status  — fields: {"status": "<computed STATUS column value>"}
       event       — fields: {"reason", "message", "involved_kind", "event_type"}
-      node_status — fields: {"status": "Ready" | "NotReady" | ...}
+      node_status — fields: {"status": "Ready" | "NotReady" | "Unknown"[,SchedulingDisabled],
+                             "healthy": bool, "watch_type": ...}
       metric      — fields: {"promql": "<expr>", "labels": {...}, "value": float}
+      watch_gap   — fields: {"resource_kind": "pod_status" | "node_status"}; no object
     """
     kind: str
     cluster_id: str
     namespace: str
     name: str
     fields: dict = field(default_factory=dict)
-    ts: float = field(default_factory=time.time)
+    ts: float = field(default_factory=time.time)   # when it was received
+    event_time: float | None = None                # when an Event happened, if it says
 
 
 # `kubectl get pods` prints "Terminating" for a pod under deletion only while its phase is
@@ -37,6 +49,33 @@ def _condition_is_true(status: dict, kind: str) -> bool:
         if cond.get("type") == kind:
             return cond.get("status") == "True"
     return False
+
+
+_NODE_PROBLEM_CONDITIONS = ("MemoryPressure", "DiskPressure", "PIDPressure", "NetworkUnavailable")
+
+
+def node_display_status(node: dict) -> str:
+    """The node's STATUS: `Ready`, `NotReady` or `Unknown`, plus `,SchedulingDisabled`.
+
+    Unlike `kubectl get nodes`, a Ready condition that is `Unknown` or absent reads `Unknown`, not
+    `NotReady`: nobody can say what state that node is in.
+    """
+    ready = next(
+        (c.get("status") for c in node.get("status", {}).get("conditions") or []
+         if c.get("type") == "Ready"), None)
+    status = {"True": "Ready", "False": "NotReady"}.get(str(ready), "Unknown")
+    if node.get("spec", {}).get("unschedulable"):
+        status += ",SchedulingDisabled"
+    return status
+
+
+def node_is_healthy(node: dict) -> bool:
+    """Ready, with no problem condition reported as anything but `False`."""
+    conditions = node.get("status", {}).get("conditions") or []
+    return _condition_is_true(node.get("status", {}), "Ready") and all(
+        c.get("status") == "False" for c in conditions
+        if c.get("type") in _NODE_PROBLEM_CONDITIONS
+    )
 
 
 def pod_display_status(pod: dict) -> str:

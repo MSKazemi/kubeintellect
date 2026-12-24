@@ -34,6 +34,35 @@ _DNS_KEYWORDS = ("Name or service not known", "nodename nor servname", "getaddri
 # ── Module logger ──────────────────────────────────────────────────────────────
 _logger = logging.getLogger(__name__)
 
+# ── Approval replies ──────────────────────────────────────────────────────────
+# The words the server reads as an answer to a pending approval (`app/agent/hitl.py`).
+_GATE_REPLIES = frozenset({
+    "yes", "approve", "approved", "do it", "yes do it", "go ahead", "confirm", "ok", "okay",
+    "sure", "proceed", "run it",
+    "no", "deny", "denied", "cancel", "abort", "stop", "nope", "don't", "dont",
+    "approve all", "auto approve", "auto-approve", "yes to all", "approve everything",
+    "skip approval", "bypass hitl", "/auto-approve",
+})
+
+# Failures that happen before a single byte of the request leaves this machine.
+_NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+
+def is_gate_reply(text: str) -> bool:
+    """True when the server would read *text* as the answer to a pending approval."""
+    return text.strip().strip("\"'").strip().rstrip(".!").strip().lower() in _GATE_REPLIES
+
+
+def safe_to_resend(content: str, exc: BaseException) -> bool:
+    """Whether a failed request may be sent again.
+
+    An approval reply answers *whatever* is waiting when it arrives. If the first copy reached the
+    server, ran the change and stopped at the next gate, a second copy approves a command nobody
+    has seen. So once it may have been delivered, it is not repeated.
+    """
+    return isinstance(exc, _NEVER_SENT) or not is_gate_reply(content)
+
+
 # ── Debug mode ────────────────────────────────────────────────────────────────
 _debug: bool = False
 
@@ -68,7 +97,10 @@ def describe_error(url: str, exc: Exception) -> str:
 # ── Debug event hooks ─────────────────────────────────────────────────────────
 
 def _hook_request(request: httpx.Request) -> None:
-    safe_headers = {k: v for k, v in request.headers.items() if k.lower() != "authorization"}
+    safe_headers = {
+        k: v for k, v in request.headers.items()
+        if k.lower() not in ("authorization", "api-key")
+    }
     body = request.content.decode("utf-8", errors="replace")
     _logger.debug("→ %s %s  headers=%s", request.method, request.url, safe_headers)
     if body:

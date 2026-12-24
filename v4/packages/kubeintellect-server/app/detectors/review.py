@@ -133,11 +133,15 @@ async def list_detectors(status: str | None = None, cluster_id: str = "global") 
 
 
 async def _set_status(name: str, status: str, reviewer: str, cluster_id: str) -> bool:
+    """False means the store was read and holds no such detector.
+
+    Raises `DetectorStoreUnavailable` when the change could not be made or confirmed.
+    """
     from app.memory import service
 
     pool = service._pool
     if pool is None:
-        return False
+        raise DetectorStoreUnavailable("no memory pool — the detector store is not configured")
     try:
         result = await pool.execute(
             "UPDATE detectors SET status = $1, reviewed_by = $2"
@@ -150,7 +154,9 @@ async def _set_status(name: str, status: str, reviewer: str, cluster_id: str) ->
         return ok
     except Exception as exc:
         logger.warning(f"detector_review: set_status failed: {exc}")
-        return False
+        raise DetectorStoreUnavailable(
+            f"detector store update failed ({type(exc).__name__})"
+        ) from exc
 
 
 async def promote_candidate(name: str, reviewer: str, cluster_id: str = "global") -> bool:

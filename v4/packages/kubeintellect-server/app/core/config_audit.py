@@ -45,6 +45,7 @@ import re
 
 from app.core.config import settings
 from app.core.public_keys import is_public_api_key
+from app.sensorium.observations import CLUSTER_SCOPE
 
 # RFC 1123 label — what the Kubernetes API server accepts as a namespace name.
 _RFC1123_LABEL = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
@@ -124,7 +125,8 @@ def autonomy_override_problems() -> list[str]:
         key = ns.strip().lower()
         # The empty key is left alone on purpose: `level_for_namespace("")` is the cluster-scoped
         # lookup, so `=A0` genuinely pins cluster-scoped objects. Undocumented, but not inert.
-        if key and not _legal_namespace(key):
+        # `CLUSTER_SCOPE` is the other key that is no namespace name and still matches.
+        if key and key != CLUSTER_SCOPE and not _legal_namespace(key):
             hint = ""
             if "*" in key or "?" in key:
                 hint = (" Globs are supported by AUTONOMY_A3_ALLOWLIST but NOT here — the lookup "

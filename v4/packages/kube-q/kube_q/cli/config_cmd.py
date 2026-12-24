@@ -27,6 +27,7 @@ from kube_q.core.config import (
     config_sources,
     load_config,
     validate_config,
+    write_private,
 )
 from kube_q.invocation import as_invoked, command_name
 
@@ -74,7 +75,7 @@ def _read_env_file(path: Path) -> list[str]:
 
 def _write_env_file(path: Path, lines: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    write_private(path, "\n".join(lines) + ("\n" if lines else ""))
 
 
 def _set_key(path: Path, env_key: str, value: str) -> None:
@@ -319,7 +320,7 @@ def cmd_profile_new(name: str) -> int:
     if path.exists():
         console.print(f"[yellow]Profile already exists:[/yellow] {path}")
         return 1
-    path.write_text(_PROFILE_TEMPLATE, encoding="utf-8")
+    write_private(path, _PROFILE_TEMPLATE)
     console.print(f"[green]✓[/green] Created [bold]{path}[/bold]")
     console.print(
         f"[dim]Use it with:[/dim]\n  [yellow]{command_name()} --profile {name}[/yellow]\n"
@@ -348,7 +349,14 @@ def cmd_profile_show(name: str) -> int:
         console.print(f"[red]No such profile:[/red] {path}")
         return 1
     console.print(f"[dim]# {path}[/dim]")
-    console.print(path.read_text(encoding="utf-8").rstrip())
+    shown = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.partition("=")
+        if sep and not line.lstrip().startswith("#"):
+            line = f"{key}={_mask(key.strip().upper(), value.strip())}"
+        shown.append(line)
+    # markup=False: a value containing "[...]" is part of the file, not a style tag.
+    console.print("\n".join(shown).rstrip(), markup=False)
     return 0
 
 

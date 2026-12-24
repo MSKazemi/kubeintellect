@@ -37,7 +37,7 @@ All configuration is read from the `.env` file — nothing is baked into the ima
 
 ```bash
 git clone https://github.com/mskazemi/kubeintellect
-cd kubeintellect
+cd kubeintellect/v4
 ```
 
 ---
@@ -88,6 +88,9 @@ docker compose up -d
 ```
 
 The first run pulls `ghcr.io/mskazemi/kubeintellect:latest` (~400 MB). Subsequent starts are instant.
+
+The ports are published on `127.0.0.1` only. To connect from another machine, see
+[Reaching the stack from another machine](#reaching-the-stack-from-another-machine).
 
 Verify the server is healthy:
 
@@ -154,10 +157,9 @@ Grafana is available at <http://localhost:3000> — datasources are pre-configur
 
 Starts a self-hosted Langfuse instance for inspecting every LLM call the agent makes. The project and API keys are created **automatically** — you no longer need to log into the UI and copy keys by hand.
 
-First, provision the shared Langfuse project and keys. From the `v4` directory:
+First, provision the shared Langfuse project and keys:
 
 ```bash
-cd v4
 make langfuse-provision
 ```
 
@@ -191,6 +193,48 @@ docker compose up -d
 ```bash
 docker compose --profile monitoring --profile tracing up -d
 ```
+
+---
+
+## Reaching the stack from another machine
+
+Every port the Compose file publishes is bound to `127.0.0.1`, so only the machine running
+the stack can reach it.
+
+!!! warning "Behaviour change"
+
+    Earlier versions of this Compose file published the ports on every network interface.
+    If you connect from another machine (`kq --url http://HOST:8000`, a browser on
+    Grafana or Langfuse, a Postgres client), that connection is now refused until you do
+    one of the following.
+
+An SSH tunnel needs no change to the stack:
+
+```bash
+ssh -L 8000:localhost:8000 <user>@<host>     # then: kq --url http://localhost:8000
+```
+
+To publish on the network instead, set `KI_BIND_ADDRESS` in `.env` (or in the shell) and
+run `docker compose up -d` again:
+
+```bash
+KI_BIND_ADDRESS=192.0.2.10    # one of this host's addresses; 0.0.0.0 means all of them
+```
+
+The variable moves **all** the published ports together: the API (which holds your
+kubeconfig), Postgres, Prometheus, Loki, Grafana (anonymous **Admin**) and Langfuse. Before
+you set it, set a strong `POSTGRES_PASSWORD` and API keys, and restrict access with a
+firewall. If you name a single address rather than `0.0.0.0`, the `localhost` URLs on this
+page stop working on the host itself.
+
+Services reach each other over the Compose network, which this setting does not affect.
+
+!!! note
+
+    On Docker Engine older than 28.0.0, other hosts on the same network segment can reach
+    ports published to `127.0.0.1`
+    ([Docker docs](https://docs.docker.com/engine/network/port-publishing/)). Upgrade the
+    engine if that matters to you.
 
 ---
 

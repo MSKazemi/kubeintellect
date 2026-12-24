@@ -335,7 +335,8 @@ disabled — there is no `decision_log` in the SQLite schema. The server logs
 is missing on Postgres, run `kubeintellect db-init`. The
 [morning digest](autonomy.md#the-morning-digest) reports this state explicitly
 rather than as a quiet watch — an empty digest and an unrecorded one are
-different answers.
+different answers. The digest is marked incomplete in the same way when the
+recorder cannot reach the database or has lost events.
 
 ### When the recorder is not running
 

@@ -135,6 +135,7 @@ def _files_this_tree_ships(rootdir: Path, subdir: str, pattern: str) -> set[Path
             capture_output=True,
             text=True, encoding="utf-8",
             timeout=60,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -196,10 +197,9 @@ def _evaluation_harness_tests(rootdir: Path) -> list[str]:
 def _collect_count(rootdir: Path) -> int | None:
     """Number of tests pytest *collects* under *rootdir* — collection only, nothing runs.
 
-    Returns ``None`` if collection could not be performed at all (no venv, pytest missing),
-    so a developer without the workspace installed still gets the rest of the checks rather
-    than a hard crash. A collection *error* is different from an absent pytest and is
-    reported by the caller.
+    Returns ``None`` if collection could not be performed (no venv, pytest missing) or did
+    not succeed. A collection error still prints "N tests collected" for the modules that
+    did import, so a non-zero exit status means there is no count at all, not a smaller one.
     """
     ignores = [f"--ignore={path}" for path in _files_on_disk_only(rootdir, "tests", "test_*.py")]
     # Count what a CLONE collects, not what this machine does. tests/conftest.py drops the
@@ -215,8 +215,11 @@ def _collect_count(rootdir: Path) -> int | None:
             capture_output=True,
             text=True, encoding="utf-8",
             timeout=300,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
         return None
     m = re.search(r"(\d+) tests? collected", proc.stdout)
     if not m:
@@ -247,8 +250,13 @@ def _format_drift_count() -> int | None:
             capture_output=True,
             text=True, encoding="utf-8",
             timeout=300,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
+        return None
+    # 0 = nothing to rewrite, 1 = something to rewrite. Anything else is a ruff error, and a
+    # file it could not parse is missing from whatever count it printed.
+    if proc.returncode not in (0, 1):
         return None
     m = re.search(r"(\d+) files? would be reformatted", proc.stdout)
     if m:
@@ -285,7 +293,7 @@ def _measured_claims() -> tuple[list[_Claim], list[str]]:
         if actual is None:
             notes.append(
                 f"SKIP {label}: could not collect tests under {rootdir} "
-                "(no venv?) — count not verified"
+                "(no venv, or a collection error) — count not verified"
             )
             continue
         claims.append(("root:AGENTS.md", pattern, actual, f"{label} test count"))

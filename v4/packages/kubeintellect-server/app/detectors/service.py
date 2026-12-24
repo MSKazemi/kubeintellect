@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 
 from app.detectors.engine import DetectorEngine, load_db_detectors, load_detectors
+from app.sensorium.observations import WATCH_GAP
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -149,7 +150,8 @@ async def start_sensorium() -> None:
 
     def _sink(obs):
         _engine.process(obs)
-        enqueue_observation(obs)
+        if obs.kind != WATCH_GAP:   # about the stream, not about anything in the cluster
+            enqueue_observation(obs)
 
     _tasks.extend(await start_watchers(cluster_id, _sink))
     _absence, _absence_detail = RUNNING, ""
@@ -231,6 +233,13 @@ async def _db_refresh_loop(cluster_id: str) -> None:
 
 async def stop_sensorium(reason: str = STOPPED, detail: str = "") -> None:
     global _engine, _absence, _absence_detail, _last_db_counts
+    if reason == STANDBY:
+        # Leadership is gone, not just the watch streams: investigations already running lose their writes too.
+        from app.autonomy import fence
+
+        fenced = fence.stand_down()
+        if fenced:
+            logger.warning(f"sensorium: standing down — writes refused for {fenced} running investigation(s)")
     for task in _tasks:
         task.cancel()
     _tasks.clear()

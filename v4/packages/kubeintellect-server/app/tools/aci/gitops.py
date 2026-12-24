@@ -40,6 +40,7 @@ def _default_runner(argv: list[str]) -> tuple[int, str]:
             encoding="utf-8",
             errors="replace",
             timeout=_DEFAULT_TIMEOUT_S,
+            check=False,
         )
     except subprocess.TimeoutExpired:
         # Non-zero + a readable reason: push failure surfaces to the caller, and a `gh` timeout

@@ -10,6 +10,16 @@ Semantics (per design/v4/detector-predicates.md):
   (state transition), allowing a future re-fire. Event-armed keys clear after
   a TTL without new matches (events are discrete — there is no "recovered"
   event to observe).
+- **Nodes**: a node still matching stays held, however quiet the stream, so a relist does not
+  re-fire it. A key an Event armed is cleared only by a fully healthy node; `Unknown` clears
+  nothing.
+- **Composite blocks** (#21, `composite.py`): `all_of` / `none_of` / `window_seconds` over
+  one object's watch observations. A status nobody has observed satisfies nothing, under
+  AND or NOT.
+- **Watch gaps**: when a Pod or Node watch drops, what it said is old. Composite statuses become
+  unknown, and a key a status armed does not fire on the clock until that object is seen again.
+  An object not seen `_RELIST_SETTLE` seconds after the watch started delivering again was
+  deleted in the gap: its state is dropped. A watch that delivers nothing proves nothing.
 - **Zero tokens**: nothing in this module calls an LLM. Firings become
   Findings: an in-memory ring (served by /v1/findings) plus a flight-recorder
   entry under episode "findings:<cluster_id>".
@@ -25,6 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from collections import deque
 from collections.abc import Callable
@@ -32,8 +43,9 @@ from dataclasses import dataclass, field, replace
 
 from app.core.config import settings
 from app.db import flight_recorder
+from app.detectors.composite import CompositeTracker, Due
 from app.detectors.models import EVALUATED_PREDICATE_KEYS, DetectBlock, Finding, TrendPredicate
-from app.sensorium.observations import Observation
+from app.sensorium.observations import CLUSTER_SCOPE, WATCH_GAP, Observation
 from app.tools.prometheus_tool import query_prometheus_series, query_prometheus_vector
 from app.utils.logger import get_logger
 from app.utils.redact import redact_secrets
@@ -42,6 +54,7 @@ logger = get_logger(__name__)
 
 _EVENT_ARM_TTL = 600.0   # seconds an event-armed key survives without a new match
 _TICK_INTERVAL = 1.0
+_RELIST_SETTLE = 60.0    # how long a reconnected watch has to list the objects that still exist
 _TREND_INTERVAL = 60.0       # range queries are expensive — poll once a minute
 _PROMQL_INTERVAL = 30.0      # instant queries; overridden by PROMQL_DETECTION_INTERVAL_SECONDS
 _PROMQL_MIN_INTERVAL = 5.0   # floor: a 0 or negative setting must not become a hot loop
@@ -55,6 +68,8 @@ _PROMQL_OBJECT_LABELS = (
     "job_name", "cronjob", "horizontalpodautoscaler", "service", "endpoint", "resourcequota",
     "container", "instance",
 )
+# A query about node metrics, for a result whose metric name a function or arithmetic dropped.
+_NODE_METRIC_IN_QUERY = re.compile(r"\bkube_node_|\bnode_[a-z0-9_]+\s*[{\[]")
 _PREDICTED_REFIRE_TTL = 1800.0   # don't re-emit the same prediction within this window
 
 _FINDINGS_RING_SIZE = 500
@@ -67,6 +82,9 @@ class _KeyState:
     fired: bool = False
     evidence: str = ""
     source: str = "watch"
+    held: bool = False        # a node status matches right now: the level does not expire
+    level: str = ""           # the status observation kind that matched; "" = only Events did
+    unconfirmed: tuple[str, str] | None = None   # the dropped watch not yet seen again
 
 
 @dataclass
@@ -85,7 +103,13 @@ class DetectorEngine:
     _shadow_states: dict[tuple[str, str, str], _KeyState] = field(default_factory=dict)
     _predicted_fired: dict[tuple[str, str, str], float] = field(default_factory=dict)
     _shadow_predicted_fired: dict[tuple[str, str, str], float] = field(default_factory=dict)
+    _composites: CompositeTracker = field(
+        default_factory=lambda: CompositeTracker(_EVENT_ARM_TTL))
+    _shadow_composites: CompositeTracker = field(
+        default_factory=lambda: CompositeTracker(_EVENT_ARM_TTL))
     _tick_task: asyncio.Task | None = None
+    # Dropped watch scope → when it first delivered again (None: it has not).
+    _relisted: dict[tuple[str, str], float | None] = field(default_factory=dict)
     # Predictive-detection visibility (ADR-010). None ⇒ the last trend sweep reached Prometheus.
     # Set ⇒ it did not, and every "no prediction" since then is an absence of evidence, not
     # evidence of absence. Surfaced by GET /v1/findings as `predictive: blind`.
@@ -103,13 +127,27 @@ class DetectorEngine:
 
     def process(self, obs: Observation) -> list[Finding]:
         """Feed one observation; returns any findings fired synchronously."""
+        if obs.kind == WATCH_GAP:
+            self._watch_lost(obs)
+            return []
         now = obs.ts
+        if self._relisted and obs.kind in ("pod_status", "node_status"):
+            for scope, since in self._relisted.items():
+                if since is None and scope[0] == obs.kind and scope[1] in ("", obs.namespace):
+                    self._relisted[scope] = now
         fired: list[Finding] = []
-        deleted = obs.kind == "pod_status" and obs.fields.get("watch_type") == "DELETED"
+        deleted = _is_deletion(obs)
         for det in self.detectors:
+            if det.composite is not None:
+                due = self._composites.observe(det, obs, _summarise)
+                if due is not None:
+                    fired.append(self._fire_composite(det, due))
+                continue
             key = (det.playbook, obs.namespace, obs.name)
             matched = any(p.matches(obs) for p in det.watch_predicates)
             state = self._states.get(key)
+            if state is not None and obs.kind == state.level:
+                state.unconfirmed = None
 
             if deleted:
                 # A DELETED watch event proves the object is gone — its
@@ -130,9 +168,12 @@ class DetectorEngine:
                     self._states[key] = state
                 else:
                     state.last_match = now
+                state.held = state.held or obs.kind == "node_status"
+                if obs.kind in ("pod_status", "node_status"):
+                    state.level = obs.kind
                 if not state.fired and now - state.armed_at >= det.debounce_seconds:
                     fired.append(self._fire(det, obs.namespace, obs.name, state))
-            elif state is not None and obs.kind == "pod_status":
+            elif state is not None and _clears(state, obs):
                 # Contradicting steady-state signal — the condition cleared.
                 # (Only pod/node status observations are continuous; a
                 # non-matching *event* says nothing about recovery.)
@@ -149,11 +190,18 @@ class DetectorEngine:
         the watchtower callback (on_finding) is never invoked for it.
         """
         now = obs.ts
-        deleted = obs.kind == "pod_status" and obs.fields.get("watch_type") == "DELETED"
+        deleted = _is_deletion(obs)
         for det in self.shadow_detectors:
+            if det.composite is not None:
+                due = self._shadow_composites.observe(det, obs, _summarise)
+                if due is not None:
+                    self._fire_composite(det, due, shadow=True)
+                continue
             key = (det.playbook, obs.namespace, obs.name)
             matched = any(p.matches(obs) for p in det.watch_predicates)
             state = self._shadow_states.get(key)
+            if state is not None and obs.kind == state.level:
+                state.unconfirmed = None
             if deleted:
                 if state is not None and any(
                     p.kind in ("Pod", "Node") for p in det.watch_predicates
@@ -166,11 +214,42 @@ class DetectorEngine:
                     self._shadow_states[key] = state
                 else:
                     state.last_match = now
+                state.held = state.held or obs.kind == "node_status"
+                if obs.kind in ("pod_status", "node_status"):
+                    state.level = obs.kind
                 if not state.fired and now - state.armed_at >= det.debounce_seconds:
                     self._emit_shadow(det, obs.namespace, obs.name, state)
-            elif state is not None and obs.kind == "pod_status":
+            elif state is not None and _clears(state, obs):
                 if any(p.kind in ("Pod", "Node") for p in det.watch_predicates):
                     del self._shadow_states[key]
+
+    def _watch_lost(self, obs: Observation) -> None:
+        """A status watch dropped: what it last said is no longer what the cluster is."""
+        scope = (obs.fields.get("resource_kind", ""), obs.namespace)
+        kind, namespace = scope
+        for states in (self._states, self._shadow_states):
+            for key, state in states.items():
+                if state.level == kind and namespace in ("", key[1]):
+                    state.unconfirmed = scope
+        self._composites.forget_status(scope)
+        self._shadow_composites.forget_status(scope)
+        self._relisted[scope] = None
+
+    def _expire_unlisted(self, now: float) -> None:
+        """Drop the state of objects deleted while their watch was disconnected."""
+        gone = {scope for scope, since in self._relisted.items()
+                if since is not None and now - since > _RELIST_SETTLE}
+        if not gone:
+            return
+        for states in (self._states, self._shadow_states):
+            for key, state in list(states.items()):
+                # A PromQL-armed key is settled by its own queries, not by the watch.
+                if state.unconfirmed in gone and state.source != "promql":
+                    del states[key]
+        self._composites.drop_unconfirmed(gone)
+        self._shadow_composites.drop_unconfirmed(gone)
+        for scope in gone:
+            del self._relisted[scope]
 
     def _emit_shadow(self, det: DetectBlock, namespace: str, name: str, state: _KeyState) -> Finding:
         state.fired = True
@@ -202,6 +281,7 @@ class DetectorEngine:
     def tick(self, now: float | None = None) -> list[Finding]:
         """Fire armed-and-debounced keys; expire stale event arms."""
         now = now if now is not None else time.time()
+        self._expire_unlisted(now)
         fired: list[Finding] = []
         for key, state in list(self._states.items()):
             playbook, namespace, name = key
@@ -216,10 +296,15 @@ class DetectorEngine:
                 if now - state.last_match > _EVENT_ARM_TTL:
                     del self._states[key]
                 continue
-            if not state.fired and now - state.armed_at >= det.debounce_seconds:
+            if (not state.fired and state.unconfirmed is None
+                    and now - state.armed_at >= det.debounce_seconds):
                 fired.append(self._fire(det, namespace, name, state))
-            elif state.fired and now - state.last_match > _EVENT_ARM_TTL:
+            elif state.fired and not state.held and now - state.last_match > _EVENT_ARM_TTL:
                 del self._states[key]  # stale — allow future re-fire
+        for det, due in self._composites.tick(self.detectors, now):
+            fired.append(self._fire_composite(det, due))
+        for det, due in self._shadow_composites.tick(self.shadow_detectors, now):
+            self._fire_composite(det, due, shadow=True)
         return fired
 
     # ── Internals ─────────────────────────────────────────────────────────────
@@ -242,6 +327,18 @@ class DetectorEngine:
             source=state.source,
         )
         return self._emit(finding)
+
+    def _fire_composite(self, det: DetectBlock, due: Due, shadow: bool = False) -> Finding:
+        finding = Finding(
+            playbook=det.playbook,
+            cluster_id=self.cluster_id,
+            namespace=due.namespace,
+            object_name=due.name,
+            evidence=due.evidence,
+            first_seen=due.armed_at,
+            source="shadow" if shadow else "watch",
+        )
+        return self._publish_shadow(finding) if shadow else self._emit(finding)
 
     def _emit(self, finding: Finding) -> Finding:
         """Common publish path: ring + flight recorder + watchtower callback."""
@@ -337,7 +434,7 @@ class DetectorEngine:
             return None
         if eta_min > tp.fire_if_eta_within_minutes:
             return None
-        namespace, name = _series_target(series, tp.object_label)
+        namespace, name = _series_target(series, tp.object_label, tp.metric)
         key = (det.playbook, namespace, name)
         refired = self._shadow_predicted_fired if shadow else self._predicted_fired
         last = refired.get(key)
@@ -436,7 +533,7 @@ class DetectorEngine:
                     )
                     continue
                 for s in series:
-                    matched.setdefault(_promql_target(s), _promql_evidence(query, s))
+                    matched.setdefault(_promql_target(s, query), _promql_evidence(query, s))
             fired += self._settle_promql(det, matched, complete, now, shadow)
 
         self.promql_last_sweep_at = now
@@ -554,9 +651,25 @@ def _extract_samples(series: dict) -> list[tuple[float, float]]:
     return out
 
 
-def _series_target(series: dict, object_label: str | None) -> tuple[str, str]:
+def _is_node_series(labels: dict, query: str) -> bool:
+    """Is this series about a node? Then its `pod`/`namespace` labels name the exporter.
+
+    Pod metrics carry a `node` label too, so the label alone does not settle it; the metric does.
+    A name with `:` is a recording rule, and those starting `node_` are about containers.
+    """
+    if not labels.get("node"):
+        return False
+    name = str(labels.get("__name__") or "")
+    if name:
+        return ":" not in name and name.startswith(("kube_node_", "node_"))
+    return bool(_NODE_METRIC_IN_QUERY.search(query)) and "kube_pod_" not in query
+
+
+def _series_target(series: dict, object_label: str | None, query: str = "") -> tuple[str, str]:
     labels = series.get("metric", {}) or {}
-    namespace = labels.get("namespace") or "cluster"
+    if not object_label and _is_node_series(labels, query):
+        return CLUSTER_SCOPE, str(labels["node"])
+    namespace = labels.get("namespace") or CLUSTER_SCOPE
     if object_label:
         name = labels.get(object_label) or "unknown"
     else:
@@ -571,18 +684,23 @@ def _series_target(series: dict, object_label: str | None) -> tuple[str, str]:
     return namespace, name
 
 
-def _promql_target(series: dict) -> tuple[str, str]:
+def _promql_target(series: dict, query: str = "") -> tuple[str, str]:
     """(namespace, object) for one element of a PromQL result vector.
 
     The first label in `_PROMQL_OBJECT_LABELS` names the object. A series carrying none of them
     is keyed by its full label set instead of `"unknown"`: two different series must never share
     a debounce key, or the second one could never fire while the first is held.
+
+    A series about a node is cluster-scoped and named by its `node` label, ahead of any `pod`
+    label: its `pod` and `namespace` labels, if any, are the exporter's.
     """
     labels = series.get("metric", {}) or {}
-    namespace = labels.get("namespace") or "cluster"
+    if _is_node_series(labels, query):
+        return CLUSTER_SCOPE, str(labels["node"])
+    namespace = labels.get("namespace") or CLUSTER_SCOPE
     for label in _PROMQL_OBJECT_LABELS:
         if labels.get(label):
-            return namespace, str(labels[label])
+            return (CLUSTER_SCOPE if label == "node" else namespace), str(labels[label])
     rest = sorted((k, v) for k, v in labels.items() if k not in ("__name__", "namespace"))
     if not rest:
         return namespace, str(labels.get("__name__") or "cluster")
@@ -613,6 +731,21 @@ def promql_unavailable_reason() -> str | None:
     if not (settings.PROMETHEUS_URL or "").strip():
         return "PROMETHEUS_URL is not set"
     return None
+
+
+def _is_deletion(obs: Observation) -> bool:
+    return obs.kind in ("pod_status", "node_status") and obs.fields.get("watch_type") == "DELETED"
+
+
+def _clears(state: _KeyState, obs: Observation) -> bool:
+    """Does this non-matching observation show that the armed condition is over?"""
+    if obs.kind == "pod_status":
+        return True
+    if obs.kind != "node_status" or obs.fields.get("status", "").startswith("Unknown"):
+        return False                       # an unknown node is not a recovered one
+    # A key a status armed ends when the status stops matching. A key only an Event armed (disk
+    # pressure leaves the node Ready) ends only when nothing about the node is wrong.
+    return state.held or bool(obs.fields.get("healthy"))
 
 
 # A Kubernetes event `message` is arbitrary cluster text: mount failures name Secrets, image

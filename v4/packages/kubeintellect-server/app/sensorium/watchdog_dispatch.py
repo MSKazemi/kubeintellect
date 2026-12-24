@@ -18,6 +18,7 @@ from typing import Any
 from langchain_core.messages import HumanMessage
 
 from app.agent.state import PlanStep
+from app.core.usage import TokenMeterCallback, metered
 from app.sensorium.change_watchdog import WatchdogTask, set_dispatch
 from app.utils.logger import get_logger
 
@@ -54,7 +55,13 @@ async def investigate(task: WatchdogTask, *, runner: Runner | None = None) -> An
     else:
         active = runner
     try:
-        return await active(_watchdog_state(task), {})  # type: ignore[arg-type]  # partial CortexState
+        # No graph run and no request is behind this, so it binds its own meter and attaches the
+        # token callback itself; without both, these model calls are missing from the metrics.
+        with metered():
+            return await active(
+                _watchdog_state(task),  # type: ignore[arg-type]  # partial CortexState
+                {"callbacks": [TokenMeterCallback()]},
+            )
     except Exception as exc:
         logger.warning("watchdog investigation failed for %s: %s", task.target, exc)
         return None

@@ -35,6 +35,7 @@ import json
 import re
 import time
 
+from app.core.usage import record_unmetered_reply
 from app.detectors.models import (
     EVALUATED_PREDICATE_KEYS,
     DetectBlock,
@@ -49,6 +50,7 @@ from app.detectors.predicate_shape import (
     trend_liveness_errors,
 )
 from app.utils.logger import get_logger
+from app.cortex.models import reply_text
 
 logger = get_logger(__name__)
 
@@ -146,11 +148,21 @@ class CompilerUnavailable(RuntimeError):
     """
 
 
+def _can_pin(llm) -> bool:
+    """False for a Claude model that rejects `temperature`; the call then goes out unpinned."""
+    from app.core.config import settings
+    from app.cortex.models import takes_temperature
+
+    return settings.LLM_PROVIDER != "anthropic" or takes_temperature(_model_name(llm) or "")
+
+
 def _authoring_llm():
-    """(model, model pinned to `COMPILE_TEMPERATURE` for this call only)."""
+    """(model, model pinned to `COMPILE_TEMPERATURE` for this call only, where it can be)."""
     from app.cortex.models import get_specialist_llm
 
     llm = get_specialist_llm()
+    if not _can_pin(llm):
+        return llm, llm
     bind = getattr(llm, "bind", None)
     if not callable(bind):
         # Every LangChain chat model has `bind`. Refusing here rather than calling the model
@@ -198,6 +210,7 @@ async def compile_nl_to_detect_block(description: str) -> tuple[dict | None, dic
         resp = await llm.ainvoke(
             [SystemMessage(content=system), HumanMessage(content=description)]
         )
+        record_unmetered_reply(resp)
     except CompilerUnavailable:
         raise
     except Exception as exc:
@@ -207,12 +220,12 @@ async def compile_nl_to_detect_block(description: str) -> tuple[dict | None, dic
     provenance = {
         "description_sha256": description_digest(description),
         "model": _model_name(base),
-        "temperature": COMPILE_TEMPERATURE,
+        "temperature": COMPILE_TEMPERATURE if _can_pin(base) else None,
         "compiled_at": time.time(),
         # Which prompt compiled it: the same prose compiles differently when `promql` is offered.
         "promql_offered": system is not _AUTHORING_SYSTEM,
     }
-    return _parse_detect_json(getattr(resp, "content", "") or ""), provenance
+    return _parse_detect_json(reply_text(resp)), provenance
 
 
 def _parse_detect_json(text: str) -> dict | None:

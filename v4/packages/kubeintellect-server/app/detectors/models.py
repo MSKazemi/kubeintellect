@@ -5,8 +5,12 @@ import re
 import time
 import uuid
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from app.utils.logger import get_logger
+
+if TYPE_CHECKING:
+    from app.detectors.composite import Composite
 
 logger = get_logger(__name__)
 
@@ -104,6 +108,8 @@ class DetectBlock:
     #: authoring and review gates refuse them; the engine reports them.
     #: Empty for every block compiled from a playbook file; only `load_db_detectors` fills it.
     fires_on_healthy: tuple[str, ...] = ()
+    #: Set for an `all_of`/`none_of` block (#21), which then carries no other predicate.
+    composite: Composite | None = None
 
 
 @dataclass
@@ -142,6 +148,16 @@ def parse_detect_block(playbook_name: str, raw: dict | None) -> DetectBlock | No
     """Parse a playbook's `detect:` mapping. None/missing → not compiled (LLM-only)."""
     if not isinstance(raw, dict):
         return None
+
+    composite = None
+    if "all_of" in raw or "none_of" in raw:
+        from app.detectors.composite import parse_composite   # imports this module
+
+        try:
+            composite = parse_composite(raw)
+        except ValueError as exc:
+            logger.warning("detector %r not loaded: %s", playbook_name, exc)
+            return None
 
     def _compile(pattern: str | None) -> re.Pattern | None:
         return re.compile(pattern) if pattern else None
@@ -228,7 +244,7 @@ def parse_detect_block(playbook_name: str, raw: dict | None) -> DetectBlock | No
     # The 19 `promql:` queries in the shipped playbooks all sit alongside real
     # `watch_predicates`, so with PromQL detection off every shipped detector still fires
     # exactly as before; with it on, those queries add metric-side coverage.
-    if not predicates and not trends and not promql:
+    if not predicates and not trends and not promql and composite is None:
         return None
     return DetectBlock(
         playbook=playbook_name,
@@ -240,4 +256,5 @@ def parse_detect_block(playbook_name: str, raw: dict | None) -> DetectBlock | No
             raw, "debounce_seconds", 0, int, lambda v: v >= 0,
             "a negative debounce disables debouncing entirely rather than shortening it"),
         trend_predicates=tuple(trends),
+        composite=composite,
     )

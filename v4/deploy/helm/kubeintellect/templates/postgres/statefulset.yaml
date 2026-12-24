@@ -18,9 +18,17 @@ spec:
       labels:
         app.kubernetes.io/name: kubeintellect-postgres
     spec:
+      # Postgres never calls the Kubernetes API.
+      automountServiceAccountToken: false
       containers:
         - name: postgres
           image: {{ .Values.postgres.image }}
+          # The entrypoint starts as root, takes ownership of the volume and switches to the
+          # postgres user, so capabilities stay; only gaining new privileges is ruled out.
+          securityContext:
+            allowPrivilegeEscalation: false
+            seccompProfile:
+              type: RuntimeDefault
           ports:
             - containerPort: 5432
               name: postgres

@@ -15,10 +15,23 @@ spec:
   template:
     spec:
       restartPolicy: OnFailure
+      # Both containers only talk to Postgres: no API token, no root. 70 is `postgres` in the
+      # alpine image.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         # Wait for postgres to be ready before running schema migration
         - name: wait-for-postgres
           image: postgres:16-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
           command:
             - sh
             - -c
@@ -35,6 +48,10 @@ spec:
       containers:
         - name: db-init
           image: postgres:16-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
           command:
             - sh
             - -c

@@ -125,6 +125,14 @@ def recorder_status() -> dict:
     }
 
 
+def unwritten_loss() -> int:
+    """Events lost and not yet written into any chain as a `GAP_KIND` record.
+
+    A reader of `decision_log` cannot see these: there is no row for them yet.
+    """
+    return sum(count for count, _ in _pending_gaps.values())
+
+
 # ── Hash chain ────────────────────────────────────────────────────────────────
 
 def _canonical(episode_id: str, seq: int, kind: str, payload: dict) -> str:

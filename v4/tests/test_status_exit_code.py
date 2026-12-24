@@ -29,7 +29,7 @@ def board(tmp_path, monkeypatch, capsys):
 
     for var in (
         "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_ENDPOINT", "DATABASE_URL",
-        "PROMETHEUS_URL", "LOKI_URL", "GRAFANA_URL",
+        "PROMETHEUS_URL", "LOKI_URL", "GRAFANA_URL", "TEMPO_URL",
     ):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("LLM_PROVIDER", "openai")
@@ -151,3 +151,21 @@ class TestTheMessageIsActionable:
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
         _code, out = board()
         assert "exits 1 when any row is ✗" in out
+
+
+class TestTempoIsOnTheBoard:
+    def test_not_configured_is_not_a_failure(self, board, monkeypatch):
+        monkeypatch.delenv("TEMPO_URL", raising=False)
+        code, out = board()
+        assert code == 0, out
+        assert any(line.strip().startswith("Tempo:") and "not configured" in line for line in out.splitlines()), out
+
+    def test_unreachable_fails_the_command_without_echoing_credentials(self, board, monkeypatch):
+        monkeypatch.setenv("TEMPO_URL", "http://svc:hunter2@tempo.invalid:3200")
+        asked: list[str] = []
+        monkeypatch.setattr(cli, "_http_ok", lambda url, timeout=3.0: asked.append(url) or "tempo" not in url)
+        code, out = board()
+        assert code == 1, out
+        assert "tempo.invalid:3200" in out and "unreachable" in out
+        assert "hunter2" not in out
+        assert any(url.endswith("/ready") and "tempo" in url for url in asked), asked

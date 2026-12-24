@@ -28,6 +28,11 @@
 # ── Everything at once ────────────────────────────────────────────────────────
 #   docker compose --profile monitoring --profile tracing up -d
 #
+# ── Reaching the stack from another machine ──────────────────────────────────
+#   Every port below is published on 127.0.0.1 only. To publish them elsewhere, set
+#   KI_BIND_ADDRESS (in .env or the shell) to one of this host's addresses, or 0.0.0.0.
+#   It moves ALL the ports, including Postgres and the anonymous-Admin Grafana.
+#
 # ── Use a non-default kubeconfig ─────────────────────────────────────────────
 #   KUBECONFIG=/path/to/config docker compose up -d
 
@@ -38,7 +43,7 @@ services:
   kubeintellect:
     image: ghcr.io/mskazemi/kubeintellect:latest
     ports:
-      - "8000:8000"
+      - "${KI_BIND_ADDRESS:-127.0.0.1}:8000:8000"
     volumes:
       - ${KUBECONFIG:-~/.kube/config}:/home/app/.kube/config:ro
     env_file:
@@ -67,7 +72,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-kubeintellect}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
     ports:
-      - "5432:5432"
+      - "${KI_BIND_ADDRESS:-127.0.0.1}:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     restart: unless-stopped
@@ -89,7 +94,7 @@ services:
       - ./deploy/docker-compose/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     ports:
-      - "9090:9090"
+      - "${KI_BIND_ADDRESS:-127.0.0.1}:9090:9090"
     restart: unless-stopped
 
   loki:
@@ -100,7 +105,7 @@ services:
       - loki-data:/tmp/loki
     command: -config.file=/etc/loki/local-config.yaml
     ports:
-      - "3100:3100"
+      - "${KI_BIND_ADDRESS:-127.0.0.1}:3100:3100"
     restart: unless-stopped
 
   grafana:
@@ -110,7 +115,7 @@ services:
       - ./deploy/docker-compose/monitoring/grafana-datasources.yml:/etc/grafana/provisioning/datasources/ds.yml:ro
       - grafana-data:/var/lib/grafana
     ports:
-      - "3000:3000"
+      - "${KI_BIND_ADDRESS:-127.0.0.1}:3000:3000"
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
@@ -144,7 +149,7 @@ services:
     profiles: [tracing]
     image: langfuse/langfuse:latest
     ports:
-      - "3001:3000"
+      - "${KI_BIND_ADDRESS:-127.0.0.1}:3001:3000"
     environment:
       DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:-langfuse-local}@langfuse-db:5432/langfuse
       NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-changeme-local-secret-32chars!!}

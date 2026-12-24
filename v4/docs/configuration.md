@@ -153,6 +153,8 @@ KUBECONFIG_PATH=~/.kube/config          # change if your kubeconfig is elsewhere
 PROMETHEUS_URL=
 # e.g. http://loki.company.com
 LOKI_URL=
+# e.g. http://tempo.company.com:3200 (unset = no trace tool)
+TEMPO_URL=
 
 
 # ═══════════════════════════════════════════════════════
@@ -468,9 +470,29 @@ echo "KUBE_Q_API_KEY=ki-admin-xxx"     >> ~/.kube-q/.env
 |---|---|---|
 | `PROMETHEUS_URL` | `""` | Prometheus endpoint; enables PromQL queries |
 | `LOKI_URL` | `""` | Loki endpoint; enables LogQL queries |
+| `TEMPO_URL` | `""` | Grafana Tempo query endpoint; adds the read-only [`query_tempo`](#traces-grafana-tempo) tool. Unset = the tool does not exist. |
 | `GRAFANA_URL` | `""` | Grafana endpoint. Used only by the CLI to print dashboard links in `kubeintellect status` — the server never queries Grafana, so it is not a server setting. |
 
 `kubeintellect init` sets these automatically when you choose to install the observability stack (NodePort URLs on a Kind cluster). For in-cluster deployments `PROMETHEUS_URL`/`LOKI_URL` are set via Helm `values.yaml`.
+
+### Traces (Grafana Tempo)
+
+Set `TEMPO_URL` (Helm: `config.tempoUrl`) to Tempo's query API, usually port 3200, and restart.
+The agent then has `query_tempo`, which can search with
+[TraceQL](https://grafana.com/docs/tempo/latest/traceql/) and read one trace by id. It sends
+only `GET` requests, to `/api/search` and `/api/v2/traces/<id>`, so it needs a Tempo version
+that serves the v2 trace endpoint.
+
+- A Tempo that is unconfigured, unreachable or answering with something else is reported as an
+  error, never as "no traces".
+- `KUBECTL_BLOCKED_NAMESPACES` applies: a query naming a blocked namespace is refused, and spans
+  whose `k8s.namespace.name` (or `namespace`) attribute is blocked are dropped. Spans carrying
+  neither attribute are shown, so set `k8s.namespace.name` in your instrumentation or collector.
+- Credential-shaped values in span names, attributes, events and error messages are redacted.
+  This is pattern matching and cannot catch every secret (a bare literal in a SQL statement,
+  for example).
+- No authentication or tenant header is configurable. Basic auth can be given in the URL; a
+  multi-tenant Tempo that requires `X-Scope-OrgID` needs a proxy that adds it.
 
 If empty, kubectl-based queries still work — only metrics and log queries are unavailable.
 
@@ -611,7 +633,7 @@ and the Anthropic model provider.
 |---|---|---|
 | `FLIGHT_RECORDER_ENABLED` | `true` | Append-only, hash-chained decision log of every non-token event, keyed by episode (= session). A recorder outage degrades auditability, never availability. Requires PostgreSQL. |
 | `SENSORIUM_ENABLED` | `true` | Always-on `kubectl --watch` perception feeding the detector engine (known-failure detection with zero LLM tokens). Degrades gracefully when kubectl/RBAC is unavailable. |
-| `SENSORIUM_WATCH_NAMESPACES` | *empty (all)* | Namespaces the watch streams cover, comma-separated. Empty means `-A`. **This is the one lever that scales perception on a large cluster, and it works by watching less** — `get pods -A --watch` relists the entire cluster on every reconnect (ADR-020). ⚠️ Scoping is a deliberate blind spot: `kq findings` and the morning digest report the scope as a perception gap, because an empty findings list from a scoped sensorium is not a statement about the cluster. |
+| `SENSORIUM_WATCH_NAMESPACES` | *empty (all)* | Namespaces the pod and event watch streams cover, comma-separated. Empty means `-A`. Nodes have no namespace and are always watched. **This is the one lever that scales perception on a large cluster, and it works by watching less** — `get pods -A --watch` relists the entire cluster on every reconnect (ADR-020). ⚠️ Scoping is a deliberate blind spot: `kq findings` and the morning digest report the scope as a perception gap, because an empty findings list from a scoped sensorium is not a statement about the cluster. |
 | `SENSORIUM_QUEUE_MAXSIZE` | `10000` | Bounded buffer between the watch streams and the detector engine. Past this depth the **oldest** observation is dropped and a shed counter increments, so an overloaded sensorium reports lossy detection instead of growing until the container is OOMKilled. A warning is logged once at 80% of this depth — while nothing has been shed yet and there is still time to act. |
 | `MEMORY_OBS_QUEUE_MAXSIZE` | `10000` | The **second** bounded buffer on the same observation stream. The sensorium sink calls both `engine.process()` and `enqueue_observation()`; the latter feeds this queue, drained onto the knowledge graph. Drops here are counted and reported as `observations_dropped` on `/healthz`. ⚠️ Raise it **together with** `SENSORIUM_QUEUE_MAXSIZE` — widening only one leaves the narrower queue dropping at its old depth, and the shed counter you were watching goes quiet while observations keep being lost. |
 | `MEMORY_HIERARCHY_ENABLED` | `true` | Episodic (L1) + temporal knowledge-graph (L2) memory with a consolidation worker. PostgreSQL-native. |
@@ -660,6 +682,7 @@ and the Anthropic model provider.
 | `PREFERENCE_INFER_MIN_OCCURRENCE` | `3` | How many times a behaviour must recur before it's inferred as a preference. |
 | `CORTEX_V4_ENABLED` | `false` | Enables the Cortex reasoning graph (triage → gather loop → synthesize → remember; with `SELF_GOVERN_ENABLED`, synthesize → ground_check → remember). When `false`, the default ReAct graph (the V2 graph in code and logs) is used. |
 | `CORTEX_MAX_GATHER_ROUNDS` | `8` | Bound on gather-loop LLM↔tool iterations per turn. |
+| `KI_POST_CHANGE_SETTLE_SECONDS` | `30` | After an approved change the Cortex graph waits this long, reads the pods of the changed namespaces again and gives them to the model writing the answer. `0` turns the wait off. |
 
 ### Predictive detection (ADR-010)
 

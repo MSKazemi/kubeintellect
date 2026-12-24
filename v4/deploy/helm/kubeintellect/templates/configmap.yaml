@@ -38,6 +38,7 @@ data:
   # Observability — URLs of Prometheus and Loki in the target cluster (empty = not configured).
   PROMETHEUS_URL: {{ .Values.config.prometheusUrl | default "" | quote }}
   LOKI_URL: {{ .Values.config.lokiUrl | default "" | quote }}
+  TEMPO_URL: {{ .Values.config.tempoUrl | default "" | quote }}
   # Langfuse — KubeIntellect's internal LLM tracing.
   # Install charts/langfuse/ separately and set config.langfuseHost to its service URL.
   LANGFUSE_ENABLED: {{ .Values.config.langfuseEnabled | default false | toString | quote }}

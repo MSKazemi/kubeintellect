@@ -22,6 +22,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.utils.logger import get_logger
+from app.cortex.models import reply_text
 
 logger = get_logger(__name__)
 
@@ -105,7 +106,7 @@ async def build_brief(
             SystemMessage(content=_BRIEF_SYSTEM.format(level=level)),
             HumanMessage(content=f"ROOT CAUSE:\n{root_cause}\n\nEVIDENCE:\n{evidence}"),
         ])
-        obj = _parse_json_object(reply.content if isinstance(reply.content, str) else "")
+        obj = _parse_json_object(reply_text(reply))
         if obj is None:
             return _fallback(level)
         actions = _clean_list(obj.get("actions"))

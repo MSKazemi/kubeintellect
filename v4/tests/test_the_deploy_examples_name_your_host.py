@@ -61,6 +61,7 @@ def _run(generation: str, script: str, tmp_path: Path, **env: str):
         capture_output=True,
         encoding="utf-8",
         timeout=60,
+        check=False,
     )
     return result, log, out
 

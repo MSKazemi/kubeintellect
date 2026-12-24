@@ -181,7 +181,7 @@ make db-init      # schema.sql is idempotent
 Pin a released image tag rather than `latest`, so you know what is running:
 
 ```bash
-  --set-string image.tag="2.10.4"
+  --set-string image.tag="2.11.0"
 ```
 
 ## 6. nginx and TLS

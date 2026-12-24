@@ -16,6 +16,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.errors import GraphInterrupt, GraphRecursionError
 
 from app.agent.state import AgentState, PlanStep
+from app.agent.refusal import CANCELLED
 from app.agent.tool_execution import fault_isolated_tool_node
 from app.core.config import settings
 from app.core.llm import get_coordinator_llm
@@ -613,6 +614,22 @@ queries — only when 3 or more steps are needed.
 """
 
 
+_LOKI_TOOL_LINE = "- query_loki: query Loki for application logs (LogQL)\n"
+_TEMPO_TOOL_LINE = "- query_tempo: search Grafana Tempo for traces (TraceQL), or read one trace by its id\n"
+
+
+def _list_optional_tools(prompt: str, tool_names: set[str]) -> str:
+    """Name the optional tools this install registered; unchanged where there are none."""
+    if "query_tempo" not in tool_names:
+        return prompt
+    return prompt.replace("access to four tools:", "access to five tools:").replace(
+        _LOKI_TOOL_LINE, _LOKI_TOOL_LINE + _TEMPO_TOOL_LINE
+    )
+
+
+_COORDINATOR_SYSTEM = _list_optional_tools(_COORDINATOR_SYSTEM, {t.name for t in ALL_TOOLS})
+
+
 # Shown to the operator when the coordinator's inner ReAct loop hits its budget.
 # This is an escalation, not a result: it says what happened, that the work is
 # incomplete, and what to do next — never a silent stop.
@@ -1022,6 +1039,19 @@ _YAML_NS_RE = re.compile(r"^\s*namespace:\s*([a-zA-Z0-9][a-zA-Z0-9\-]*)", re.MUL
 _TRANSITIONAL_STATUSES = frozenset({"ContainerCreating", "Pending", "Terminating", "Init", "PodInitializing"})
 
 
+def _calls_that_did_not_run(messages: list[BaseMessage]) -> set[str]:
+    """Ids of tool calls whose result says the command was refused, denied or failed.
+
+    Every such reply from `run_kubectl` starts with "[" or with the cancelled sentence; a write that
+    went through starts with what kubectl printed.
+    """
+    return {
+        m.tool_call_id
+        for m in messages
+        if isinstance(m, ToolMessage) and str(m.content).startswith(("[", CANCELLED))
+    }
+
+
 def _ran_mutation(messages: list[BaseMessage]) -> tuple[bool, list[str]]:
     """Return (mutation_happened, list_of_kubectl_commands_run).
 
@@ -1030,10 +1060,13 @@ def _ran_mutation(messages: list[BaseMessage]) -> tuple[bool, list[str]]:
     `_extract_mutation_pairs` for the structured fix payload.
     """
     commands: list[str] = []
+    skipped = _calls_that_did_not_run(messages)
     for msg in messages:
         if not isinstance(msg, AIMessage):
             continue
         for tc in getattr(msg, "tool_calls", None) or []:
+            if tc.get("id") in skipped:
+                continue
             args = tc.get("args", {}) if isinstance(tc, dict) else getattr(tc, "args", {})
             cmd = (args or {}).get("command") or ""
             if not cmd:
@@ -1060,10 +1093,13 @@ def _extract_mutation_pairs(messages: list[BaseMessage]) -> list[dict]:
 
     pairs: list[dict] = []
     redact = settings.REFLEXION_REDACT_SECRETS
+    skipped = _calls_that_did_not_run(messages)
     for msg in messages:
         if not isinstance(msg, AIMessage):
             continue
         for tc in getattr(msg, "tool_calls", None) or []:
+            if tc.get("id") in skipped:
+                continue
             args = tc.get("args", {}) if isinstance(tc, dict) else getattr(tc, "args", {})
             args = args or {}
             cmd = args.get("command") or ""

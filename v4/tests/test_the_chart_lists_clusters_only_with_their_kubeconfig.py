@@ -26,7 +26,8 @@ def _render(*sets: str) -> subprocess.CompletedProcess:
     for s in sets:
         args += ["--set", s]
     return subprocess.run(
-        args, capture_output=True, text=True, encoding="utf-8", timeout=120
+        args, capture_output=True, text=True, encoding="utf-8", timeout=120,
+        check=False,
     )
 
 

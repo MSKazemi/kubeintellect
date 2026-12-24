@@ -228,7 +228,7 @@ Generate keys: `openssl rand -hex 20`
 
 ```bash
 git clone https://github.com/MSKazemi/kubeintellect
-cd kubeintellect
+cd kubeintellect/v4
 cp .env.example .env
 ```
 
@@ -262,6 +262,10 @@ pip install kube-q
 # KUBE_Q_API_KEY = the value you set in KUBEINTELLECT_ADMIN_KEYS above
 KUBE_Q_API_KEY=<your-admin-key> kq --url http://localhost:8000
 ```
+
+The Compose ports are published on `127.0.0.1` only, which changes behaviour if you reached
+the stack from another machine: use an SSH tunnel, or set `KI_BIND_ADDRESS` after reading
+[what it exposes](https://mskazemi.github.io/kubeintellect/deploy/docker-compose/#reaching-the-stack-from-another-machine).
 
 Full guide: [Deploy: Docker Compose](https://mskazemi.github.io/kubeintellect/deploy/docker-compose/)
 

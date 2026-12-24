@@ -137,10 +137,12 @@ from kube_q.cli.renderer import (
     set_output_plain,
 )
 from kube_q.cli.repl import ReplConfig, run_repl
+from kube_q.cli.safe_output import SafeConsole
 from kube_q.cli.store import list_sessions as _list_sessions
 from kube_q.cli.store import search_sessions as _search_sessions
 from kube_q.core.backends import BackendSpec, resolve_backend
 from kube_q.core.config import DEFAULT_URL, load_config, setup_logging
+from kube_q.core.retiring_models import retirement_warning
 from kube_q.core.session import load_or_create_user_id as _load_or_create_user_id
 from kube_q.core.transport import set_debug
 from kube_q.invocation import as_invoked, command_name
@@ -534,6 +536,10 @@ def main() -> None:
                     f"[yellow]Warning:[/yellow] connecting over plain HTTP to "
                     f"[bold]{backend.url}[/bold] — consider using HTTPS in production."
                 )
+
+    if backend.kind == "openai" and (warning := retirement_warning(backend.model, backend.url)):
+        # stderr, so the answer of a scripted `kq -q` stays the only thing on stdout.
+        SafeConsole(stderr=True).print(f"Warning: {warning}", style="yellow", markup=False)
 
     if args.list:
         _print_sessions_table(_list_sessions(20))

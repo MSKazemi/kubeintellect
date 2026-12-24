@@ -18,7 +18,7 @@ colleague: *"why is the payments pod crashing?"*
 
 ## What it can reach
 
-Every answer is grounded in live data from up to four sources:
+Every answer is grounded in live data from up to five sources:
 
 | Source | Tool | What it gives the agent |
 |---|---|---|
@@ -26,8 +26,9 @@ Every answer is grounded in live data from up to four sources:
 | **Helm** | `run_helm` (read-only) | Release list, values, status, history — to reason about what was deployed. |
 | **Metrics** | `query_prometheus` | CPU/memory/throughput/error-rate time series (when `PROMETHEUS_URL` is set). |
 | **Logs** | `query_loki` | Application and system logs over a time window (when `LOKI_URL` is set). |
+| **Traces** | `query_tempo` | Which service in a request chain is slow or failing, with the recorded exception (only when `TEMPO_URL` is set). |
 
-Metrics and logs are optional — without them, KubeIntellect still answers every
+Metrics, logs and traces are optional — without them, KubeIntellect still answers every
 `kubectl`-shaped question. See [Configuration](configuration.md) to wire them up.
 
 ---
