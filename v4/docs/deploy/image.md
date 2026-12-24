@@ -59,6 +59,9 @@ docker build --build-arg KUBECTL_VERSION=v1.33.0 -t kubeintellect:latest .
 
 > Check the current stable version at: <https://dl.k8s.io/release/stable.txt>
 
+The image also carries Helm 4 for the read-only `run_helm` tool. To change the version, pass `HELM_VERSION`
+together with the `HELM_SHA256` of its `linux-amd64` archive; the build fails if they do not match.
+
 ---
 
 ## Push to a registry
@@ -240,8 +243,8 @@ These are the variables the container reads. For full details on each, see the [
     | `AZURE_COORDINATOR_DEPLOYMENT` | `gpt-4o` | |
     | `AZURE_SUBAGENT_DEPLOYMENT` | `gpt-4o-mini` | |
     | `OPENAI_API_KEY` | — | Required for `openai` |
-    | `OPENAI_COORDINATOR_MODEL` | `gpt-4o` | |
-    | `OPENAI_SUBAGENT_MODEL` | `gpt-4o-mini` | |
+    | `OPENAI_COORDINATOR_MODEL` | `gpt-6-luna` | |
+    | `OPENAI_SUBAGENT_MODEL` | `gpt-6-luna` | |
 
 === "Database"
 

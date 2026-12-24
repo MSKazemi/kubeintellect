@@ -4,6 +4,12 @@ All notable changes to kube-q will be documented here.
 
 ## [Unreleased]
 
+## [1.9.1] — 2026-12-25
+
+### Changed
+- the `--backend openai` default model is now `gpt-6-luna`; `gpt-4o-mini` shuts down on 2027-01-14.
+  A configured `openai_model` is kept. The new default has not been tried against the live model.
+
 ## [1.9.0] — 2026-12-24
 
 ### Changed — server text is shown as text

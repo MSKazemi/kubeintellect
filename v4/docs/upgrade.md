@@ -158,6 +158,23 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.11.1 (from 2.11.0)
+
+These changes are in `CHANGELOG.md` under **[2.11.1]**. There is no database migration. `kube-q` moves to
+1.9.1; `ki-protocol` stays at 1.2.0.
+
+- The container image now runs `LLM_PROVIDER=anthropic` (with `CORTEX_V4_ENABLED=true`) and has `helm`. If you
+  built your own image on top to add them, you can drop those layers.
+- **OpenAI users:** the default model is now `gpt-6-luna`. `kubeintellect init` and the Helm chart wrote
+  `gpt-4o` and `gpt-4o-mini` into your configuration, and those stay until you change them: edit
+  `OPENAI_COORDINATOR_MODEL` and `OPENAI_SUBAGENT_MODEL` in `~/.kubeintellect/.env` (Helm:
+  `secrets.openaiCoordinatorModel`, `secrets.openaiSubagentModel`) before 2027-01-14. To keep the old models
+  until then, set them explicitly. `gpt-6-luna` has not been tested live with KubeIntellect.
+- If you delete a user's rows from `rca_outcomes`, delete the matching rows from `failure_patterns` too. A
+  pattern taken from a `readonly` turn's report is hidden only while that report exists.
+
+---
+
 ## Upgrading to 2.11.0 (from 2.10.4)
 
 These changes are in `CHANGELOG.md` under **[2.11.0]**. There is no database migration. `kube-q` moves to

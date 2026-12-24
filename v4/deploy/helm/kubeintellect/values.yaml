@@ -339,8 +339,8 @@ secrets:
   #   openaiCoordinatorModel: qwen-max   openaiSubagentModel: qwen-plus
   openaiApiKey: ""
   openaiBaseUrl: ""                  # OpenAI-compatible endpoint; empty → api.openai.com (llmProvider: local → http://localhost:11434/v1, which in a pod is the pod itself — set the server's Service URL)
-  openaiCoordinatorModel: gpt-4o
-  openaiSubagentModel: gpt-4o-mini
+  openaiCoordinatorModel: gpt-6-luna
+  openaiSubagentModel: gpt-6-luna
   # ── LLM: Azure OpenAI (used when config.llmProvider: azure) ──────────────
   azureOpenaiApiKey: ""
   azureOpenaiEndpoint: ""

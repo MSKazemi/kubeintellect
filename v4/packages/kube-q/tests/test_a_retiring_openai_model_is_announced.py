@@ -7,14 +7,13 @@ import pytest
 import kube_q.cli.main as cli_main
 import kube_q.core.config as config_mod
 import kube_q.core.session as session_mod
-from kube_q.core.config import Config
 from kube_q.core.retiring_models import retirement_warning
 
 OPENAI = "https://api.openai.com"
 
 
-def test_the_default_model_is_announced() -> None:
-    warning = retirement_warning(Config().openai_model, Config().openai_endpoint)
+def test_the_former_default_model_is_announced() -> None:
+    warning = retirement_warning("gpt-4o-mini", OPENAI)
     assert warning is not None
     assert "2027-01-14" in warning
     assert "gpt-6-luna" in warning
@@ -46,6 +45,7 @@ def test_kq_warns_on_stderr_only_for_the_openai_backend(
     monkeypatch.setattr(session_mod, "_USER_ID_FILE", str(tmp_path / "user-id"))
     monkeypatch.setenv("KUBE_Q_BACKEND", backend)
     monkeypatch.setenv("KUBE_Q_OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("KUBE_Q_OPENAI_MODEL", "gpt-4o-mini")
     monkeypatch.setattr(cli_main, "stream_query", lambda *a, **k: ("ok", False, None, None))
     monkeypatch.setattr("sys.argv", ["kq", "-q", "hi"])
 

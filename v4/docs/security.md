@@ -708,8 +708,9 @@ cannot mint a token for any other ServiceAccount.
 Helm keeps releases in Secrets, and neither restricted identity above may read Secrets, so with the chart's own roles
 `helm list`, `status`, `get` and `history` come back `Forbidden` for a `readonly` turn and for a namespace-bound
 investigation; the answer says this is about the identity, not about which releases exist. The server's own
-account in a stock chart may not read Secrets either, and the published image has no `helm` binary, so these
-four commands are for installs that bring their own kubeconfig with that right. For a restricted identity
+account in a stock chart may not read Secrets either, so these four commands are for installs that bring their
+own kubeconfig with that right. `helm status` lists a release's resources; Secret and ServiceAccount entries are
+removed from that list, as their documents are from `helm get`. For a restricted identity
 Helm's `HELM_KUBE*` environment variables are removed (they override the kubeconfig), and `HELM_DRIVER=sql` is refused
 (it reads releases from a database without asking the API server). If the identity cannot be had, helm does not run.
 
@@ -1514,11 +1515,11 @@ from what actually signs. Needs `gh` ≥ 2.49 to run the checks it prints.
 
 | Artifact | Check |
 |---|---|
-| Container image (GHCR **and** Docker Hub — one build, one digest) | `gh attestation verify oci://ghcr.io/mskazemi/kubeintellect:2.11.0 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/docker-publish.yml` |
+| Container image (GHCR **and** Docker Hub — one build, one digest) | `gh attestation verify oci://ghcr.io/mskazemi/kubeintellect:2.11.1 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/docker-publish.yml` |
 | Image SBOM (SPDX, generated **from the built image**) | the same command plus `--predicate-type https://spdx.dev/Document` |
-| Helm chart (OCI) | `gh attestation verify oci://ghcr.io/mskazemi/charts/kubeintellect:2.11.0 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/helm-publish.yml` |
+| Helm chart (OCI) | `gh attestation verify oci://ghcr.io/mskazemi/charts/kubeintellect:2.11.1 --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/helm-publish.yml` |
 | `kq` binaries | `gh attestation verify kq_linux_amd64.tar.gz --repo MSKazemi/kubeintellect --signer-workflow MSKazemi/kubeintellect/.github/workflows/release-binaries.yml` |
-| PyPI wheels (PEP 740) | `pypi-attestations verify pypi --repository https://github.com/MSKazemi/kubeintellect pypi:kubeintellect-2.11.0-py3-none-any.whl` |
+| PyPI wheels (PEP 740) | `pypi-attestations verify pypi --repository https://github.com/MSKazemi/kubeintellect pypi:kubeintellect-2.11.1-py3-none-any.whl` |
 
 > **Do not drop `--signer-workflow`.** Without it the check still passes — it accepts an
 > attestation from *any* workflow in the repository, which is a far weaker claim than the one you

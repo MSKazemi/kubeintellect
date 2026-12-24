@@ -110,8 +110,8 @@ class Settings(BaseSettings):
     # with LLM_PROVIDER=openai and OPENAI_*_MODEL=qwen-max / qwen-plus).
     OPENAI_API_KEY: str | None = None
     OPENAI_BASE_URL: str | None = None  # override for OpenAI-compatible providers (Qwen/DashScope, LiteLLM, etc.)
-    OPENAI_COORDINATOR_MODEL: str = "gpt-4o"
-    OPENAI_SUBAGENT_MODEL: str = "gpt-4o-mini"
+    OPENAI_COORDINATOR_MODEL: str = "gpt-6-luna"
+    OPENAI_SUBAGENT_MODEL: str = "gpt-6-luna"
     # Alibaba DashScope / Qwen key aliases. The OpenAI-compatible client reads the
     # key from OPENAI_API_KEY, but when LLM_PROVIDER=qwen you can name it honestly:
     # DASHSCOPE_API_KEY (Alibaba's own convention) or QWEN_API_KEY populate it.

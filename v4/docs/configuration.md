@@ -69,8 +69,8 @@ LLM_PROVIDER=openai                     # openai | azure | qwen | anthropic | lo
 
 # ── Option A: OpenAI ─────────────────────────────────────────────────────────
 OPENAI_API_KEY=sk-...                   # ← your key (platform.openai.com/api-keys)
-OPENAI_COORDINATOR_MODEL=gpt-4o
-OPENAI_SUBAGENT_MODEL=gpt-4o-mini
+OPENAI_COORDINATOR_MODEL=gpt-6-luna
+OPENAI_SUBAGENT_MODEL=gpt-6-luna
 
 # ── Option B: Azure OpenAI ───────────────────────────────────────────────────
 # Comment out the OpenAI lines above and uncomment these:
@@ -180,7 +180,7 @@ Which providers each graph supports:
 | `openai` | ✅ | ✅ |
 | `azure` | ✅ | ✅ |
 | `qwen` | ✅ | ✅ |
-| `anthropic` | ❌ **refused at startup** | ✅ (needs `langchain-anthropic`) |
+| `anthropic` | ❌ **refused at startup** | ✅ (needs the `anthropic` extra; the container image has it) |
 | `local` | ✅ | ✅ |
 
 `LLM_PROVIDER=anthropic` with `CORTEX_V4_ENABLED=false` is a startup error, not a
@@ -198,19 +198,19 @@ actually want.
 | Variable | Default | Description |
 |---|---|---|
 | `OPENAI_API_KEY` | — | Your OpenAI API key |
-| `OPENAI_COORDINATOR_MODEL` | `gpt-4o` | Model for the coordinator agent |
-| `OPENAI_SUBAGENT_MODEL` | `gpt-4o-mini` | Model for domain subagents |
+| `OPENAI_COORDINATOR_MODEL` | `gpt-6-luna` | Model for the coordinator agent |
+| `OPENAI_SUBAGENT_MODEL` | `gpt-6-luna` | Model for domain subagents |
 
-!!! warning "The default models are being retired"
-    OpenAI lists the current `gpt-4o` and `gpt-4o-mini` snapshots for
-    [shutdown on 2027-01-14](https://developers.openai.com/api/docs/deprecations) and names
-    `gpt-6-luna` as the replacement. The defaults here have not changed yet.
+!!! warning "`gpt-4o` and `gpt-4o-mini` shut down on 2027-01-14"
+    OpenAI [retires them](https://developers.openai.com/api/docs/deprecations) and names
+    `gpt-6-luna` as the replacement, which is now the default. A configuration that already
+    names a model keeps it: `kubeintellect init` and the Helm chart wrote the old names out, so
+    change them by hand. The server warns at startup while a retiring model is configured.
 
-`gpt-6-sol` and `gpt-6-luna` work on OpenAI's own API: the server sends them over Chat
-Completions with `reasoning_effort="none"`, which these models require for tool calls there.
-This is checked against the request the client builds, not against the live service, and neither
-model has been evaluated for diagnostic quality. GPT-6 Astra and the GPT-6.1 models are not
-supported yet.
+The server sends `gpt-6-luna` and `gpt-6-sol` over Chat Completions with
+`reasoning_effort="none"`, which these models require for tool calls there. This is checked
+against the request the client builds, **not against the live service**, and no GPT-6 model has
+been evaluated for diagnostic quality. GPT-6 Astra and the GPT-6.1 models are not supported yet.
 
 **Local / self-hosted** (`LLM_PROVIDER=local`) — uses the OpenAI variables above against your
 own server. Guide: [Local / self-hosted LLM](local-llm.md).
@@ -747,7 +747,8 @@ grounding rate of 0.70 and 0.61, which is why the default floor is 0.9.
 ### Anthropic provider
 
 Optional model provider for the Cortex reasoning graph (`LLM_PROVIDER=anthropic`).
-Requires the `langchain-anthropic` package **and** `CORTEX_V4_ENABLED=true`; on the
+Requires `CORTEX_V4_ENABLED=true` and the `anthropic` extra (`pip install "kubeintellect[anthropic]"`; the
+container image includes it). On the
 default ReAct graph the server refuses to start (see [LLM provider](#llm-provider)).
 
 | Variable | Default | Description |

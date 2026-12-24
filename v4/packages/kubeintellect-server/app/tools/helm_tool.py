@@ -390,6 +390,42 @@ def _strip_blocked_kinds(output: str) -> str:
     return result
 
 
+# The headings `helm status` writes: a top-level one (`TEST SUITE:`, `NOTES:`) and one per kind.
+_HEADING_RE = re.compile(r"[A-Z][A-Z -]*:")
+_RESOURCE_KIND_RE = re.compile(r"==> (?:\S+/)?([A-Za-z0-9.-]+)(?:\(related\))?\s*$")
+
+
+def _strip_protected_resources(output: str) -> str:
+    """Remove protected kinds from the `RESOURCES:` section of a `helm status` table.
+
+    Helm 4 always prints it, one small table per kind. The Secret tables hold no values, but they
+    name each Secret with its type and key count, which `run_kubectl` refuses for every role.
+    Only that section is read: the notes after it are the chart author's text.
+    """
+    blocked = _blocked_resources()
+    kept, dropped, inside, skipping = [], 0, False, False
+    for line in output.splitlines(keepends=True):
+        text = line.rstrip()
+        if not inside:
+            inside = text == "RESOURCES:"
+        elif _HEADING_RE.match(text):
+            inside = skipping = False
+        elif text.startswith("==> "):
+            match = _RESOURCE_KIND_RE.match(text)
+            skipping = not match or _is_blocked_kind(match.group(1), blocked)
+            dropped += skipping
+        if not skipping:
+            kept.append(line)
+    result = "".join(kept)
+    if dropped:
+        result += (
+            f"\n[{dropped} protected resource listing(s) were removed from RESOURCES. "
+            "Kubernetes Secrets and ServiceAccount tokens are shielded from inspection "
+            "to protect cluster credentials.]"
+        )
+    return result
+
+
 def _log_silent_filter(dropped: int, out_format: str) -> None:
     """The one path where withholding cannot be announced in-band. Say so in the log.
 
@@ -655,6 +691,8 @@ def run_helm(
     # `status` too: with HELM_DEBUG set on the server it prints the release manifest.
     if verb in ("get", "status"):
         stdout = _strip_blocked_kinds(stdout)
+    if verb == "status":
+        stdout = _strip_protected_resources(stdout)
     if verb == "list":
         stdout = _filter_release_namespaces(stdout)
     # helm quotes URLs, and sometimes values, in its errors. Classification below reads the

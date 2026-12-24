@@ -50,7 +50,7 @@ OPENAI_SUBAGENT_MODEL=qwen2.5:14b           # subagents, triage and specialists 
 # LOCAL_LLM_PROBE_TIMEOUT_SECONDS=180       # per-model startup probe; raise for slow cold loads
 ```
 
-The two model variables keep their OpenAI defaults (`gpt-4o`, `gpt-4o-mini`) unless you set
+The two model variables keep their OpenAI defaults (`gpt-6-luna`) unless you set
 them. A local server does not serve those names, so the startup check will refuse until you
 do — set both.
 
