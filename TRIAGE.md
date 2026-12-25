@@ -30,7 +30,7 @@ Every new issue starts as `needs-triage`. Triage means answering five questions:
 3. **Which generation?** → bugs against `v1/`–`v3/` are closed as `wontfix` by
    design; those generations are frozen so the published paper stays reproducible.
    Say so kindly and link [ROADMAP.md](ROADMAP.md).
-4. **Which area?** → add exactly one `area/*` label (below). This is what makes an
+4. **Which area?** → add a primary `area/*` label for technical work (below). This makes an
    issue findable by someone who knows that subsystem.
 5. **Does it touch the safety model?** → if it touches HITL approval, the mutating
    chokepoint, or RBAC, add `kind/safety`. These get maintainer review regardless
@@ -40,7 +40,7 @@ Once those are answered, drop `needs-triage` and add `priority/*`.
 
 ## Labels and what they actually mean
 
-**`area/*` — which subsystem.** Exactly one per issue.
+**`area/*` — which subsystem.** Prefer one primary area per actionable technical issue; cross-cutting epics may span areas, and community/governance threads need not invent a technical area.
 
 | Label | Covers |
 |---|---|
@@ -49,7 +49,8 @@ Once those are answered, drop `needs-triage` and add `priority/*`.
 | `area/agents` | Agents, orchestration, playbooks, prompts |
 | `area/detectors` | Detectors, sensorium, PromQL/LogQL signals |
 | `area/memory` | Episodes, summaries, temporal knowledge graph |
-| `area/deploy` | Helm, Kind, Compose, packaging, install paths |
+| `area/deploy` | Helm, Kind, Compose, installation and deployment paths |
+| `area/packaging` | Snap, PyPI, Homebrew, Krew, binary and container distribution |
 | `area/eval` | Evaluation harness and benchmarks |
 
 **`kind/*` — what sort of change.** Zero or more.
@@ -79,7 +80,25 @@ Once those are answered, drop `needs-triage` and add `priority/*`.
 | `discussion` | Needs community input before anyone should start work. |
 | `needs-triage` | Not yet reviewed by a maintainer. Removing this is the triage act. |
 | `needs-info` | Waiting on the reporter. Closed after 30 quiet days, and reopened the moment the info arrives. |
+| `needs-decision` | A specific maintainer decision is outstanding. Record the question, options, evidence and next action on the issue; do not treat silence as approval. |
 | `claimed` | Someone said they are working on it. Pick a different issue. Comes off after two quiet weeks. |
+
+## AI-assisted work and delivery management
+
+The `ai/chatgpt` label indicates planning, research, evidence review, specifications or project coordination; `ai/claude-code` indicates repository implementation, tests, build/release engineering or technical validation. Prefer one primary AI lead on each actionable issue. These labels describe the type of assistance, **not an assignee, reservation, approval, or evidence that work has begun**. Existing human claims, assignees and maintainer decisions take precedence. Check active PRs and claims before any AI implementation; do not start parallel work on an issue reserved for a contributor. Open an RFC first when the existing governance policy requires one.
+
+### Ready, active, review and done
+
+- **Ready:** the issue identifies an outcome, bounded scope and non-goals, dependencies (distinguish hard blockers from later release gates), acceptance evidence and a responsible human or AI lead. Keep lightweight contributor issues lightweight.
+- **Active:** link the actual branch/PR and record the next concrete action. Keep the maintainer's concurrent focus to at most three active priorities by default; this is a capacity guideline, not a limit on independent community contributors.
+- **Review:** link the exact PR revision, commands and evidence, known limitations and remaining decisions. A draft PR, a mock result or a green check on an older revision is not completion. Do not equate implementation with deployment, publication, independent validation or human approval.
+- **Done:** verify the accepted scope against the merged revision or other dated evidence, including any required release, documentation, external verification or maintainer sign-off. Use `Refs #...` for partial work and `Closes #...` only when merge satisfies all issue acceptance criteria. Leave partially delivered issues open and record residual scope.
+
+Use the existing GitHub Project, issue relationships and milestones when available. Do not create a duplicate board or a second live status taxonomy. Use native dependencies for genuine prerequisites; record later validation or publication gates separately. If native edits are unavailable, record the prerequisite explicitly in the issue and mark the native link as pending. Do not invent dates, priorities or completion metrics. Reconcile inconsistent project fields with the maintainer rather than overwriting them.
+
+### Review cadence and evidence
+
+At each weekly maintainer review (or before a release), reconcile open issues, claimed work, open PRs, stale status notes, dependencies and milestones. Identify up to three focus items, the next gate, blocked decisions and the evidence required to close them. A report is a dated snapshot, not another source of truth. Use GitHub issue/PR links for execution and repository documents for stable policy. Never publish restricted design or evaluation material through public issue, PR or board updates.
 
 ## Claiming an issue
 
@@ -113,18 +132,8 @@ welcome rather than rude — it is a backlog, not a rejection.
 
 ## PR review
 
-- CI must be green. `main` requires **nine** checks:
-
-  | Check | Runs locally? |
-  |---|---|
-  | `Lint (ruff)` · `Types (mypy)` · `Tests (server)` · `Tests (kube-q CLI)` · `File modes` · `Syntax warnings` | ✅ `make setup` runs all six (plus the encoding + roster gates that ride inside `Syntax warnings`) |
-  | `Install smoke test` · `Tests (server · py3.13)` · `Tests (kube-q CLI · py3.13)` | ❌ CI only |
-
-  So a green `make setup` covers six of the nine. If your PR is red on one of the
-  other three alone, that is a real failure worth reading, not flake. Exact commands
-  are in [CONTRIBUTING.md § Quality gates](CONTRIBUTING.md#quality-gates--green-before-you-push).
-- `mypy` **is** blocking as of v2.2.0 and the workspace sits at zero errors across
-  171 files — if it reports something, it is from your change.
+- CI must be green on the revision to be merged. The checked-in list of required and advisory checks is [`.github/required-checks.yml`](.github/required-checks.yml); maintainers can verify the live settings with `make check-required`. From the repository root, `make setup` runs the locally runnable gates. Exact commands and CI-only checks are in [CONTRIBUTING.md § Quality gates](CONTRIBUTING.md#quality-gates--green-before-you-push) and [AGENTS.md](AGENTS.md). Local checks are not a substitute for the required CI jobs. Record any skipped or unavailable check explicitly.
+- `mypy` is blocking; investigate failures against the actual baseline instead of assuming they are new or ignoring them.
 - `ruff format` remains known debt and is **not** a gate; a failure there is not your
   bug. Neither is anything in the `ruff` 0.16 backlog (issue #75) — and please never
   run a bare `ruff check --fix`, because the `UP045` autofix silently disables RBAC
@@ -176,7 +185,7 @@ Closing is a decision with a reason attached, never a silent cleanup:
 
 | Closed as | When |
 |---|---|
-| **Completed** | A PR merged, with the contributor credited in the release notes. |
+| **Completed** | Acceptance criteria verified on the merged revision or other dated completion evidence; any required release or external acceptance recorded, with contributor credit where applicable. Partial PRs alone do not close the issue. |
 | **Duplicate** | Linked to the original, which is where the discussion continues. |
 | **Wontfix** | Out of scope — usually something in ROADMAP's "explicitly not planned" table, or a `v1/`–`v3/` bug. The reason is always stated. |
 | **Stale** | `needs-info` with no reply for 30 days. Comment on it and it reopens. |
