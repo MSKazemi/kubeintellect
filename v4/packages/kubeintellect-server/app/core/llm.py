@@ -145,6 +145,8 @@ def _make_azure(deployment: str, temperature: float | None = None, max_tokens: i
 
 _NO_REASONING_FOR_TOOLS = re.compile(r"gpt-6-(sol|luna)(-\d{4}-\d{2}-\d{2})?")
 
+_RESPONSES_API_FOR_TOOLS = re.compile(r"gpt-6\.(1-terra|2-sol)(-\d{4}-\d{2}-\d{2})?")
+
 
 def _openai_model_options(model: str) -> dict[str, Any]:
     """Client options a model needs on OpenAI's own API, and nowhere else.
@@ -154,16 +156,22 @@ def _openai_model_options(model: str) -> dict[str, Any]:
     langchain-openai moves a tool-bound request to the Responses API and keeps sending
     `temperature`. Another OpenAI-compatible server is not sent a parameter it may reject.
     """
-    if settings.LLM_PROVIDER != "openai" or not _NO_REASONING_FOR_TOOLS.fullmatch(model):
+    if settings.LLM_PROVIDER != "openai" or not is_openai_api(settings.OPENAI_BASE_URL):
         return {}
-    if not is_openai_api(settings.OPENAI_BASE_URL):
-        return {}
-    return {"reasoning_effort": "none", "use_responses_api": False}
+    if _RESPONSES_API_FOR_TOOLS.fullmatch(model):
+        return {"use_responses_api": True}
+    if _NO_REASONING_FOR_TOOLS.fullmatch(model):
+        return {"reasoning_effort": "none", "use_responses_api": False}
+    return {}
 
 
 def _make_openai(model: str, temperature: float | None = None, max_tokens: int = 4096, streaming: bool = True) -> BaseChatModel:
     from langchain_openai import ChatOpenAI
-    temperature = settings.LLM_TEMPERATURE if temperature is None else temperature
+    model_options = _openai_model_options(model)
+    if model_options.get("use_responses_api"):
+        temperature = None
+    else:
+        temperature = settings.LLM_TEMPERATURE if temperature is None else temperature
     api_key = settings.OPENAI_API_KEY
     if settings.LLM_PROVIDER == "local":
         if not settings.OPENAI_BASE_URL:
@@ -184,7 +192,7 @@ def _make_openai(model: str, temperature: float | None = None, max_tokens: int =
         max_completion_tokens=max_tokens,  # public alias of `max_tokens` — see _make_azure
         streaming=streaming,
         disable_streaming=not streaming,
-        **_openai_model_options(model),
+        **model_options,
     )
 
 
