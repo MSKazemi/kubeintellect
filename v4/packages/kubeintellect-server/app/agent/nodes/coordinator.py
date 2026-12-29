@@ -280,12 +280,9 @@ def _extract_plan(messages: list[BaseMessage]) -> tuple[list[PlanStep], list[Bas
     plan: list[PlanStep] = []
     consumed = False
     for msg in messages:
-        if (
-            not consumed
-            and isinstance(msg, AIMessage)
-            and isinstance(msg.content, str)
-        ):
-            match = _PLAN_BLOCK_RE.search(msg.content)
+        if not consumed and isinstance(msg, AIMessage):
+            text = msg.text
+            match = _PLAN_BLOCK_RE.search(text)
             if match:
                 steps_text = match.group(1)
                 step_lines = [
@@ -295,11 +292,8 @@ def _extract_plan(messages: list[BaseMessage]) -> tuple[list[PlanStep], list[Bas
                 ]
                 if len(step_lines) >= _PLAN_MIN_STEPS:
                     plan = [PlanStep(description=s) for s in step_lines]
-                    new_content = (msg.content[:match.start()] + msg.content[match.end():]).strip()
-                    msg = AIMessage(
-                        content=new_content,
-                        tool_calls=getattr(msg, "tool_calls", []) or [],
-                    )
+                    new_content = (text[:match.start()] + text[match.end():]).strip()
+                    msg = msg.model_copy(update={"content": new_content})
                     consumed = True
         cleaned.append(msg)
     return plan, cleaned
