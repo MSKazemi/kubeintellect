@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   reasoning and tool-call items when the investigation plan is taken out, and still appear in the
   compressed history of a long session. Checked against the requests the client builds, **not
   against the live models**.
+- **The sensorium watches the cluster `KUBECONFIG_PATH` names.** Its `kubectl get --watch` was started
+  with the plain process environment, so with only that setting it could follow a different cluster
+  from the one the tools act on, or fail to connect. If you relied on `$KUBECONFIG` to point the
+  watcher somewhere else, set `KUBECONFIG_PATH`: the tools already ignored `$KUBECONFIG`.
 
 ## [2.11.1] - 2026-12-25
 

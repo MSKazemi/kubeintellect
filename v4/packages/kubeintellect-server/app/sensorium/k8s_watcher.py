@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import time
 from collections.abc import Callable
 
@@ -24,6 +25,7 @@ from app.sensorium.observations import (
     node_is_healthy,
     pod_display_status,
 )
+from app.tools.session_identity import base_kubeconfig
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -338,6 +340,9 @@ async def _watch_loop(
                 # Captured, not discarded: an RBAC denial or an expired credential
                 # is the whole explanation for why no findings ever appear.
                 stderr=asyncio.subprocess.PIPE,
+                # The cluster the tools act on and `get_cluster_id` names, not whichever one
+                # kubectl would pick from the process environment.
+                env={**os.environ, "KUBECONFIG": base_kubeconfig()},
             )
             (logger.debug if denial_reported else logger.info)(
                 f"sensorium_watch_started args={name}")
