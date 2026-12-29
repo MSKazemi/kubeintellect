@@ -50,3 +50,33 @@ def test_existing_gpt_6_models_keep_chat_completions_options(model_name):
     assert "messages" in payload
     assert payload["temperature"] == 0.7
     assert payload["reasoning_effort"] == "none"
+
+
+
+@pytest.mark.parametrize(
+    ("provider", "base_url"),
+    [
+        ("local", "http://localhost:11434/v1"),
+        ("openai", "https://gateway.example/v1"),
+    ],
+)
+def test_openai_options_are_not_applied_to_compatible_endpoints(provider, base_url):
+    with (
+        patch.object(llm.settings, "LLM_PROVIDER", provider),
+        patch.object(llm.settings, "OPENAI_BASE_URL", base_url),
+    ):
+        assert llm._openai_model_options("gpt-6.2-sol") == {}
+
+
+def test_cortex_reply_text_reads_response_text_blocks():
+    from app.cortex.models import reply_text
+    from langchain_core.messages import AIMessage
+
+    response = AIMessage(
+        content=[
+            {"type": "text", "text": "The pod is pending. "},
+            {"type": "text", "text": "The PVC is not bound."},
+        ]
+    )
+
+    assert reply_text(response) == "The pod is pending. The PVC is not bound."
