@@ -163,13 +163,18 @@ def _openai_model_options(model: str) -> dict[str, Any]:
     return {}
 
 
+def openai_takes_temperature(model: str) -> bool:
+    """False for a model sent over the Responses API: it rejects `temperature`."""
+    return not _openai_model_options(model).get("use_responses_api")
+
+
 def _make_openai(model: str, temperature: float | None = None, max_tokens: int = 4096, streaming: bool = True) -> BaseChatModel:
     from langchain_openai import ChatOpenAI
     model_options = _openai_model_options(model)
-    if model_options.get("use_responses_api"):
+    if not openai_takes_temperature(model):
         temperature = None
-    else:
-        temperature = settings.LLM_TEMPERATURE if temperature is None else temperature
+    elif temperature is None:
+        temperature = settings.LLM_TEMPERATURE
     api_key = settings.OPENAI_API_KEY
     if settings.LLM_PROVIDER == "local":
         if not settings.OPENAI_BASE_URL:

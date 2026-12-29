@@ -302,6 +302,7 @@ something.
 | **[@Mirek321Tieto](https://github.com/Mirek321Tieto)** | Added `make check-snap` ([#363](https://github.com/MSKazemi/kubeintellect/pull/363), [#212](https://github.com/MSKazemi/kubeintellect/issues/212)), which fails when the Snap Store's stable channel does not serve the `kq` version in the tree, and fails too when the store cannot be read, so a network problem never looks like a pass. Also reported that the test suite read the developer's own `~/.kubeintellect/.env` ([#274](https://github.com/MSKazemi/kubeintellect/discussions/274)), which is now fixed. |
 | **[@marketa-zejdova](https://github.com/marketa-zejdova)** | Claimed the StartupProbe failure playbook ([#305](https://github.com/MSKazemi/kubeintellect/issues/305)) — in progress. Proposed the gap, then filed the issue for it, so the work had a visible home before any code was written. |
 | **[@Yoshiorex](https://github.com/Yoshiorex)** | Claimed the install-path verification on **Azure AKS** ([#103](https://github.com/MSKazemi/kubeintellect/issues/103)) — in progress. A managed platform our CI has never touched. |
+| **[@sharanyasharma8](https://github.com/sharanyasharma8)** | Made `gpt-6.1-terra` and `gpt-6.2-sol` work over the OpenAI Responses API ([#393](https://github.com/MSKazemi/kubeintellect/pull/393), [#385](https://github.com/MSKazemi/kubeintellect/issues/385)): no `temperature`, and the investigation plan is read from block-shaped replies. |
 
 Every merged contribution is credited by name in [CHANGELOG.md](CHANGELOG.md) and in the
 release notes.

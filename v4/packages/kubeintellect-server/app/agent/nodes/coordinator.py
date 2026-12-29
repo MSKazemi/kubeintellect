@@ -71,8 +71,9 @@ def _compress_dropped_messages(dropped: list[BaseMessage]) -> str:
                 if cmd:
                     lines.append(f"- Ran: {str(cmd)[:100]}")
             # Plain AI text (answers, decisions)
-            if not tool_calls and isinstance(msg.content, str):
-                snippet = msg.content.strip().replace("\n", " ")[:120]
+            # `.text`: the Responses API returns the answer as a list of content blocks.
+            if not tool_calls:
+                snippet = msg.text.strip().replace("\n", " ")[:120]
                 if snippet:
                     lines.append(f"- Assistant: {snippet}")
         elif msg_type == "tool" and isinstance(msg.content, str):
@@ -268,6 +269,34 @@ def _annotate_plan_steps(plan: list[PlanStep], messages: list[BaseMessage]) -> N
         step.status = "done" if i < tool_call_count else "skipped"
 
 
+def _split_plan(content: str | list[str | dict]) -> tuple[str, str | list[str | dict]] | None:
+    """Find the plan block in a reply: (its step lines, the content without the block).
+
+    Only the text that holds the plan changes. A Responses API reply also carries reasoning and
+    function-call items, which go back to the model on the next round.
+    """
+    blocks: list[str | dict] = [content] if isinstance(content, str) else list(content)
+    for index, block in enumerate(blocks):
+        if isinstance(block, str):
+            text = block
+        elif block.get("type") == "text":
+            text = block.get("text", "")
+        else:
+            continue
+        match = _PLAN_BLOCK_RE.search(text)
+        if not match:
+            continue
+        rest = (text[:match.start()] + text[match.end():]).strip()
+        if isinstance(content, str):
+            return match.group(1), rest
+        if not rest:
+            del blocks[index]  # providers reject an empty text block
+        else:
+            blocks[index] = rest if isinstance(block, str) else {**block, "text": rest}
+        return match.group(1), blocks
+    return None
+
+
 def _extract_plan(messages: list[BaseMessage]) -> tuple[list[PlanStep], list[BaseMessage]]:
     """Strip an INVESTIGATION_PLAN block from the first AIMessage; return steps + cleaned messages.
 
@@ -281,10 +310,9 @@ def _extract_plan(messages: list[BaseMessage]) -> tuple[list[PlanStep], list[Bas
     consumed = False
     for msg in messages:
         if not consumed and isinstance(msg, AIMessage):
-            text = msg.text
-            match = _PLAN_BLOCK_RE.search(text)
-            if match:
-                steps_text = match.group(1)
+            found = _split_plan(msg.content)
+            if found:
+                steps_text, new_content = found
                 step_lines = [
                     s.strip()
                     for s in _PLAN_STEP_RE.findall(steps_text)
@@ -292,7 +320,6 @@ def _extract_plan(messages: list[BaseMessage]) -> tuple[list[PlanStep], list[Bas
                 ]
                 if len(step_lines) >= _PLAN_MIN_STEPS:
                     plan = [PlanStep(description=s) for s in step_lines]
-                    new_content = (text[:match.start()] + text[match.end():]).strip()
                     msg = msg.model_copy(update={"content": new_content})
                     consumed = True
         cleaned.append(msg)

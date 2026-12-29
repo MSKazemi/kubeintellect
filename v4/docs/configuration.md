@@ -209,8 +209,10 @@ actually want.
 
 The server sends `gpt-6-luna` and `gpt-6-sol` over Chat Completions with
 `reasoning_effort="none"`. GPT-6.1 Terra and GPT-6.2 Sol use the Responses API for tool
-calls and omit `temperature`. These options are checked against the request the client builds,
-**not against the live service**. No GPT-6 model has been evaluated for diagnostic quality.
+calls and omit `temperature`, so detector authoring is not pinned to temperature 0 on those two.
+These options are checked against the request the client builds, **not against the live
+service**. No GPT-6 model has been evaluated for diagnostic quality. GPT-6 Astra and the other
+GPT-6.1 and 6.2 models are not supported yet.
 
 **Local / self-hosted** (`LLM_PROVIDER=local`) — uses the OpenAI variables above against your
 own server. Guide: [Local / self-hosted LLM](local-llm.md).
