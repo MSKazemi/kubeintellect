@@ -361,3 +361,34 @@ class TestAnnotatePlanSteps:
         # but the PlanStep objects ARE the same (mutated in place)
         assert plan[0] is original_refs[0]
         assert plan[0].status == "done"
+
+class TestExtractPlan:
+    def test_extracts_plan_from_response_text_blocks(self):
+        from app.agent.nodes.coordinator import _extract_plan
+        from langchain_core.messages import AIMessage
+
+        message = AIMessage(
+            content=[
+                {
+                    "type": "text",
+                    "text": (
+                        "I will check the workload.\n\n"
+                        "INVESTIGATION_PLAN:\n"
+                        "- Read pod status\n"
+                        "- Check recent events\n"
+                        "- Inspect the deployment\n\n"
+                        "Then I will summarize the findings."
+                    ),
+                }
+            ]
+        )
+
+        plan, messages = _extract_plan([message])
+
+        assert [step.description for step in plan] == [
+            "Read pod status",
+            "Check recent events",
+            "Inspect the deployment",
+        ]
+        assert "INVESTIGATION_PLAN" not in messages[0].text
+        assert "Then I will summarize the findings." in messages[0].text
