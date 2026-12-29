@@ -13,6 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **`gpt-6.1-terra` and `gpt-6.2-sol`**, which the startup warning names as replacements, are now
+  called over the Responses API and are no longer sent `temperature`
+  ([#385](https://github.com/MSKazemi/kubeintellect/issues/385), thanks
+  [@sharanyasharma8](https://github.com/sharanyasharma8)). Their block-shaped replies keep their
+  reasoning and tool-call items when the investigation plan is taken out, and still appear in the
+  compressed history of a long session. Checked against the requests the client builds, **not
+  against the live models**.
 - **The sensorium watches the cluster `KUBECONFIG_PATH` names.** Its `kubectl get --watch` was started
   with the plain process environment, so with only that setting it could follow a different cluster
   from the one the tools act on, or fail to connect. If you relied on `$KUBECONFIG` to point the
