@@ -39,11 +39,13 @@ def test_current_gpt_models_use_responses_api_without_temperature(model_name):
     assert "input" in payload
     assert "messages" not in payload
     assert "temperature" not in payload
+    assert "reasoning_effort" not in payload
     assert payload["tools"]
 
 
-def test_gpt_6_luna_keeps_its_chat_completions_options():
-    payload = _request_payload("gpt-6-luna")
+@pytest.mark.parametrize("model_name", ["gpt-6-sol", "gpt-6-luna"])
+def test_existing_gpt_6_models_keep_chat_completions_options(model_name):
+    payload = _request_payload(model_name)
 
     assert "messages" in payload
     assert payload["temperature"] == 0.7
