@@ -149,12 +149,10 @@ _RESPONSES_API_FOR_TOOLS = re.compile(r"gpt-6\.(1-terra|2-sol)(-\d{4}-\d{2}-\d{2
 
 
 def _openai_model_options(model: str) -> dict[str, Any]:
-    """Client options a model needs on OpenAI's own API, and nowhere else.
+    """Return the OpenAI request options for this model.
 
-    GPT-6 Sol and Luna call functions through Chat Completions only with reasoning off
-    (https://developers.openai.com/api/docs/guides/latest-model/gpt-6-astra). Left alone,
-    langchain-openai moves a tool-bound request to the Responses API and keeps sending
-    `temperature`. Another OpenAI-compatible server is not sent a parameter it may reject.
+    GPT-6.1 Terra and GPT-6.2 Sol use Responses for tool calls and omit
+    temperature. GPT-6 Sol and Luna use Chat Completions with reasoning off.
     """
     if settings.LLM_PROVIDER != "openai" or not is_openai_api(settings.OPENAI_BASE_URL):
         return {}
