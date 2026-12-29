@@ -11,6 +11,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`gpt-6.1-terra` and `gpt-6.2-sol`**, which the startup warning names as replacements, are now
+  called over the Responses API and are no longer sent `temperature`
+  ([#385](https://github.com/MSKazemi/kubeintellect/issues/385), thanks
+  [@sharanyasharma8](https://github.com/sharanyasharma8)). Their block-shaped replies keep their
+  reasoning and tool-call items when the investigation plan is taken out, and still appear in the
+  compressed history of a long session. Checked against the requests the client builds, **not
+  against the live models**.
+
 ## [2.11.1] - 2026-12-25
 
 ### Added

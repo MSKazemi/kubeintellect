@@ -149,11 +149,15 @@ class CompilerUnavailable(RuntimeError):
 
 
 def _can_pin(llm) -> bool:
-    """False for a Claude model that rejects `temperature`; the call then goes out unpinned."""
+    """False for a model that rejects `temperature`; the call then goes out unpinned."""
     from app.core.config import settings
+    from app.core.llm import openai_takes_temperature
     from app.cortex.models import takes_temperature
 
-    return settings.LLM_PROVIDER != "anthropic" or takes_temperature(_model_name(llm) or "")
+    model = _model_name(llm) or ""
+    if settings.LLM_PROVIDER == "anthropic":
+        return takes_temperature(model)
+    return openai_takes_temperature(model)
 
 
 def _authoring_llm():
