@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.11.2] - 2026-12-30
+
 ### Fixed
 
 - **`gpt-6.1-terra` and `gpt-6.2-sol`**, which the startup warning names as replacements, are now
@@ -24,6 +26,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   with the plain process environment, so with only that setting it could follow a different cluster
   from the one the tools act on, or fail to connect. If you relied on `$KUBECONFIG` to point the
   watcher somewhere else, set `KUBECONFIG_PATH`: the tools already ignored `$KUBECONFIG`.
+
+### Changed
+
+- Dependency updates, including FastAPI 0.168.4, Uvicorn 0.58.0, LangChain 1.7.1, LangGraph 1.3.6 and
+  `langchain-openai` 1.8.11, and newer packages in the web console.
 
 ## [2.11.1] - 2026-12-25
 

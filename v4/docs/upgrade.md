@@ -158,6 +158,18 @@ kubeintellect set PREDICTIVE_DETECTION_ENABLED=false
 
 ---
 
+## Upgrading to 2.11.2 (from 2.11.1)
+
+These changes are in `CHANGELOG.md` under **[2.11.2]**. There is no database migration and no change to
+configuration files. `kube-q` stays at 1.9.1 and `ki-protocol` at 1.2.0.
+
+- **If `$KUBECONFIG` is how you point KubeIntellect at a cluster,** set `KUBECONFIG_PATH`. The sensorium's
+  watcher now reads the same cluster as the tools, which never read `$KUBECONFIG`.
+- **OpenAI users:** `gpt-6.1-terra` and `gpt-6.2-sol` now work with tool calls. They have not been tested
+  live with KubeIntellect.
+
+---
+
 ## Upgrading to 2.11.1 (from 2.11.0)
 
 These changes are in `CHANGELOG.md` under **[2.11.1]**. There is no database migration. `kube-q` moves to
