@@ -1004,7 +1004,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "kubeintellect"
-version = "2.11.1"
+version = "2.11.2"
 source = { editable = "packages/kubeintellect-server" }
 dependencies = [
     { name = "asyncpg" },
