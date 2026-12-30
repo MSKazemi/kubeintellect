@@ -27,9 +27,9 @@ dev = [
     # AGENTS.md first: autofixing that family silently disables RBAC and the HITL
     # gate.
     "ruff>=0.15,<0.16",
-    "mypy>=2.4.1",
+    "mypy>=2.5.0",
     "types-PyYAML>=6.0.12",
-    "mkdocs-material>=9.8.2",
+    "mkdocs-material>=9.8.3",
     "mkdocstrings[python]>=1.0.8",
     "scipy>=1.18.1",
     "matplotlib>=3.11.2",
